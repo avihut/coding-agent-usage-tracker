@@ -188,6 +188,36 @@ a face is in [ARCHITECTURE.md](ARCHITECTURE.md).
   under-bill silently. Same for a `speed: "fast"` multiplier (every
   entry in this corpus is `"standard"`).
 
+## Codex's calls (2026-11-30)
+
+- A `token_count` event is a model call when its `last_token_usage` is not
+  empty AND the event isn't a RESTATEMENT. Codex also writes the event with
+  no call behind it: the same usage again, seconds to minutes later, usually
+  over a fresh limits snapshot. Adding every event up counted those twice.
+- THE RULE (`CodexCallCounter`, the one place, shared by the scan and the
+  session detail): an event is dropped only when it repeats the previous
+  call's usage AND its running total (`total_token_usage`). A call always
+  moves the total, so the total is the proof; equal usage alone is not, since
+  two calls can cost the same. Everything short of proof COUNTS: no total, an
+  unreadable one, or one smaller than the usage it should contain. An
+  unreadable total is absent, never a reason to drop the line (it is decoded
+  with `try?`: a dropped line would read as no usage, silently).
+- Only the COUNT skips a restatement. The limits reader still takes it: its
+  percents are the newest there are. A restatement doesn't extend the session
+  or mark active time either — nothing ran.
+- GROUND TRUTH: the running total is Codex's own sum, so a rollout's counted
+  calls must add up to its last total (less what its first event inherited).
+  Measured on the maintainer's Mac over 1,570 rollouts, 2025-10 → 2026-11:
+  314 of 70,287 counted events were restatements, in 149 sessions — 63.3M of
+  10.95B tokens, 0.6% overall but up to 47% of one session. With the rule all
+  1,528 sessions with usage equal Codex's own total exactly; before it, 149
+  didn't. `cacheVersion` 2 → 3, because a compressed rollout never changes
+  and nothing else would re-read it: one cold scan (14 s there, unchanged).
+- KNOWN, NOT COVERED: a subagent forked with its parent's context can open
+  its rollout by restating the parent's last event. It is the file's first
+  row, so there is nothing before it to compare with (22 rows, 1.9M tokens,
+  0.02%, all CLI 0.167.0).
+
 ## Antigravity's calls (2026-11-21)
 
 - A row of a conversation's `transcript.jsonl` is one model call when it

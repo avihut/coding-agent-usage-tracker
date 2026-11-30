@@ -217,13 +217,26 @@ enum CodexRollouts {
 
         struct TokenInfo: Decodable {
             let lastTokenUsage: TokenUsage?
+            /// The session's running total after this event.
+            let totalTokenUsage: TokenUsage?
 
             enum CodingKeys: String, CodingKey {
                 case lastTokenUsage = "last_token_usage"
+                case totalTokenUsage = "total_token_usage"
+            }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                lastTokenUsage = try container.decodeIfPresent(
+                    TokenUsage.self, forKey: .lastTokenUsage)
+                // Only ever used to spot a repeat, so a total this build
+                // can't read is absent — it must not drop the whole line.
+                totalTokenUsage = try? container.decodeIfPresent(
+                    TokenUsage.self, forKey: .totalTokenUsage)
             }
         }
 
-        struct TokenUsage: Decodable {
+        struct TokenUsage: Decodable, Equatable {
             let inputTokens: Int?
             let cachedInputTokens: Int?
             let outputTokens: Int?
