@@ -3,9 +3,9 @@ import Testing
 @testable import UsageCore
 
 /// Codex sometimes writes a `token_count` event again without a model call
-/// behind it: same last usage, and — the proof — the same running total. Each
-/// case writes a rollout and reads it through BOTH counting paths, the scan
-/// and the session detail, which must agree.
+/// behind it: same last usage, and — the proof — the same running total. Cases
+/// that go through `counted` read a rollout through BOTH counting paths, the
+/// scan and the session detail, which must agree.
 @Suite("Codex restated usage")
 struct CodexRestatedUsageTests {
     private static let last = usage(100, cached: 40, output: 20)

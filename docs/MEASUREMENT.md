@@ -199,7 +199,7 @@ a face is in [ARCHITECTURE.md](ARCHITECTURE.md).
   call's usage AND its running total (`total_token_usage`). A call always
   moves the total, so the total is the proof; equal usage alone is not, since
   two calls can cost the same. Everything short of proof COUNTS: no total, an
-  unreadable one, or one smaller than the usage it should contain. An
+  unreadable one, or one whose input or output is below the event's own. An
   unreadable total is absent, never a reason to drop the line (it is decoded
   with `try?`: a dropped line would read as no usage, silently).
 - Only the COUNT skips a restatement. The limits reader still takes it: its

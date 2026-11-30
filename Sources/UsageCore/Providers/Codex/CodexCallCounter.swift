@@ -36,8 +36,8 @@ struct CodexCallCounter {
         return tally
     }
 
-    /// A running total worth trusting: it states input and output, and is at
-    /// least the usage it contains (one frozen at zero would make every equal
+    /// A running total worth trusting: it states input and output, and each
+    /// is at least this event's own (one frozen at zero would make every equal
     /// call look like a repeat).
     private static func runningTotal(_ total: Usage?, containing last: Usage) -> Usage? {
         guard let total, let input = total.inputTokens, let output = total.outputTokens,
