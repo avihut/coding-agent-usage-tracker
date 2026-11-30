@@ -149,6 +149,7 @@ public struct CodexActivitySource: LocalActivitySource {
         else { return nil }
 
         var rows: [SessionEvent] = []
+        var calls = CodexCallCounter()
         var currentModel = "unknown"
         var truncated = false
         var lineNumber = 0
@@ -176,13 +177,7 @@ public struct CodexActivitySource: LocalActivitySource {
                         id: rows.count, t: stamp, kind: .prompt(preview: preview)))
                 }
             case "token_count":
-                guard let usage = payload.info?.lastTokenUsage else { continue }
-                let cached = usage.cachedInputTokens ?? 0
-                let delta = TokenTally(
-                    input: max(0, (usage.inputTokens ?? 0) - cached),
-                    output: usage.outputTokens ?? 0,
-                    cacheRead: cached)
-                guard delta.total > 0 else { continue }
+                guard let delta = calls.tally(for: payload.info) else { continue }
                 rows.append(SessionEvent(
                     id: rows.count, t: stamp,
                     kind: .apiCall(model: currentModel, tally: delta, toolUses: 0)))
@@ -326,7 +321,8 @@ public struct CodexActivitySource: LocalActivitySource {
     }
 
     /// v2 (0.31.0): per-file session summaries joined the cache.
-    private static let cacheVersion = 2
+    /// v3 (2026-11-30): restated usage counts once (`CodexCallCounter`).
+    private static let cacheVersion = 3
 
     /// Nil when the file couldn't be read at all (gone, permissions, I/O) —
     /// not cached, so the next scan retries it.
@@ -335,6 +331,7 @@ public struct CodexActivitySource: LocalActivitySource {
     ) -> FileRecord? {
         var slots: [SlotKey: TokenTally] = [:]
         var days: [Date: DayTally] = [:]
+        var calls = CodexCallCounter()
         var currentModel = "unknown"
         var meta = SessionMeta()
         var activeMinutes: Set<Date> = []
@@ -373,13 +370,7 @@ public struct CodexActivitySource: LocalActivitySource {
                         meta.title = PromptPreview.scrub(text)
                     }
                 case "token_count":
-                    guard let usage = payload.info?.lastTokenUsage else { continue }
-                    let cached = usage.cachedInputTokens ?? 0
-                    let delta = TokenTally(
-                        input: max(0, (usage.inputTokens ?? 0) - cached),
-                        output: usage.outputTokens ?? 0,
-                        cacheRead: cached)
-                    guard delta.total > 0 else { continue }
+                    guard let delta = calls.tally(for: payload.info) else { continue }
                     let minute = Date(
                         timeIntervalSince1970: (stamp.timeIntervalSince1970 / 60)
                             .rounded(.down) * 60)
