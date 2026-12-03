@@ -112,6 +112,8 @@ struct UsageCLI {
         switch clientError {
         case .signInExpired:
             die("sign-in expired (401/403) — open Claude Code to refresh the token", code: 4)
+        case .paymentLapsed:
+            die("payment due (403) — the sign-in works but its plan can't be used; usually a payment past due", code: 11)
         case .rateLimited(let retryAfter):
             let wait = retryAfter.map { " (Retry-After \(Int($0))s)" } ?? ""
             die("rate limited (429)\(wait) — try again later", code: 9)

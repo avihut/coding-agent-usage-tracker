@@ -165,7 +165,8 @@ extension StatusItemController {
         guard registry.shownProfiles.count > 1 else { return nil }
         return MeterHistoryView.AccountTitle(
             monogram: registry.monogram(for: store.profile),
-            label: registry.label(for: store.profile))
+            label: registry.label(for: store.profile),
+            standing: store.blockingError?.accountLabel)
     }
 
     /// Opening the panel marks every pending notice seen; the hover

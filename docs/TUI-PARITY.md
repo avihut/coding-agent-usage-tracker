@@ -299,6 +299,16 @@ gives each stack band its own density glyph.
     reading still greys the limits, and the strip still says its age. No
     forecast is drawn because the digest carries none.
 
+38. [S][✓] An account that can't be used (2026-12-03, the app's
+    `UsageError.blocksAccount`): `digest::account_label` maps the codes
+    to the app's words ("Payment due", "Sign-in expired", "Signed out").
+    LIMITS reads "LIMITS · Payment due" in the critical red and its bars
+    keep their last level in that red instead of the stale grey; the
+    status line prints the writer's typed text as before. Another
+    harness's header cell for a blocked account wears the critical red,
+    and `--status` draws its segments spent (`SegmentStatus::blocked`)
+    with the label where an old reading's stamp rides. No forecast is
+    drawn because the digest carries none.
 35. [S][✓] Busy ≠ offline, scanning ≠ zero (2026-11-21, with the app's
     panel): `Freshness::Busy` past the cutoff with the lease held — header
     "engine busy — updating… · last update Nm ago", strip `busy`, meters

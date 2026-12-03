@@ -671,6 +671,50 @@ pub struct ErrorStatus {
     pub code: String,
 }
 
+/// The label an account wears while it can't be used — its sign-in or its
+/// plan lapsed — keyed by the digest's error code: the app's
+/// `UsageError.accountLabel`, word for word (2026-12-03). Every other code
+/// is one reading that failed, not the account.
+pub fn account_label(code: &str) -> Option<&'static str> {
+    match code {
+        "signInExpired" => Some("Sign-in expired"),
+        "noCredentials" => Some("Signed out"),
+        "paymentLapsed" => Some("Payment due"),
+        _ => None,
+    }
+}
+
+impl LiveState {
+    /// `account_label` for one account of this digest, by its flat key.
+    pub fn account_standing(&self, profile: &str) -> Option<&'static str> {
+        let engine = self
+            .profiles
+            .as_ref()?
+            .iter()
+            .find(|candidate| candidate.id == profile)?
+            .engine
+            .as_ref()?;
+        account_label(&engine.error.as_ref()?.code)
+    }
+}
+
+impl SegmentStatus {
+    /// Drawn as a blocked account's (the app's `MenuBarSegment.blocked`):
+    /// its last percent at the critical level — the spent-limit red — with
+    /// nothing a forecast or a reset says.
+    pub fn blocked(&self) -> SegmentStatus {
+        SegmentStatus {
+            tag: self.tag.clone(),
+            percent: self.percent,
+            level: "critical".to_owned(),
+            severity: None,
+            risk: None,
+            exhausts_at: None,
+            resets_at: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Rgb {
     pub red: f64,
@@ -1580,5 +1624,36 @@ mod wave4_tests {
             ]
         );
         assert_eq!(cells[1].as_of, engine.as_of);
+    }
+
+    /// The app's `UsageError.accountLabel`, word for word (2026-12-03):
+    /// only a lapsed sign-in or plan labels the account.
+    #[test]
+    fn account_labels_match_the_app() {
+        assert_eq!(account_label("paymentLapsed"), Some("Payment due"));
+        assert_eq!(account_label("signInExpired"), Some("Sign-in expired"));
+        assert_eq!(account_label("noCredentials"), Some("Signed out"));
+        for passing in [
+            "network",
+            "http",
+            "rateLimited",
+            "agentTimedOut",
+            "fromTheFuture",
+        ] {
+            assert_eq!(account_label(passing), None, "{passing}");
+        }
+        let segment = SegmentStatus {
+            tag: "W".to_owned(),
+            percent: Some(82),
+            level: "warning".to_owned(),
+            severity: Some(0.8),
+            risk: None,
+            exhausts_at: None,
+            resets_at: None,
+        };
+        let blocked = segment.blocked();
+        assert_eq!(blocked.percent, Some(82));
+        assert_eq!(blocked.level, "critical");
+        assert_eq!(blocked.severity, None);
     }
 }

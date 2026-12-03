@@ -237,12 +237,20 @@ struct AccountStripRow: View {
                 HarnessTile(style: style, focused: focused)
             }
             VStack(alignment: .leading, spacing: 1) {
-                AccountRowTitle(registry: registry, profile: profile, focused: focused)
+                HStack(spacing: 5) {
+                    AccountRowTitle(registry: registry, profile: profile, focused: focused)
+                    if let label = store?.blockingError?.accountLabel {
+                        AccountStandingChip(label: label)
+                    }
+                }
                 caption
             }
             Spacer(minLength: 6)
+            // A blocked account's bars are drawn spent — its last levels in
+            // red — never greyed like a reading that is merely old.
             MiniMeterBars(
-                segments: segments, stale: store?.readsStale() ?? true)
+                segments: segments,
+                stale: store?.isBlocked == true ? false : store?.readsStale() ?? true)
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 6)
@@ -263,7 +271,7 @@ struct AccountStripRow: View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             Text(captionText(now: context.date) ?? " ")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(store?.isBlocked == true ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary))
                 .lineLimit(1)
         }
     }
@@ -271,6 +279,7 @@ struct AccountStripRow: View {
     private func captionText(now: Date) -> String? {
         guard let store else { return nil }
         if store.isDormant { return "Dormant" }
+        if store.isBlocked { return store.blockedCaption(at: now) }
         guard let meters = store.state.snapshot?.meters else { return "No data yet" }
         let caption = UsageFormatting.accountStripCaption(
             meters: meters, predictions: store.predictions, now: now)
@@ -282,7 +291,8 @@ struct AccountStripRow: View {
 
     private var segments: [MenuBarSegment] {
         guard let store, let meters = store.state.snapshot?.meters else { return [] }
-        return UsageFormatting.menuBarSegments(from: meters, predictions: store.predictions)
+        let segments = UsageFormatting.menuBarSegments(from: meters, predictions: store.predictions)
+        return store.isBlocked ? segments.map(\.blocked) : segments
     }
 }
 

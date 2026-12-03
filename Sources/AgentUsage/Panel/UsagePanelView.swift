@@ -326,7 +326,8 @@ struct UsagePanelView: View {
         guard registry.shownProfiles.count > 1 else { return nil }
         return MeterHistoryView.AccountTitle(
             monogram: registry.monogram(for: owner.profile),
-            label: registry.label(for: owner.profile))
+            label: registry.label(for: owner.profile),
+            standing: owner.blockingError?.accountLabel)
     }
 
     /// The leave grace: close only once the cursor has settled on neither a
@@ -480,21 +481,13 @@ struct UsagePanelView: View {
     }
 
     /// Failures lead the panel: with no title row above them anymore, an
-    /// error and its hint are the first thing the eye lands on.
+    /// error and its hint are the first thing the eye lands on — the
+    /// FOCUSED account's, whose meters follow. The stacked form lists every
+    /// account, so each says its own under its heading instead; one banner
+    /// over all of them named nobody (2026-12-03, user-reported: a lapsed
+    /// work account's "Sign-in expired" sat above the personal account).
     @ViewBuilder private var errorBlock: some View {
-        if let error = store.state.error {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(error.shortText(agent: store.provider.agentName))
-                    .font(.caption)
-                    // A wait (`isRetrying`: a busy Mac's probe timeout) is
-                    // never red, snapshot or not.
-                    .foregroundStyle(store.state.snapshot == nil && !error.isRetrying
-                        ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                if let hint = error.hint(agent: store.provider.agentName) {
-                    Text(hint).font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-        }
+        if !isStacked { AccountErrorLines(store: store) }
     }
 
     /// Pipeline state right under the meters it describes — fetch time,
@@ -600,7 +593,8 @@ struct UsagePanelView: View {
         if isStacked {
             ForEach(registry.shownProfiles, id: \.key) { profile in
                 if let owner = registry.store(for: profile.key) {
-                    accountHeader(profile, focused: profile.key == registry.focusedID)
+                    accountHeader(profile, owner: owner, focused: profile.key == registry.focusedID)
+                    AccountErrorLines(store: owner)
                     meterList(owner, profileID: profile.key)
                 }
             }
@@ -609,8 +603,9 @@ struct UsagePanelView: View {
         }
     }
 
-    /// The stacked form's per-account heading: whose meters follow.
-    private func accountHeader(_ profile: Profile, focused: Bool) -> some View {
+    /// The stacked form's per-account heading: whose meters follow, and —
+    /// while the account can't be used — what lapsed.
+    private func accountHeader(_ profile: Profile, owner: UsageStore, focused: Bool) -> some View {
         HStack(spacing: 6) {
             // The strip's own rule: a lone account wears its agent's mark
             // and name, one of several its letter and label.
@@ -622,6 +617,9 @@ struct UsagePanelView: View {
             }
             AccountRowTitle(registry: registry, profile: profile, focused: true)
                 .opacity(focused ? 1 : 0.7)
+            if let label = owner.blockingError?.accountLabel {
+                AccountStandingChip(label: label)
+            }
             Spacer()
         }
         .contentShape(Rectangle())
@@ -642,6 +640,7 @@ struct UsagePanelView: View {
                     meter: meter,
                     stale: owner.readsStale(),
                     asOfCaption: owner.asOfCaption(),
+                    blockedCaption: owner.isBlocked ? owner.blockedCaption() : nil,
                     prediction: owner.predictions[meter.label],
                     overshoot: owner.forecastOvershoots[meter.label],
                     key: meterKey(meter.id, profileID: profileID),
@@ -661,7 +660,7 @@ struct UsagePanelView: View {
                 }
             }
         case .unavailable:
-            EmptyView() // the error block up top already shows the error + hint
+            EmptyView() // the account's error lines already say why
         }
     }
 

@@ -7,6 +7,10 @@ public enum UsageError: Error, Sendable, Equatable {
     case keychainDenied
     case credentialsUnreadable
     case signInExpired
+    /// The sign-in is fine but the account's plan can't be used — usually a
+    /// payment past due (a provider's own evidence; Claude: the 403 body,
+    /// `UsageRefusal`).
+    case paymentLapsed
     /// 429. The associated Retry-After seconds feed the backoff, not the UI.
     case rateLimited(retryAfter: TimeInterval?)
     case http(Int)
@@ -31,6 +35,7 @@ public enum UsageError: Error, Sendable, Equatable {
         case .keychainDenied: "Keychain access denied"
         case .credentialsUnreadable: "Stored credentials unreadable"
         case .signInExpired: "Sign-in expired — open \(agent)"
+        case .paymentLapsed: "Payment due — \(agent) can't use this plan"
         case .rateLimited: "Rate limited — checks paused"
         case .http(let code): "Usage endpoint returned HTTP \(code)"
         case .network: "Network unavailable"
@@ -48,11 +53,31 @@ public enum UsageError: Error, Sendable, Equatable {
     /// still reads it as itself.
     public var isRetrying: Bool { self == .agentTimedOut }
 
+    /// The ACCOUNT can't be used — its sign-in or its plan lapsed — as
+    /// opposed to one reading that failed. Every face labels that account
+    /// with `accountLabel`, beside the account and never only in a shared
+    /// banner, and draws its limits as blocked: the last level read, the
+    /// spent-limit red, no forecast (2026-12-03, user-directed).
+    public var blocksAccount: Bool { accountLabel != nil }
+
+    /// The account's label while `blocksAccount`: how its sign-in or plan
+    /// lapsed, in the fewest words.
+    public var accountLabel: String? {
+        switch self {
+        case .signInExpired: "Sign-in expired"
+        case .noCredentials: "Signed out"
+        case .paymentLapsed: "Payment due"
+        default: nil
+        }
+    }
+
     public func hint(agent: String) -> String? {
         switch self {
         case .noCredentials: "Sign in to \(agent), then refresh."
         case .keychainDenied: "The login Keychain refused the read — unlock it, then refresh."
         case .signInExpired: "Open \(agent) once; it refreshes the token automatically."
+        case .paymentLapsed:
+            "Usually a payment past due. Pay or renew the plan; readings resume on their own once it's active."
         case .rateLimited: "The API asked for a pause. Checks back off and resume on their own."
         case .schema: "The undocumented API may have changed shape."
         case .noLocalData: "Run \(agent) once on this Mac — usage is read from its session files."
@@ -78,6 +103,7 @@ public enum UsageError: Error, Sendable, Equatable {
     static func from(_ error: UsageClientError) -> UsageError {
         switch error {
         case .signInExpired: .signInExpired
+        case .paymentLapsed: .paymentLapsed
         case .rateLimited(let retryAfter): .rateLimited(retryAfter: retryAfter)
         case .http(let code): .http(code)
         case .network: .network

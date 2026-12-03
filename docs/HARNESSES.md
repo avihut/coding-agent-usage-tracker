@@ -665,6 +665,49 @@ succeeds it for Google's plans, and it stays metered for API-key use.
   store-identity guard (a stale observation landing post-switch would
   otherwise double-register tracking).
 
+## Account standing: a lapsed sign-in or plan (2026-12-03)
+
+User-reported: a work account whose payment lapsed read "Sign-in expired —
+open Claude Code", in ONE banner over every account (the focused store's
+error, so it named nobody, and an unfocused account's error was not shown
+at all), its bars plain grey and its forecasts still running ("runs out in
+6h 25m · ~$3,434 extra"). User-directed: an account can have its LOGIN or
+its PAYMENT lapse, each detected by its provider's own mechanism, and either
+is said ON THAT ACCOUNT, in its message and its label, and the account looks
+exhausted, not greyed.
+
+- THE RULE IS CORE, PROVIDER-NEUTRAL: `UsageError.blocksAccount` /
+  `accountLabel` — `signInExpired` "Sign-in expired", `noCredentials`
+  "Signed out", `paymentLapsed` "Payment due". Every other error is one
+  reading that failed, not the account. Faces: UI.md "An account that
+  can't be used"; the digest and the TUI carry the same codes and words.
+- EACH PROVIDER DETECTS ITS OWN, and maps its evidence to those cases:
+  - Claude: the usage endpoint's answer (`UsageClient`, `UsageRefusal`).
+    401 = sign-in. A 403 whose envelope carries `details.error_code`
+    `oauth_not_allowed_for_organization`, or the message "… not allowed
+    for this organization", = `paymentLapsed`: the token is fine, the
+    organization's plan can't be used through it. Any other 403 (no body,
+    another code) stays a sign-in, as it always read. Captured live from
+    the reporter's account: `real-2026-12-03-plan-refused.json` (403,
+    `permission_error`, `x-should-retry: false`). Claude Code's own
+    transcripts file the same refusal as `oauth_org_not_allowed` —
+    "usually because a payment is past due" today, "your organization has
+    disabled Claude subscription access" in July: THE BODY CAN'T TELL A
+    MISSED PAYMENT FROM AN ADMIN SWITCH, so the label names the usual
+    cause and the message says "usually". Not used as evidence (the
+    endpoint's own answer is enough; reading transcripts on a failure
+    would be a second reader of the same lines). Its `authentication_failed`
+    is the agent's word for a lapsed sign-in.
+  - Codex, Antigravity: NOTHING YET, deliberately — nothing on the
+    reporting Mac shows what either looks like lapsed (no error events in
+    any Codex rollout; a Codex plan that lapses reads as its plan dropping
+    to Free, which the plan label already says; Antigravity's probe
+    failure stays `agentCommandFailed`). Absent is not healthy: when one
+    is observed, map it to `.signInExpired` / `.paymentLapsed` in that
+    provider's files, never by guessing a string here.
+- The way out is a provider link: `ProviderLinks.billing` (Claude:
+  claude.ai/settings/billing) — a page the user opens, never fetched.
+
 ## Account presence and attribution (v0.89.0)
 
 - Every engine landing point (start, wake, scan pass, fetch) observes "who

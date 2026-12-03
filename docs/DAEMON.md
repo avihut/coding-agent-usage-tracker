@@ -120,6 +120,14 @@ Contents, by section:
   flagged).
 - `menuBar[]` — the S/W/scoped triple with resolved colors; doubles as
   `usage-tui --status` input.
+- `engine.error.code` `paymentLapsed` (2026-12-03, additive): the
+  account's plan was refused (HARNESSES.md "Account standing"). It,
+  `signInExpired` and `noCredentials` BLOCK the account: while one is set
+  no meter carries a forecast or a risk colour and no `menuBar[]` segment
+  a severity or crossing — applied at publish beside the old-reading rule,
+  and the engine drops what it holds (`clearForecasts`). A Swift face
+  older than the code reads it as `.network` (the documented fallback for
+  a newer writer's code); the TUI prints the writer's `text` either way.
 - `engine.asOf` / `engine.asOfCaption` (2026-11-22, additive) — present
   only while the limits reading is OLD (`ReadingAge`, MEASUREMENT.md →
   Predictions): `asOf` equals `fetchedAt`, the caption is core's "as of

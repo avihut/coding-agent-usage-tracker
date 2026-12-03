@@ -260,6 +260,11 @@ a face is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Predictions
 
+- NO FORECAST FOR AN ACCOUNT THAT CAN'T BE USED (2026-12-03): a lapsed
+  sign-in or plan (`UsageError.blocksAccount`) drops every prediction and
+  overshoot, in the engine, at publish and in the store — the reporter's
+  refused account still read "runs out in 6h 25m · ~$3,434 extra" for
+  usage that could not happen.
 - Predictions are one engine (`PredictionEngine` in UsageCore — the
   consolidation of the old BurnRate/BurnEstimate pair): the recent rate is
   a least-squares slope over persisted percent samples (`UsageHistory` in

@@ -562,6 +562,38 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   the digest's `allAgents`, the TUI and the CLI use, closing #43's noted
   gap.
 
+## An account that can't be used (2026-12-03)
+
+`UsageError.blocksAccount` (HARNESSES.md "Account standing"): a lapsed
+sign-in or plan. User-directed: said on THAT account, in its message and its
+label, and drawn exhausted rather than greyed; the look is "red at the last
+level" (chosen over collapsing the account to one line and over drawing
+every bar full), the label "Payment due" (chosen over "Plan inactive").
+
+- PER ACCOUNT: the stacked form gives every account its own error lines
+  (`AccountErrorLines`) under its heading, with the label chip
+  (`AccountStandingChip`, white on red) beside its name; the focused forms
+  keep the focused account's at the top, where its meters follow. Never a
+  shared banner over several accounts — that named nobody, and showed only
+  the focused account's error.
+- THE LOOK: each meter keeps its LAST percent, its bar in the spent-limit
+  red, its caption "Can't be used · last read 12:47" (core
+  `blockedCaption`) in place of the reset and any forecast. No forecast at
+  all: `UsageStore.predictions`/`forecastOvershoots` are empty, and the
+  digest carries none (DAEMON.md). Never drawn as 100%: the last numbers
+  are what the account had when it stopped.
+- `paymentLapsed` with a provider `links.billing` adds "Pay or renew ↗".
+- The strip row: the chip beside the title, the caption in red, the mini
+  bars red at their levels (`MenuBarSegment.blocked`). The meter card and
+  the hover card wear the chip on their account title.
+- The menu bar: a blocked account's cell draws `MenuBarSegment.blocked` —
+  the last percent at `critical`, no severity, no reset — and `stale:
+  false`, so it reads as the spent-limit badge/red fill (with its letter
+  badged, as any critical cell's is) and counts nothing down. Every
+  unblocked cell is untouched: all of it is behind `blocksAccount`.
+- Picture it: `scripts/demo-digest.py --several --payment-due <file>`,
+  then `--demo-digest <file> --snapshot <dir>` (the panel, strip and bar).
+
 ## The demo hatch
 
 - `scripts/demo-digest.py` marks every account's activity `scanned` (the
