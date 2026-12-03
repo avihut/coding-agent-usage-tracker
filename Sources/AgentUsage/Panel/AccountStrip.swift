@@ -239,8 +239,8 @@ struct AccountStripRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     AccountRowTitle(registry: registry, profile: profile, focused: focused)
-                    if let label = store?.blockingError?.accountLabel {
-                        AccountStandingChip(label: label)
+                    if let store, let label = store.accountLabel {
+                        AccountStandingChip(label: label, blocking: store.isBlocked)
                     }
                 }
                 caption

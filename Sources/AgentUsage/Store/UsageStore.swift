@@ -147,9 +147,12 @@ final class UsageStore {
     func readsStale(at now: Date = Date()) -> Bool {
         state.isStale || readingAsOf(at: now) != nil
     }
-    /// What makes this ACCOUNT unusable — its sign-in or its plan lapsed
-    /// (`UsageError.blocksAccount`) — or nil. Every face labels the account
-    /// with its `accountLabel` and draws it blocked, never merely stale.
+    /// The label this account wears while its sign-in or plan has lapsed
+    /// (`UsageError.accountLabel`), or nil.
+    var accountLabel: String? { state.error?.accountLabel }
+    /// What makes this ACCOUNT unusable — no sign-in, or a refused plan
+    /// (`UsageError.blocksAccount`) — or nil. Every face draws it blocked,
+    /// never merely stale.
     var blockingError: UsageError? {
         guard let error = state.error, error.blocksAccount else { return nil }
         return error

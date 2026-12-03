@@ -1293,14 +1293,17 @@ fn header<'a>(
 }
 
 fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragraph<'a> {
-    // An account that can't be used (its sign-in or plan lapsed) says so on
-    // the title, and its bars keep their last level in the spent-limit red
-    // — exhausted, never greyed like a reading that is merely old.
-    let standing = digest
+    // An account whose sign-in or plan lapsed says so on the title. One that
+    // can't be used at all (no sign-in, a refused plan) keeps its bars at
+    // their last level in the spent-limit red — exhausted, never greyed
+    // like a reading that is merely old; a stale token only labels.
+    let code = digest
         .engine
         .error
         .as_ref()
-        .and_then(|error| crate::digest::account_label(&error.code));
+        .map(|error| error.code.as_str());
+    let standing = code.and_then(crate::digest::account_label);
+    let blocked = code.is_some_and(crate::digest::blocks_account);
     // An OLD reading says so once, on the section's title: the column is
     // fixed-width, so a per-row suffix (the app's meter rows) would clip.
     let mut lines = vec![match (standing, &digest.engine.as_of_caption) {
@@ -1308,7 +1311,7 @@ fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragr
             Span::styled("LIMITS".to_owned(), style(DIM).add_modifier(Modifier::BOLD)),
             Span::styled(
                 format!("{}{label}", glyphs().sep),
-                style(CRITICAL).add_modifier(Modifier::BOLD),
+                style(if blocked { CRITICAL } else { WARNING }).add_modifier(Modifier::BOLD),
             ),
         ]),
         (None, Some(caption)) => Line::from(vec![
@@ -1319,7 +1322,7 @@ fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragr
     }];
     // An old reading greys whatever else is going on — a backoff or a
     // busy host over it leaves its numbers no more current.
-    let grey = standing.is_none()
+    let grey = !blocked
         && (matches!(
             freshness,
             Freshness::Stale | Freshness::Old | Freshness::EngineOffline
@@ -1354,7 +1357,7 @@ fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragr
         // The app's ladder: grey when stale, the risk blend while the
         // forecast is severe, otherwise the level — where normal wears the
         // system accent, exactly like controlAccentColor-tinted capsules.
-        let bar_color = if standing.is_some() {
+        let bar_color = if blocked {
             CRITICAL
         } else if grey {
             DIM

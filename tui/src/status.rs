@@ -135,6 +135,7 @@ fn blocks(state: &LiveState) -> Vec<Block> {
             .engine
             .error
             .as_ref()
+            .filter(|error| crate::digest::blocks_account(&error.code))
             .and_then(|error| crate::digest::account_label(&error.code));
         vec![Block {
             glyph: state.engine.glyph.clone(),
@@ -183,7 +184,7 @@ fn blocks(state: &LiveState) -> Vec<Block> {
 }
 
 /// One account's segments as the bar draws them. An account that can't be
-/// used (its sign-in or plan lapsed) shows its last levels SPENT — the
+/// used (no sign-in, a refused plan) shows its last levels SPENT — the
 /// critical red, no forecast — with its label where an old reading's stamp
 /// would ride; otherwise `tagged`.
 fn account_segments(

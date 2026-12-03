@@ -327,7 +327,7 @@ struct UsagePanelView: View {
         return MeterHistoryView.AccountTitle(
             monogram: registry.monogram(for: owner.profile),
             label: registry.label(for: owner.profile),
-            standing: owner.blockingError?.accountLabel)
+            standing: owner.accountLabel, standingBlocks: owner.isBlocked)
     }
 
     /// The leave grace: close only once the cursor has settled on neither a
@@ -617,8 +617,8 @@ struct UsagePanelView: View {
             }
             AccountRowTitle(registry: registry, profile: profile, focused: true)
                 .opacity(focused ? 1 : 0.7)
-            if let label = owner.blockingError?.accountLabel {
-                AccountStandingChip(label: label)
+            if let label = owner.accountLabel {
+                AccountStandingChip(label: label, blocking: owner.isBlocked)
             }
             Spacer()
         }

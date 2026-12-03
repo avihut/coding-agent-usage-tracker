@@ -105,11 +105,16 @@ struct AccountStandingTests {
 
     // MARK: - What the faces are told
 
-    @Test("only a lapsed sign-in or plan blocks the account")
+    @Test("a lapsed sign-in or plan labels the account; only no sign-in or a refused plan blocks it")
     func blocking() {
         #expect(UsageError.paymentLapsed.accountLabel == "Payment due")
         #expect(UsageError.signInExpired.accountLabel == "Sign-in expired")
         #expect(UsageError.noCredentials.accountLabel == "Signed out")
+        #expect(UsageError.paymentLapsed.blocksAccount)
+        #expect(UsageError.noCredentials.blocksAccount)
+        // A stale token: the agent refreshes it on its next run, so the
+        // account works — labelled, never drawn as unusable.
+        #expect(!UsageError.signInExpired.blocksAccount)
         let passing: [UsageError] = [
             .keychainDenied, .credentialsUnreadable, .rateLimited(retryAfter: 60), .http(502),
             .network, .schema, .noLocalData, .agentTimedOut, .agentOutputUnreadable,
@@ -226,10 +231,13 @@ struct AccountStandingTests {
             #expect(segment.exhaustsAt == nil)
             #expect(segment.severity == nil)
         }
-        // The same cache behind a passing failure keeps its forecast.
-        let passing = section(
-            .cached(Snapshot(meters: meters, fetchedAt: readAt), error: .network),
-            predictions: predictions)
-        #expect(passing.meters.first?.forecast != nil)
+        // The same cache behind a passing failure, or a stale token, keeps
+        // its forecast (within the reading's horizon, as before).
+        for error in [UsageError.network, .signInExpired] {
+            let passing = section(
+                .cached(Snapshot(meters: meters, fetchedAt: readAt), error: error),
+                predictions: predictions)
+            #expect(passing.meters.first?.forecast != nil, "\(error)")
+        }
     }
 }

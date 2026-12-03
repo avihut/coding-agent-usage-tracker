@@ -1,12 +1,15 @@
 import SwiftUI
 import UsageCore
 
-/// The label an account wears while it can't be used — "Payment due",
-/// "Sign-in expired", "Signed out" (`UsageError.accountLabel`) — in the
-/// spent-limit red, so the account reads as exhausted rather than merely
-/// stale (2026-12-03, user-directed).
+/// The label an account wears while its sign-in or plan has lapsed —
+/// "Payment due", "Signed out", "Sign-in expired" (`UsageError.accountLabel`).
+/// An account that can't be used (`blocking`) wears the spent-limit red, so
+/// it reads as exhausted rather than merely stale (2026-12-03,
+/// user-directed); a stale token only the warning orange — the agent
+/// refreshes it on its next run.
 struct AccountStandingChip: View {
     let label: String
+    var blocking = true
 
     var body: some View {
         Text(label)
@@ -14,7 +17,7 @@ struct AccountStandingChip: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .background(Color.red, in: Capsule())
+            .background(blocking ? Color.red : Color.orange, in: Capsule())
             .lineLimit(1)
             .fixedSize()
     }

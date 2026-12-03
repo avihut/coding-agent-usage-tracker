@@ -564,19 +564,24 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
 
 ## An account that can't be used (2026-12-03)
 
-`UsageError.blocksAccount` (HARNESSES.md "Account standing"): a lapsed
-sign-in or plan. User-directed: said on THAT account, in its message and its
-label, and drawn exhausted rather than greyed; the look is "red at the last
-level" (chosen over collapsing the account to one line and over drawing
-every bar full), the label "Payment due" (chosen over "Plan inactive").
+`UsageError.accountLabel` / `blocksAccount` (HARNESSES.md "Account
+standing"): a lapsed sign-in or plan. User-directed: said on THAT account,
+in its message and its label, and an unusable account drawn exhausted
+rather than greyed; the look is "red at the last level" (chosen over
+collapsing the account to one line and over drawing every bar full), the
+label "Payment due" (chosen over "Plan inactive"). Only `blocksAccount`
+(no sign-in, a refused plan) gets the exhausted look and a RED chip; a
+stale token's "Sign-in expired" gets an ORANGE chip and its own message,
+and its bars keep the stale grey — the agent refreshes it on its next run.
 
 - PER ACCOUNT: the stacked form gives every account its own error lines
   (`AccountErrorLines`) under its heading, with the label chip
-  (`AccountStandingChip`, white on red) beside its name; the focused forms
+  (`AccountStandingChip`, white on red, or orange for a stale token)
+  beside its name; the focused forms
   keep the focused account's at the top, where its meters follow. Never a
   shared banner over several accounts — that named nobody, and showed only
   the focused account's error.
-- THE LOOK: each meter keeps its LAST percent, its bar in the spent-limit
+- THE LOOK (`blocksAccount` only): each meter keeps its LAST percent, its bar in the spent-limit
   red, its caption "Can't be used · last read 12:47" (core
   `blockedCaption`) in place of the reset and any forecast. No forecast at
   all: `UsageStore.predictions`/`forecastOvershoots` are empty, and the

@@ -53,21 +53,29 @@ public enum UsageError: Error, Sendable, Equatable {
     /// still reads it as itself.
     public var isRetrying: Bool { self == .agentTimedOut }
 
-    /// The ACCOUNT can't be used — its sign-in or its plan lapsed — as
-    /// opposed to one reading that failed. Every face labels that account
-    /// with `accountLabel`, beside the account and never only in a shared
-    /// banner, and draws its limits as blocked: the last level read, the
-    /// spent-limit red, no forecast (2026-12-03, user-directed).
-    public var blocksAccount: Bool { accountLabel != nil }
-
-    /// The account's label while `blocksAccount`: how its sign-in or plan
-    /// lapsed, in the fewest words.
+    /// The account's label while its sign-in or its plan has lapsed — how,
+    /// in the fewest words. Every face wears it beside THAT account, with
+    /// the account's own message, never only in a banner shared by several
+    /// (2026-12-03, user-directed). Nil for a reading that merely failed.
     public var accountLabel: String? {
         switch self {
         case .signInExpired: "Sign-in expired"
         case .noCredentials: "Signed out"
         case .paymentLapsed: "Payment due"
         default: nil
+        }
+    }
+
+    /// The ACCOUNT can't be used at all — no sign-in in its home, or a plan
+    /// the vendor refused — so its limits draw as exhausted: the last level
+    /// read, the spent-limit red, no forecast. A stale token
+    /// (`signInExpired`) is labelled but NOT blocked: the agent refreshes it
+    /// on its next run, so the account works and only this app's reading
+    /// paused — "can't be used" would be false.
+    public var blocksAccount: Bool {
+        switch self {
+        case .noCredentials, .paymentLapsed: true
+        default: false
         }
     }
 

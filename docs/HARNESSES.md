@@ -676,10 +676,17 @@ its PAYMENT lapse, each detected by its provider's own mechanism, and either
 is said ON THAT ACCOUNT, in its message and its label, and the account looks
 exhausted, not greyed.
 
-- THE RULE IS CORE, PROVIDER-NEUTRAL: `UsageError.blocksAccount` /
-  `accountLabel` — `signInExpired` "Sign-in expired", `noCredentials`
-  "Signed out", `paymentLapsed` "Payment due". Every other error is one
-  reading that failed, not the account. Faces: UI.md "An account that
+- THE RULE IS CORE, PROVIDER-NEUTRAL: `UsageError.accountLabel` —
+  `signInExpired` "Sign-in expired", `noCredentials` "Signed out",
+  `paymentLapsed` "Payment due" — labels the account; every other error is
+  one reading that failed, not the account. `blocksAccount` is narrower:
+  only no sign-in and a refused plan make the account UNUSABLE and draw it
+  exhausted. A 401 is mostly this app's copy of the access token gone
+  stale, which the agent refreshes on its next run — the account works, so
+  "can't be used" would be false; it is labelled and stays greyed. (Telling
+  a dead LOGIN from a stale token would need the agent's own verdict —
+  Claude Code's `authentication_failed` "Login expired · Please run /login"
+  in its transcripts — not read today.) Faces: UI.md "An account that
   can't be used"; the digest and the TUI carry the same codes and words.
 - EACH PROVIDER DETECTS ITS OWN, and maps its evidence to those cases:
   - Claude: the usage endpoint's answer (`UsageClient`, `UsageRefusal`).

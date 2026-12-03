@@ -671,10 +671,18 @@ pub struct ErrorStatus {
     pub code: String,
 }
 
-/// The label an account wears while it can't be used — its sign-in or its
-/// plan lapsed — keyed by the digest's error code: the app's
-/// `UsageError.accountLabel`, word for word (2026-12-03). Every other code
-/// is one reading that failed, not the account.
+/// Whether a lapse makes the account unusable — no sign-in, or a refused
+/// plan — and so drawn exhausted: the app's `UsageError.blocksAccount`. A
+/// stale token (`signInExpired`) is labelled but not blocked: the agent
+/// refreshes it on its next run.
+pub fn blocks_account(code: &str) -> bool {
+    matches!(code, "noCredentials" | "paymentLapsed")
+}
+
+/// The label an account wears while its sign-in or plan has lapsed, keyed
+/// by the digest's error code: the app's `UsageError.accountLabel`, word
+/// for word (2026-12-03). Every other code is one reading that failed, not
+/// the account.
 pub fn account_label(code: &str) -> Option<&'static str> {
     match code {
         "signInExpired" => Some("Sign-in expired"),
@@ -685,8 +693,8 @@ pub fn account_label(code: &str) -> Option<&'static str> {
 }
 
 impl LiveState {
-    /// `account_label` for one account of this digest, by its flat key.
-    pub fn account_standing(&self, profile: &str) -> Option<&'static str> {
+    /// One account's error code, by its flat key.
+    fn error_code(&self, profile: &str) -> Option<&str> {
         let engine = self
             .profiles
             .as_ref()?
@@ -694,7 +702,18 @@ impl LiveState {
             .find(|candidate| candidate.id == profile)?
             .engine
             .as_ref()?;
-        account_label(&engine.error.as_ref()?.code)
+        Some(engine.error.as_ref()?.code.as_str())
+    }
+
+    /// The label of one account of this digest that can't be used (its
+    /// `blocks_account` lapse), by its flat key — nil for any other.
+    pub fn account_standing(&self, profile: &str) -> Option<&'static str> {
+        let code = self.error_code(profile)?;
+        if blocks_account(code) {
+            account_label(code)
+        } else {
+            None
+        }
     }
 }
 
@@ -1641,7 +1660,10 @@ mod wave4_tests {
             "fromTheFuture",
         ] {
             assert_eq!(account_label(passing), None, "{passing}");
+            assert!(!blocks_account(passing), "{passing}");
         }
+        assert!(blocks_account("paymentLapsed") && blocks_account("noCredentials"));
+        assert!(!blocks_account("signInExpired"));
         let segment = SegmentStatus {
             tag: "W".to_owned(),
             percent: Some(82),
