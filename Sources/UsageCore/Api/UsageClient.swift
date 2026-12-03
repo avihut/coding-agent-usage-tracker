@@ -1,8 +1,13 @@
 import Foundation
 
 public enum UsageClientError: Error, Sendable {
-    /// 401 or 403 — the access token is stale; opening Claude Code refreshes it.
+    /// 401, or a 403 that isn't `paymentLapsed` — the access token is stale;
+    /// opening Claude Code refreshes it.
     case signInExpired
+    /// 403 refusing the account's PLAN, not its token: the sign-in is fine,
+    /// but the subscription can't be used — usually a payment past due
+    /// (`UsageRefusal`).
+    case paymentLapsed
     /// 429 — the server asked us to slow down. Carries Retry-After when sent.
     case rateLimited(retryAfter: TimeInterval?)
     /// Any other non-2xx status.
@@ -62,13 +67,62 @@ public struct UsageClient: Sendable {
         switch http.statusCode {
         case 200...299:
             return data
-        case 401, 403:
+        case 401:
             throw UsageClientError.signInExpired
+        case 403:
+            throw UsageRefusal.refusesPlan(data)
+                ? UsageClientError.paymentLapsed : UsageClientError.signInExpired
         case 429:
             throw UsageClientError.rateLimited(
                 retryAfter: RetryAfter.seconds(from: http.value(forHTTPHeaderField: "Retry-After")))
         default:
             throw UsageClientError.http(http.statusCode)
+        }
+    }
+}
+
+/// What a 403 from the usage endpoint says about the account. The body is
+/// the API's error envelope, decoded defensively (every field optional, and
+/// a body that isn't one at all reads as "not a plan refusal" — the old
+/// sign-in reading stands).
+///
+/// Captured 2026-12-03 for an account whose subscription had lapsed
+/// (fixture `real-2026-12-03-plan-refused.json`): `permission_error`,
+/// "OAuth authentication is currently not allowed for this organization.",
+/// `details.error_code` = `oauth_not_allowed_for_organization`, with
+/// `x-should-retry: false`. Claude Code files the same refusal under its
+/// own `oauth_org_not_allowed` and tells the user "usually because a payment
+/// is past due" — the body itself can't tell a missed payment from an admin
+/// switching subscription access off, so the faces say "usually".
+enum UsageRefusal {
+    /// The refusal codes and the message that mean "this organization's
+    /// plan can't be used through a sign-in" — never a stale token.
+    static let planRefusedCodes: Set<String> = ["oauth_not_allowed_for_organization"]
+    static let planRefusedMessage = "not allowed for this organization"
+
+    static func refusesPlan(_ body: Data) -> Bool {
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: body),
+              let error = envelope.error
+        else { return false }
+        if let code = error.details?.errorCode, planRefusedCodes.contains(code) { return true }
+        return error.message?.lowercased().contains(planRefusedMessage) == true
+    }
+
+    private struct Envelope: Decodable {
+        let error: Body?
+    }
+
+    private struct Body: Decodable {
+        let type: String?
+        let message: String?
+        let details: Details?
+    }
+
+    private struct Details: Decodable {
+        let errorCode: String?
+
+        enum CodingKeys: String, CodingKey {
+            case errorCode = "error_code"
         }
     }
 }

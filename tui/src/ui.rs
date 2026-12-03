@@ -1087,7 +1087,14 @@ fn header<'a>(
             } else {
                 seated(&identity)
             };
-            identity.push(Span::styled(digits, style(DIM)));
+            // A blocked account's digits wear the spent-limit red, as its
+            // menu bar cell does.
+            let tone = if digest.account_standing(&key).is_some() {
+                CRITICAL
+            } else {
+                DIM
+            };
+            identity.push(Span::styled(digits, style(tone)));
             marks.push((column, seated(&identity) - column, key));
         }
     }
@@ -1286,21 +1293,40 @@ fn header<'a>(
 }
 
 fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragraph<'a> {
+    // An account whose sign-in or plan lapsed says so on the title. One that
+    // can't be used at all (no sign-in, a refused plan) keeps its bars at
+    // their last level in the spent-limit red — exhausted, never greyed
+    // like a reading that is merely old; a stale token only labels.
+    let code = digest
+        .engine
+        .error
+        .as_ref()
+        .map(|error| error.code.as_str());
+    let standing = code.and_then(crate::digest::account_label);
+    let blocked = code.is_some_and(crate::digest::blocks_account);
     // An OLD reading says so once, on the section's title: the column is
     // fixed-width, so a per-row suffix (the app's meter rows) would clip.
-    let mut lines = vec![match &digest.engine.as_of_caption {
-        Some(caption) => Line::from(vec![
+    let mut lines = vec![match (standing, &digest.engine.as_of_caption) {
+        (Some(label), _) => Line::from(vec![
+            Span::styled("LIMITS".to_owned(), style(DIM).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                format!("{}{label}", glyphs().sep),
+                style(if blocked { CRITICAL } else { WARNING }).add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        (None, Some(caption)) => Line::from(vec![
             Span::styled("LIMITS".to_owned(), style(DIM).add_modifier(Modifier::BOLD)),
             Span::styled(format!("{}{caption}", glyphs().sep), style(DIM)),
         ]),
-        None => section_title("LIMITS"),
+        (None, None) => section_title("LIMITS"),
     }];
     // An old reading greys whatever else is going on — a backoff or a
     // busy host over it leaves its numbers no more current.
-    let grey = matches!(
-        freshness,
-        Freshness::Stale | Freshness::Old | Freshness::EngineOffline
-    ) || digest.engine.as_of.is_some();
+    let grey = !blocked
+        && (matches!(
+            freshness,
+            Freshness::Stale | Freshness::Old | Freshness::EngineOffline
+        ) || digest.engine.as_of.is_some());
     let rows = (rect.height.max(1) - 1) as usize;
     let spend = digest.engine.spend.as_ref();
     let visible = &digest.meters[..digest
@@ -1331,7 +1357,9 @@ fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragr
         // The app's ladder: grey when stale, the risk blend while the
         // forecast is severe, otherwise the level — where normal wears the
         // system accent, exactly like controlAccentColor-tinted capsules.
-        let bar_color = if grey {
+        let bar_color = if blocked {
+            CRITICAL
+        } else if grey {
             DIM
         } else if let Some(risk) = meter.risk {
             rgb(risk)
@@ -3487,6 +3515,53 @@ mod tests {
         let text = screen_at(&mut fresh, 140, 40, now).join("\n");
         assert!(!text.contains("as of"), "{text}");
         assert!(text.contains("updated"), "{text}");
+    }
+
+    /// An account that can't be used (2026-12-03): LIMITS says what lapsed
+    /// and its bars keep their last level in the spent-limit red, never the
+    /// stale grey; the status line carries the typed copy in warning.
+    #[test]
+    fn a_blocked_account_says_what_lapsed() {
+        let mut object = harness_golden();
+        object["engine"]["stale"] = true.into();
+        object["engine"]["error"] = serde_json::json!({
+            "code": "paymentLapsed",
+            "text": "Payment due — Claude Code can't use this plan",
+            "hint": "Usually a payment past due.",
+        });
+        let mut app = app_on(object);
+        let backend = ratatui::backend::TestBackend::new(160, 40);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+        terminal
+            .draw(|frame| render(frame, &mut app, golden_now()))
+            .expect("draw");
+        let buffer = terminal.backend().buffer().clone();
+        let rows: Vec<String> = (0..40u16)
+            .map(|y| (0..160u16).map(|x| buffer[(x, y)].symbol()).collect())
+            .collect();
+        let title = format!("LIMITS{}Payment due", glyphs().sep);
+        let y = rows
+            .iter()
+            .position(|row| row.contains(&title))
+            .unwrap_or_else(|| panic!("{title:?} not on screen:\n{}", rows.join("\n")));
+        assert!(
+            rows.iter()
+                .any(|row| row.contains("Payment due — Claude Code")),
+            "{}",
+            rows.join("\n")
+        );
+        // The first bar's filled cell, under the title: the critical red,
+        // not the stale grey (`style` drops colour under NO_COLOR, so
+        // compare what it gives).
+        let fill = glyphs().bar_fill;
+        let (bar_y, byte) = (y + 1..y + 5)
+            .find_map(|row| rows[row].find(fill).map(|byte| (row, byte)))
+            .expect("a filled bar under the title");
+        let x = rows[bar_y][..byte].chars().count() as u16;
+        assert_eq!(
+            buffer[(x, bar_y as u16)].fg,
+            style(CRITICAL).fg.unwrap_or_default()
+        );
     }
 
     /// Below the floor, the one-line strip says it too.

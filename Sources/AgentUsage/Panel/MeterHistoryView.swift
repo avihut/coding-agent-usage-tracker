@@ -144,6 +144,11 @@ struct MeterHistoryView: View {
     struct AccountTitle: Equatable {
         let monogram: String
         let label: String
+        /// "Payment due" while the account's sign-in or plan has lapsed
+        /// (`UsageError.accountLabel`) — worn beside its name.
+        var standing: String?
+        /// Whether that lapse makes the account unusable (the red chip).
+        var standingBlocks = false
     }
 
     let accountTitle: AccountTitle?
@@ -665,6 +670,9 @@ struct MeterHistoryView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if let standing = accountTitle.standing {
+                        AccountStandingChip(label: standing, blocking: accountTitle.standingBlocks)
+                    }
                 }
                 .frame(width: Self.chartWidth, alignment: .leading)
             }

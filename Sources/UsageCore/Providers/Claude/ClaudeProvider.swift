@@ -12,7 +12,8 @@ public struct ClaudeProvider: UsageProvider {
     public let agentName = "Claude Code"
     public let links = ProviderLinks(
         planUpgrade: URL(string: "https://claude.ai/upgrade"),
-        usageSettings: URL(string: "https://claude.ai/settings/usage"))
+        usageSettings: URL(string: "https://claude.ai/settings/usage"),
+        billing: URL(string: "https://claude.ai/settings/billing"))
     public let menuBarGlyph = "✳︎"
     /// Anthropic terracotta #D97757.
     public let accent = ProviderAccent(red: 0.851, green: 0.467, blue: 0.341)
