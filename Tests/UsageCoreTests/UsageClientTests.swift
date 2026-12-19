@@ -29,7 +29,7 @@ struct UsageClientTests {
         #expect(request.value(forHTTPHeaderField: "User-Agent") == AppIdentity.userAgent)
     }
 
-    @Test("401 and 403 map to signInExpired", arguments: [401, 403])
+    @Test("401, and a 403 without a plan refusal, map to signInExpired", arguments: [401, 403])
     func authFailure(status: Int) async {
         let token = uniqueToken()
         StubURLProtocol.register(token: token) { _ in (status, Data()) }

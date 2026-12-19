@@ -163,6 +163,15 @@ extension StatusItemRenderer {
                 indicator: indicator, form: form, expandsFocus: expandsFocus,
                 elements: elements, now: now)
         }
+        // An account that can't be used (`UsageError.blocksAccount`) draws
+        // its last levels SPENT — red, no countdown — never greyed.
+        if state.error?.blocksAccount == true {
+            return Model(
+                segments: UsageFormatting.menuBarSegments(from: snapshot.meters).map(\.blocked),
+                stale: false, glyph: glyph, accent: accent, incident: alarming,
+                indicator: indicator, form: form, expandsFocus: expandsFocus,
+                elements: elements, now: now)
+        }
         // An OLD reading (`ReadingAge`) draws the stale treatment too, and
         // keeps only a spent window's countdown.
         let old = state.asOf(at: now) != nil

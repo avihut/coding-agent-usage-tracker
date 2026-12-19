@@ -37,10 +37,13 @@ math changes.
 `--old-codex` publishes Codex on an OLD limits reading (`ReadingAge`): the
 reported shape — Pro Lite, weekly 75%, read three and a half days ago, the
 5 h session rolled since — with `asOf` set (its cell too), no forecast.
+`--payment-due` (with `--several`) publishes the second Claude Code account
+as one whose plan the vendor refused (`paymentLapsed`, 2026-12-03): its last
+levels read 38 minutes ago, cache-served with the typed error, no forecast.
 `--focus-codex` focuses Codex instead of Claude Code. Both opt-in and drawn
 last, so every other output keeps its bytes.
 
-usage: demo-digest.py [--several] [--scanning] [--with-antigravity] [--old-codex] [--focus-codex] <out.json>
+usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--focus-codex] <out.json>
 """
 
 import copy
@@ -561,6 +564,31 @@ def make_old_codex(now, rng, state, codex):
             cell.pop("worstSeverity", None)
 
 
+def make_payment_due(now, state):
+    """The second Claude Code account, refused for its plan: the last levels
+    it read, cache-served with the typed error, and nothing forecast."""
+    work = next(p for p in state["profiles"] if p["id"] == "c982130e")
+    read_at = now - timedelta(minutes=38)
+    for built, percent in zip(work["meters"], (82, 61)):
+        built["percent"] = percent
+        built["level"] = "warning" if percent >= 80 else "normal"
+        built.pop("forecast", None)
+        built.pop("risk", None)
+    menu_bar = [{key: m[key] for key in ("tag", "percent", "level", "resetsAt") if key in m}
+                for m in work["meters"]]
+    work["menuBar"] = menu_bar
+    work["engine"].update({
+        "fetchedAt": stamp(read_at), "stale": True,
+        "error": {"code": "paymentLapsed",
+                  "text": "Payment due — Claude Code can't use this plan",
+                  "hint": "Usually a payment past due. Pay or renew the plan; "
+                          "readings resume on their own once it's active."}})
+    for cell in state["menuBarCells"]:
+        if cell["profile"] == work["id"]:
+            cell.update({"segments": menu_bar, "stale": True})
+            cell.pop("worstSeverity", None)
+
+
 def focus(state, section):
     """The top level answers for the focused account."""
     for other in state["profiles"]:
@@ -577,7 +605,7 @@ def focus(state, section):
 
 
 def build(now, several=False, with_antigravity=False, scanning=False,
-          old_codex=False, focus_codex=False):
+          old_codex=False, focus_codex=False, payment_due=False):
     rng = random.Random(5)
     state = json.loads(GOLDEN.read_text())
     sections = {section["id"]: section for section in state["profiles"]}
@@ -659,6 +687,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
             codex.pop(key, None)
     if old_codex:
         make_old_codex(now, rng, state, codex)
+    if payment_due and several:
+        make_payment_due(now, state)
     if focus_codex:
         focus(state, codex)
     section = all_agents(state, now, scanning=("codex",) if scanning else ())
@@ -670,7 +700,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
 
 
 def main():
-    flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex")
+    flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex",
+             "--payment-due")
     args = sys.argv[1:]
     paths = [a for a in args if a not in flags]
     if len(paths) != 1 or paths[0].startswith("-"):
@@ -678,7 +709,8 @@ def main():
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     digest = build(now, several="--several" in args,
                    with_antigravity="--with-antigravity" in args, scanning="--scanning" in args,
-                   old_codex="--old-codex" in args, focus_codex="--focus-codex" in args)
+                   old_codex="--old-codex" in args, focus_codex="--focus-codex" in args,
+                   payment_due="--payment-due" in args)
     Path(paths[0]).write_text(json.dumps(digest, indent=1, sort_keys=True) + "\n")
 
 

@@ -787,9 +787,13 @@ public enum LiveStateBuilder {
         // engine still holds: the rule is applied at the moment of
         // publishing, so no path (a scan landing, a threshold edit) can put
         // a forecast past the horizon into the digest.
+        // Nor does an account that can't be used (`UsageError.blocksAccount`):
+        // its numbers stop where it stopped, and "runs out in 6h" would be a
+        // forecast for usage that can't happen.
         let asOf = state.asOf(at: now)
-        let predictions = asOf == nil ? predictions : [:]
-        let overshoots = asOf == nil ? overshoots : [:]
+        let forecastable = asOf == nil && state.error?.blocksAccount != true
+        let predictions = forecastable ? predictions : [:]
+        let overshoots = forecastable ? overshoots : [:]
         // The digest carries ONE color per model: the dark-appearance
         // variant, pinned like `RiskRamp` — terminals draw on dark, and the
         // app never draws a digest color (it asks `ModelPalette`, which
@@ -1256,6 +1260,7 @@ public enum LiveStateBuilder {
         case .keychainDenied: ("keychainDenied", nil)
         case .credentialsUnreadable: ("credentialsUnreadable", nil)
         case .signInExpired: ("signInExpired", nil)
+        case .paymentLapsed: ("paymentLapsed", nil)
         case .rateLimited: ("rateLimited", nil)
         case .http(let status): ("http", status)
         case .network: ("network", nil)
@@ -1277,6 +1282,7 @@ public enum LiveStateBuilder {
         case "keychainDenied": .keychainDenied
         case "credentialsUnreadable": .credentialsUnreadable
         case "signInExpired": .signInExpired
+        case "paymentLapsed": .paymentLapsed
         case "rateLimited": .rateLimited(retryAfter: nil)
         case "http": .http(httpStatus ?? 0)
         case "schema": .schema

@@ -121,8 +121,8 @@ final class UsageStore {
     var predictions: [String: UsagePrediction] {
         // No forecast from an OLD reading (`ReadingAge`), whoever computed
         // it — a client can be reading an older daemon's digest that still
-        // carries one.
-        guard !readingIsOld else { return [:] }
+        // carries one. Nor for an account that can't be used.
+        guard !readingIsOld, !isBlocked else { return [:] }
         switch mode {
         case .hosting: return engine?.predictions ?? [:]
         case .client(let client): return client.predictions
@@ -147,11 +147,26 @@ final class UsageStore {
     func readsStale(at now: Date = Date()) -> Bool {
         state.isStale || readingAsOf(at: now) != nil
     }
+    /// The label this account wears while its sign-in or plan has lapsed
+    /// (`UsageError.accountLabel`), or nil.
+    var accountLabel: String? { state.error?.accountLabel }
+    /// What makes this ACCOUNT unusable — no sign-in, or a refused plan
+    /// (`UsageError.blocksAccount`) — or nil. Every face draws it blocked,
+    /// never merely stale.
+    var blockingError: UsageError? {
+        guard let error = state.error, error.blocksAccount else { return nil }
+        return error
+    }
+    var isBlocked: Bool { blockingError != nil }
+    /// "Can't be used · last read 12:47".
+    func blockedCaption(at now: Date = Date()) -> String {
+        UsageFormatting.blockedCaption(readAt: state.snapshot?.fetchedAt, now: now)
+    }
     /// What covering each forecast crossing would cost, by meter label —
     /// the dollars behind "runs out Mon 20:00 · ~$38 extra". No entry
     /// means the meter's forecast stays inside its limit.
     var forecastOvershoots: [String: ForecastOvershoot] {
-        guard !readingIsOld else { return [:] }
+        guard !readingIsOld, !isBlocked else { return [:] }
         switch mode {
         case .hosting: return engine?.forecastOvershoots ?? [:]
         case .client(let client): return client.forecastOvershoots

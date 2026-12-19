@@ -481,10 +481,11 @@ public final class UsageEngine {
                         now: Date(), into: &$0, profileID: profileID)
                 }
                 recomputePredictions(for: snapshot)
-            } else if newState.asOf(at: Date()) != nil {
+            } else if newState.asOf(at: Date()) != nil || newState.error?.blocksAccount == true {
                 // A cache served past its age horizon (offline, backing
-                // off): the last live pass's forecast would otherwise ride
-                // on it forever — it is only ever recomputed on `.live`.
+                // off), or an account that can't be used: the last live
+                // pass's forecast would otherwise ride on it forever — it
+                // is only ever recomputed on `.live`.
                 clearForecasts()
             }
             noteMetersSettled(source: Self.traceSource(newState))
