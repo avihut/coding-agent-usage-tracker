@@ -175,7 +175,8 @@ Timeout 15s. Map errors to a typed enum, not strings:
 
 | Condition | State | UI |
 |---|---|---|
-| 401 / 403 | `.signInExpired` | "Sign-in expired — open Claude Code" |
+| 401, or a 403 that isn't a plan refusal | `.signInExpired` | "Sign-in expired — open Claude Code" |
+| 403 refusing the plan (`oauth_not_allowed_for_organization`, 2026-12-03) | `.paymentLapsed` | "Payment due — Claude Code can't use this plan", on that account (HARNESSES.md "Account standing") |
 | Other HTTP | `.http(code)` | Show the code |
 | Transport failure | `.network` | Retry **once** after ~2s, then fall back |
 | Decode failure | `.schema` | "Unexpected API response" — do not crash |

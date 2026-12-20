@@ -7,6 +7,11 @@ struct MeterRow: View {
     /// "as of Wed 20:13" while the reading is OLD (`ReadingAge`): the row
     /// says what it shows is the last thing known. Nil while current.
     var asOfCaption: String?
+    /// "Can't be used · last read 12:47" while the account can't be used
+    /// (`UsageStore.isBlocked`): the bar keeps its last level in the
+    /// spent-limit red and this caption replaces the reset and forecast.
+    /// Nil (the default) keeps the row exactly what it was.
+    var blockedCaption: String?
     let prediction: UsagePrediction?
     /// How far past the limit this window is forecast to land, and what
     /// covering it would cost at list prices — appended to the caption's
@@ -106,6 +111,9 @@ struct MeterRow: View {
     /// No placeholder while the rate is still forming — measuring is the
     /// permanent background state, not news.
     private var captionLine: Text {
+        if let blockedCaption {
+            return Text(blockedCaption).foregroundStyle(.red)
+        }
         var parts: [Text] = []
         if let resetsAt = meter.resetsAt {
             parts.append(
@@ -135,6 +143,7 @@ struct MeterRow: View {
     /// the severity blend otherwise. Percent thresholds only stand in
     /// until a rate exists.
     private var barColor: Color {
+        if blockedCaption != nil { return .red }
         if stale { return Color(nsColor: .secondaryLabelColor) }
         if let prediction {
             return riskColor(severity: prediction.severity)

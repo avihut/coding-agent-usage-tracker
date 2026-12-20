@@ -131,12 +131,19 @@ struct Block {
 /// a one-harness line is unchanged.
 fn blocks(state: &LiveState) -> Vec<Block> {
     let single = || {
+        let standing = state
+            .engine
+            .error
+            .as_ref()
+            .filter(|error| crate::digest::blocks_account(&error.code))
+            .and_then(|error| crate::digest::account_label(&error.code));
         vec![Block {
             glyph: state.engine.glyph.clone(),
             short_name: state.engine.service_name.clone(),
             accent: state.engine.accent,
-            segments: tagged(
+            segments: account_segments(
                 &state.menu_bar,
+                standing,
                 state.engine.as_of.is_some(),
                 state.engine.as_of_caption.as_ref(),
             ),
@@ -152,8 +159,9 @@ fn blocks(state: &LiveState) -> Vec<Block> {
             .iter()
             .filter(|cell| cell.provider_id == harness.id)
             .flat_map(|cell| {
-                tagged(
+                account_segments(
                     &cell.segments,
+                    state.account_standing(&cell.profile),
                     cell.as_of.is_some(),
                     cell.as_of_caption.as_ref(),
                 )
@@ -173,6 +181,26 @@ fn blocks(state: &LiveState) -> Vec<Block> {
         return single();
     }
     blocks
+}
+
+/// One account's segments as the bar draws them. An account that can't be
+/// used (no sign-in, a refused plan) shows its last levels SPENT — the
+/// critical red, no forecast — with its label where an old reading's stamp
+/// would ride; otherwise `tagged`.
+fn account_segments(
+    segments: &[crate::digest::SegmentStatus],
+    standing: Option<&'static str>,
+    old: bool,
+    caption: Option<&String>,
+) -> Vec<(crate::digest::SegmentStatus, bool, Option<String>)> {
+    let Some(label) = standing else {
+        return tagged(segments, old, caption);
+    };
+    let blocked: Vec<_> = segments.iter().map(|segment| segment.blocked()).collect();
+    tagged(&blocked, true, Some(&label.to_owned()))
+        .into_iter()
+        .map(|(segment, _, caption)| (segment, false, caption))
+        .collect()
 }
 
 /// One account's segments, marked old or not, its caption riding on the
@@ -285,5 +313,51 @@ mod tests {
         assert!(codex.contains("as of Wed 20:13"), "{line}");
         assert!(!codex.contains("#[fg=#ff"), "{line}");
         assert!(!line.contains("stale"), "{line}");
+    }
+
+    /// An account that can't be used (2026-12-03): its segments are its
+    /// last levels SPENT — critical, nothing forecast, never "old" — and
+    /// its label rides on its last segment; the other accounts untouched.
+    #[test]
+    fn a_blocked_account_reads_spent_with_its_label() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../Tests/UsageCoreTests/Fixtures/digest/live-state-v1-harnesses.json");
+        let mut object: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).expect("golden")).expect("json");
+        let profile = object["menuBarCells"][0]["profile"]
+            .as_str()
+            .expect("a cell")
+            .to_owned();
+        for candidate in object["profiles"].as_array_mut().expect("profiles") {
+            if candidate["id"] == profile.as_str() {
+                candidate["engine"]["error"] = serde_json::json!({
+                    "code": "paymentLapsed", "text": "Payment due",
+                });
+            }
+        }
+        let state: LiveState = serde_json::from_value(object).expect("decodes");
+        assert_eq!(state.account_standing(&profile), Some("Payment due"));
+        let blocks = blocks(&state);
+        let labelled: Vec<_> = blocks
+            .iter()
+            .flat_map(|block| block.segments.iter())
+            .filter(|(_, _, caption)| caption.as_deref() == Some("Payment due"))
+            .collect();
+        assert_eq!(
+            labelled.len(),
+            1,
+            "the label rides once, on the last segment"
+        );
+        let cell_segments = state.menu_bar_cells.as_ref().expect("cells")[0]
+            .segments
+            .len();
+        let spent: Vec<_> = blocks
+            .iter()
+            .flat_map(|block| block.segments.iter())
+            .filter(|(segment, old, _)| {
+                segment.level == "critical" && segment.risk.is_none() && !old
+            })
+            .collect();
+        assert!(spent.len() >= cell_segments, "{spent:?}");
     }
 }

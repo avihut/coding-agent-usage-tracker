@@ -243,10 +243,13 @@ public struct ProviderLinks: Sendable, Equatable {
     public let planUpgrade: URL?
     /// The service's own usage dashboard.
     public let usageSettings: URL?
+    /// Where the user pays or renews — the way out of `paymentLapsed`.
+    public let billing: URL?
 
-    public init(planUpgrade: URL? = nil, usageSettings: URL? = nil) {
+    public init(planUpgrade: URL? = nil, usageSettings: URL? = nil, billing: URL? = nil) {
         self.planUpgrade = planUpgrade
         self.usageSettings = usageSettings
+        self.billing = billing
     }
 }
 

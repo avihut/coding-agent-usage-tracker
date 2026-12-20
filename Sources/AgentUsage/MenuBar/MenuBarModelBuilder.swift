@@ -176,6 +176,11 @@ enum MenuBarModelBuilder {
         let segments = store.state.snapshot.map {
             UsageFormatting.menuBarSegments(from: $0.meters, predictions: store.predictions)
         }
+        if store.isBlocked, let segments {
+            return StatusItemRenderer.Cell(
+                profileID: id, monogram: monogram, segments: segments.map(\.blocked),
+                stale: false, focused: false)
+        }
         return StatusItemRenderer.Cell(
             profileID: id, monogram: monogram, segments: segments,
             stale: store.state.snapshot == nil || store.readsStale(), focused: false,
@@ -187,12 +192,17 @@ enum MenuBarModelBuilder {
     /// the writer judged at its last publish, which can be an idle hour
     /// ago, and the panel beside the bar applies the rule at read time.
     /// An old cell sheds what only a forecast says (a client can be reading
-    /// an older daemon's digest, which still carries one).
+    /// an older daemon's digest, which still carries one). A BLOCKED
+    /// account's cell (`UsageError.blocksAccount`, from its store's error)
+    /// draws its last levels spent — red, no countdown — never greyed.
     private static func reading(
         of cell: MenuBarCell, registry: ProviderRegistry
     ) -> (segments: [MenuBarSegment]?, stale: Bool, old: Bool) {
-        let old = cell.asOf != nil || registry.store(for: cell.profile)?.readingAsOf() != nil
         let segments = cell.segments.map(MenuBarSegment.init)
+        if registry.store(for: cell.profile)?.isBlocked == true {
+            return (segments.isEmpty ? nil : segments.map(\.blocked), false, false)
+        }
+        let old = cell.asOf != nil || registry.store(for: cell.profile)?.readingAsOf() != nil
         return (
             segments.isEmpty ? nil : old ? segments.map(\.withoutForecast) : segments,
             cell.stale || old,

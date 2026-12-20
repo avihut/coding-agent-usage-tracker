@@ -893,7 +893,7 @@ struct DigestErrorCodeTests {
     @Test("every error the host writes reads back as itself")
     func roundTrip() {
         let every: [UsageError] = [
-            .noCredentials, .keychainDenied, .credentialsUnreadable, .signInExpired,
+            .noCredentials, .keychainDenied, .credentialsUnreadable, .signInExpired, .paymentLapsed,
             .rateLimited(retryAfter: nil), .http(502), .network, .schema, .noLocalData,
             .agentTimedOut, .agentOutputUnreadable, .agentCommandFailed,
         ]
