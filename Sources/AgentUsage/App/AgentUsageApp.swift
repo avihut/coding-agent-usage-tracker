@@ -25,6 +25,7 @@ struct AgentUsageApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: StatusItemController?
     private var settingsKeyMonitor: Any?
+    private var installedCopyWatch: InstalledCopyWatch?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let bundleID = Bundle.main.bundleIdentifier ?? AppIdentity.bundleID
@@ -78,6 +79,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // bundle — lazily it would only wake when the NEXT release's chip
         // renders, leaving a hidden stale app copy beside this one.
         _ = AppUpdater.shared
+        // A demo is a picture: it neither restarts nor updates itself.
+        if demo == nil {
+            installedCopyWatch = InstalledCopyWatch()
+            AppUpdater.shared.installWhenOffered(from: registry.activeStore)
+        }
         // A real outage can't be scheduled, so the status surfaces get their
         // own hatch: `--fake-status <minor|major|critical|maintenance|
         // unknown|resolved|none>` installs a synthetic card carrying real
@@ -94,9 +100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let fake = Self.launchFakeUpdate() {
             registry.activeStore.installFakeAppUpdate(fake)
         }
-        // `--fake-channel <release|source>` forces the distribution
-        // flavor's presentation, so both update bodies (one-click install
-        // vs pull-and-rebuild) can be click-verified on one machine —
+        // `--fake-channel <release|homebrew|source>` forces the distribution
+        // flavor's presentation, so every update body (one-click install,
+        // `brew upgrade`, pull-and-rebuild) can be click-verified on one machine —
         // whichever flavor that machine actually is.
         if let fake = Self.launchFakeChannel() {
             registry.activeStore.installFakeDistribution(fake)

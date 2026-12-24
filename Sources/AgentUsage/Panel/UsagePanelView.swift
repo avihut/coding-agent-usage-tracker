@@ -156,6 +156,7 @@ struct UsagePanelView: View {
                                     registry.focus(next)
                                 }
                             })
+                        if MoveToApplicationsNotice.isNeeded { MoveToApplicationsNotice() }
                         noticesSection
                         serviceStatusSection
                         errorBlock
@@ -728,9 +729,9 @@ struct UsagePanelView: View {
                         }
                         .disabled(AppUpdater.shared.isBusy)
                     } else {
-                        // A checkout build can't swap itself, and a
-                        // source-only release has nothing to swap in; the
-                        // Settings card carries the how.
+                        // Homebrew's copy and a checkout's aren't the app's
+                        // to swap, and a release can come without the app;
+                        // the Settings card carries the how.
                         Button("Version \(update.latestVersion) available…") {
                             onOpenSettings(nil)
                         }
@@ -775,7 +776,7 @@ struct UsagePanelView: View {
     /// the version label it would change. On a self-installing channel one
     /// click runs the whole install — spinner while it runs, amber with the
     /// reason on hover after a failure, clicking again retries. On a
-    /// channel that only informs (a source checkout) the same arrow opens
+    /// channel that only informs (Homebrew, a source checkout) the same arrow opens
     /// Settings, where the card says how updating works here.
     @ViewBuilder private var updateControl: some View {
         if let update = visibleUpdate {
@@ -790,7 +791,7 @@ struct UsagePanelView: View {
                         .foregroundStyle(store.style.accentColor)
                 }
                 .buttonStyle(.borderless)
-                .help("Version \(update.latestVersion) is available — this build updates from its checkout; click for how")
+                .help("Version \(update.latestVersion) is available — click for how to update")
             }
         }
     }

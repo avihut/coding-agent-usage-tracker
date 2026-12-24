@@ -101,8 +101,8 @@ extension AppDelegate {
                 assetURL: nil, assetBytes: nil, checkedAt: now.addingTimeInterval(-120),
                 updateAvailable: false)
         }
-        // Releases carry no asset, so the plain fake is the source-only
-        // offer. `--fake-asset` dresses it as a release that has one, to see
+        // The plain fake is a release without the app (`--without-app`).
+        // `--fake-asset` dresses it as a release that has one, to see
         // the one-click presentation: its "URL" has no host, which the
         // updater's allowlist refuses — a click opens the release page.
         let asset: String? = arguments.contains("--fake-asset") ? "fake-asset" : nil
@@ -126,6 +126,8 @@ extension AppDelegate {
         switch arguments[flag + 1] {
         case "release":
             return GitHubChannel(flavor: .releaseInstall)
+        case "homebrew":
+            return GitHubChannel(flavor: .homebrewCask)
         case "source":
             return GitHubChannel(flavor: .sourceCheckout(
                 root: Bundle.main.bundleURL.deletingLastPathComponent()))

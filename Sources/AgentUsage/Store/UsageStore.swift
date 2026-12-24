@@ -312,7 +312,7 @@ final class UsageStore {
     }
 
     /// Whether THIS release may be one-click installed: the install's word
-    /// above, and an asset to install — a source-only release has none, and
+    /// above, and an asset to install — a release without the app has none, and
     /// offering "Update to X…" for it would promise a swap that can't happen.
     func canSelfInstall(_ release: AppUpdateCard) -> Bool {
         updateCanSelfInstall && release.assetURL != nil

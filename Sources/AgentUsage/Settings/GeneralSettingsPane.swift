@@ -325,11 +325,15 @@ struct GeneralSettingsPane: View {
                 Toggle("Launch at login", isOn: SettingsBindings.launchAtLogin())
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .disabled(!LoginItemState.shared.known)
+                    .disabled(!LoginItemState.shared.known || MoveToApplicationsNotice.isNeeded)
                 Divider()
                 Toggle("Background metering engine", isOn: SettingsBindings.backgroundDaemon())
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .disabled(MoveToApplicationsNotice.isNeeded)
+                if MoveToApplicationsNotice.isNeeded {
+                    note("Move \(AppIdentity.displayName) to your Applications folder and open it there to use these.")
+                }
                 if store.isDigestClient {
                     infoRow("Engine", "running as the background agent")
                 }
@@ -416,7 +420,7 @@ struct GeneralSettingsPane: View {
 
     /// The Updates card: the offer (or the all-clear), then the channel's
     /// own way forward — the install button where the channel self-installs,
-    /// the pull-and-rebuild hint where it only informs — plus the check
+    /// the `brew upgrade` or pull-and-rebuild hint where it only informs — plus the check
     /// controls. Age strings tick with the popover idiom — a settings
     /// window left open must not read "checked 1 min ago" all afternoon.
     @ViewBuilder private func updatesCardBody(_ update: AppUpdateCard) -> some View {
@@ -490,7 +494,7 @@ struct GeneralSettingsPane: View {
                     "Checked \(UsageFormatting.duration(context.date.timeIntervalSince(update.checkedAt))) ago. Releases come from this app's GitHub repository over a plain anonymous request"
                         + (canInstall
                             ? "; installing swaps the app bundle in place and relaunches."
-                            : "; this build updates through its own checkout — the app downloads and swaps nothing."))
+                            : store.distribution.map { "; \($0.updatedBy)." } ?? "."))
             }
         }
         .task(id: update.latestVersion) { await probeCheckout(update) }
