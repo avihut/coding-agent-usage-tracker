@@ -14,7 +14,7 @@ In short:
 | fetches API list prices from `raw.githubusercontent.com` | nothing — a plain anonymous GET |
 | reads `status.claude.com` | nothing — an anonymous conditional GET |
 | checks `api.github.com` for this repo's newest release | nothing — an anonymous conditional GET |
-| reads local files | each agent's own transcripts and session files, plus one key of `.claude.json`; read-only |
+| reads local files | each agent's own transcripts and session files, plus, in `.claude.json`, who is signed in and which promotions are running; read-only |
 | writes inside an agent home | exactly one key, `cleanupPeriodDays` in that home's `settings.json`, and only when you move the transcript-retention control in Settings; the Antigravity CLI it runs for limits stamps its own files there itself |
 | runs Antigravity's own CLI for its plan limits | `agy -p /quota` (its documented print mode) at most every 10 minutes while you use it; the CLI asks Google with its own sign-in, and only the limits are kept |
 
@@ -109,7 +109,7 @@ build sitting inside a git checkout only ever informs, and swaps nothing
 
 Claude Code's transcripts carry no account identity, so switching accounts
 would silently blend two budgets into one history. The app therefore reads
-one key (`oauthAccount`) of `.claude.json` — the file `/login` itself
+the key `oauthAccount` of `.claude.json` — the file `/login` itself
 maintains, `~/.claude.json` for the default home and its own copy inside
 every other metered home — strictly read-only, and keeps a small local
 ledger of which account was signed in when. The same key also gives the
@@ -131,6 +131,28 @@ beside it — the same read-only parse the scanner runs over
 the same parser and the same rates. Nothing is cached and nothing leaves
 the machine; this extends the transcript-read amendment to a user-named
 path, not to any new tree the app walks on its own.
+
+### The same file again: running promotions
+
+Anthropic sometimes runs an offer on a plan, such as "Up to 2x" usage over
+the holidays. The usage response doesn't mention it, but Claude Code caches it
+for the account in the same `.claude.json`, under `cachedFeatureFlags` (with
+the time it did so in `cachedFeatureFlagsAt`). So the read that tells the app
+who is signed in now also looks there.
+
+- **What is looked at.** All of the cached flags, because an offer's entry has
+  a code name that changes with every offer. An entry with a start, an end and
+  a short label is an offer; everything else is dropped in memory at once.
+- **What is kept.** The label ("Up to 2x") and the two dates, in the digest and
+  in the notices list, and the dates alone in `promotions.json` in the app's
+  own Application Support folder, so forecasts can skip those days.
+- **What is never read.** The offer also carries an id tied to your account.
+  The app has no field for it, so it can't be stored, shown or logged. The
+  offer's text and links are not shown or kept either.
+- **What it costs.** No other file read, no request, nothing written to the
+  agent's folder, and nothing sent anywhere.
+
+This amends spec §10 (2026-12-24, user-directed).
 
 ## Several agent homes: no new destination
 

@@ -207,7 +207,7 @@ public enum UsageFormatting {
 
     /// The shared future-event vocabulary: relative "in 3h 20m" inside a
     /// day, weekday-absolute "Sat 14:00" beyond, "soon" once it's due.
-    private static func eventPhrase(
+    static func eventPhrase(
         _ verb: String, _ date: Date, now: Date, timeZone: TimeZone, locale: Locale
     ) -> String {
         let interval = date.timeIntervalSince(now)

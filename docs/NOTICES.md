@@ -132,6 +132,25 @@ indicator means, or touching the status poller's cadence.
   never measured a cliff there — the notice said it happened), the readout
   spells "Limit reset · ~Fri 23:06 · from 30%"; the pointer taking the
   chart ends the pin.
+- PROMOTIONS (2026-12-24, user-directed: quiet, no badge): two kinds,
+  `promotion` ("Up to 2x usage · Claude", "Runs until Jan 4, 02:00.") and
+  `promotionEnding`, a day before the end or in the last quarter of an offer
+  shorter than four days; first seen that late, an offer gets only that one.
+  IDs: `promotion|<profile>|<start minute>`, so an extended offer isn't
+  announced twice, and `promotionEnding|<profile>|<start>|<end minute>`, so an
+  extension gets its own. The vendor's id is never read. With several
+  accounts the detail names whose it is. The words are true on day one and
+  halfway, because the app may see an offer late.
+  Both carry `expiresAt`: they leave by themselves (`NoticePhrasing.card`), and
+  the ledger keeps the row until a month AFTER that, outside the cap, or the
+  offer would announce itself again. `NoticeDetector.apply(promotions:)` takes
+  back a row whose offer is gone, so call it ONLY with a record that can be
+  trusted: "don't know" is not "none" (someone away for a week would
+  otherwise lose the notice and get it again). An offer that comes back after
+  that isn't announced twice either. QUIET is `NoticeCard.quiet`
+  (additive), and the dot has ONE rule, `NoticeCard.lightsMenuBarDot`. Not
+  `ownsMenuBarSurface`: the TUI doesn't list rows that carry that. A click
+  opens the provider's own `links.usageSettings`, never a link from the offer.
 - STORE/CLIENT: `UsageStore.notices` (+ `markNoticesSeen`/`dismissNotice`
   /`dismissAllNotices`) forwards to the engine when hosting and over the
   socket when a client (`ControlCommand.markNoticesSeen(ids:)`,

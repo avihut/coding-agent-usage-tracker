@@ -65,6 +65,7 @@ extension DigestQuery {
         "notices": scalars(["count", "indicator"]).merging(tables(["items"])) { lhs, _ in lhs },
         "budget": scalars(["used", "ceiling", "left", "fraction"]),
         "spend": scalars(["used", "limit", "left", "currency"]),
+        "credit": scalars(creditFields),
         "activity": scalars(["tokens", "prompts", "cost"])
             .merging(tables(["days", "hours", "models"])) { lhs, _ in lhs },
         "model": scalars([

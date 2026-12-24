@@ -47,6 +47,10 @@ brew install avihut/tap/agent-usage
 agent-usage
 ```
 
+If Homebrew can't find it, the release that brings it isn't out yet: build the
+menu bar app, below, which brings the engine, then use `mise run tui` for the
+dashboard and `AgentUsage.app/Contents/MacOS/usage-cli limits` for the commands.
+
 The first run sets up the engine, a launch agent that keeps the numbers
 current. `brew upgrade` updates everything. To remove it, run
 `agent-usage daemon uninstall`, then `brew uninstall agent-usage`.

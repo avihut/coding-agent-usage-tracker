@@ -40,10 +40,14 @@ reported shape — Pro Lite, weekly 75%, read three and a half days ago, the
 `--payment-due` (with `--several`) publishes the second Claude Code account
 as one whose plan the vendor refused (`paymentLapsed`, 2026-12-03): its last
 levels read 38 minutes ago, cache-served with the typed error, no forecast.
-`--focus-codex` focuses Codex instead of Claude Code. Both opt-in and drawn
+`--credit` gives the Claude Code account a promotional credit: $75 of $100
+left, sixteen days to go (2026-12-24).
+`--promotion` runs a vendor offer on it: "Up to 2x", three days in, eleven to
+go, with its quiet notice (2026-12-24).
+`--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
 
-usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--focus-codex] <out.json>
+usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--focus-codex] <out.json>
 """
 
 import copy
@@ -605,7 +609,8 @@ def focus(state, section):
 
 
 def build(now, several=False, with_antigravity=False, scanning=False,
-          old_codex=False, focus_codex=False, payment_due=False):
+          old_codex=False, focus_codex=False, payment_due=False, credit=False,
+          promotion=False):
     rng = random.Random(5)
     state = json.loads(GOLDEN.read_text())
     sections = {section["id"]: section for section in state["profiles"]}
@@ -628,6 +633,18 @@ def build(now, several=False, with_antigravity=False, scanning=False,
                   projected=38, verdict="green", severity=0, step_minutes=120),
         ])
     claude.update({"label": "dev@example.com", "monogram": "D", "isFocused": True})
+    if credit:
+        ends = now + timedelta(days=16)
+        claude["engine"]["promoCredit"] = {
+            "remaining": 75, "limit": 100, "currency": "USD", "endsAt": stamp(ends),
+            "caption": "$75.00 of $100 left", "shortCaption": "$75.00 left",
+            "endsCaption": f"ends {ends.astimezone():%b} {ends.astimezone().day}"}
+    if promotion:
+        starts, ends = now - timedelta(days=3), now + timedelta(days=11)
+        at = f"{ends.astimezone():%b} {ends.astimezone().day}, {ends.astimezone():%H:%M}"
+        claude["engine"]["promotions"] = [{
+            "label": "Up to 2x", "startsAt": stamp(starts), "endsAt": stamp(ends),
+            "caption": "Up to 2x usage", "endsCaption": f"ends {at}"}]
     codex = face(
         now, rng, sections["codex"], models=CODEX_MODELS, titles=CODEX_SESSIONS,
         typical=9e6, engine={},
@@ -645,8 +662,16 @@ def build(now, several=False, with_antigravity=False, scanning=False,
         state[key] = copy.deepcopy(claude[key])
     state["profiles"] = [claude, codex]
     state["focusedProfile"] = claude["id"]
-    # A demo has no outage, no pending notice and no update to advertise.
-    quiet = {"indicator": False, "items": [], "pendingCount": 0}
+    # A demo has no outage, no update to advertise, and no pending notice but
+    # the offer's.
+    nothing = quiet = {"indicator": False, "items": [], "pendingCount": 0}
+    if promotion:
+        quiet = {"indicator": False, "pendingCount": 1, "items": [{
+            "id": "promotion|default|0", "kind": "promotion",
+            "title": "Up to 2x usage · Claude", "detail": ("dev@example.com · " if several else "") + f"Runs until {at}.",
+            "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
+            "ongoing": False, "dismissable": True, "seen": False, "quiet": True,
+            "ownsMenuBarSurface": False, "components": [], "profile": "default"}]}
     state["notices"] = quiet
     for key in ("serviceStatus", "outages", "appUpdate", "accountPresence"):
         state.pop(key, None)
@@ -668,7 +693,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
     for harness in state["harnesses"]:
         count = sum(1 for p in state["profiles"] if p["providerID"] == harness["id"])
         harness.update({"accountCount": count, "present": True, "shown": True,
-                        "notices": copy.deepcopy(quiet), "outages": [],
+                        "notices": copy.deepcopy(quiet if harness["id"] == claude["providerID"]
+                                                 else nothing), "outages": [],
                         "newestActivityAt": stamp(now - timedelta(minutes=4))})
         harness.pop("serviceStatus", None)
     # Every demo account's activity is a finished scan of its own: the golden
@@ -701,7 +727,7 @@ def build(now, several=False, with_antigravity=False, scanning=False,
 
 def main():
     flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex",
-             "--payment-due")
+             "--payment-due", "--credit", "--promotion")
     args = sys.argv[1:]
     paths = [a for a in args if a not in flags]
     if len(paths) != 1 or paths[0].startswith("-"):
@@ -710,7 +736,8 @@ def main():
     digest = build(now, several="--several" in args,
                    with_antigravity="--with-antigravity" in args, scanning="--scanning" in args,
                    old_codex="--old-codex" in args, focus_codex="--focus-codex" in args,
-                   payment_due="--payment-due" in args)
+                   payment_due="--payment-due" in args, credit="--credit" in args,
+                   promotion="--promotion" in args)
     Path(paths[0]).write_text(json.dumps(digest, indent=1, sort_keys=True) + "\n")
 
 

@@ -205,7 +205,8 @@ public enum MeterBuilder {
             meters: meters(from: response, thresholds: thresholds),
             spendLine: spendLine(from: response),
             fetchedAt: fetchedAt,
-            plan: plan)
+            plan: plan,
+            promoCredit: promoCredit(from: response))
     }
 
     public static func menuBarSummary(from meters: [Meter]) -> MenuBarSummary {

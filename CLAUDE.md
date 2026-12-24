@@ -65,8 +65,10 @@ was learned the hard way.
   feeds. The privacy card renders it on its own line.
 - The account-identity source is declared by `UsageProvider.accountIdentity`
   (§10 amendment 2026-08-25, v0.89.0): a LOCAL read-only file read — for
-  Claude, one key of `.claude.json` (`~/.claude.json` for the default home,
-  each metered home's own copy since v0.96.0) — never a credential store,
+  Claude, `.claude.json` (`~/.claude.json` for the default home, each metered
+  home's own copy since v0.96.0): the key `oauthAccount`, and the running
+  promotions among `cachedFeatureFlags` with `cachedFeatureFlagsAt` (§10
+  amendment 2026-12-24, user-directed) — never a credential store,
   never a network request, never attached to anything transported. Zero
   network destinations added; the privacy card renders every path it reads,
   one line each.

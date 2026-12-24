@@ -218,6 +218,12 @@ public struct EngineStatus: Codable, Sendable, Equatable {
     /// that predate the field — a fresh install with no profile at all
     /// still publishes one, carrying the full countdown.
     public let forecastProfile: ForecastProfile?
+    /// A promotional credit still running (2026-12-24, additive); absent when
+    /// there is none, when it is over, and from writers that predate it.
+    public let promoCredit: PromoCreditStatus?
+    /// The promotions running for this account (2026-12-24, additive);
+    /// absent when there are none and from writers that predate it.
+    public let promotions: [PromotionStatus]?
 
     public init(
         providerID: String, serviceName: String, agentName: String, glyph: String,
@@ -229,7 +235,8 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         activeIntervalSeconds: TimeInterval, paceMultiplier: Int,
         apiBudgetUsed: Int?, apiBudgetCeiling: Int?, apiBudgetFraction: Double?,
         gateFloorSeconds: TimeInterval, error: ErrorStatus?, spend: SpendStatus?,
-        forecastProfile: ForecastProfile? = nil, asOf: Date? = nil, asOfCaption: String? = nil
+        forecastProfile: ForecastProfile? = nil, asOf: Date? = nil, asOfCaption: String? = nil,
+        promoCredit: PromoCreditStatus? = nil, promotions: [PromotionStatus]? = nil
     ) {
         self.providerID = providerID
         self.serviceName = serviceName
@@ -261,6 +268,8 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         self.error = error
         self.spend = spend
         self.forecastProfile = forecastProfile
+        self.promoCredit = promoCredit
+        self.promotions = promotions
     }
 }
 
@@ -776,6 +785,9 @@ public enum LiveStateBuilder {
         /// Where `activity`/`timeline`/`sessions` stand; nil for a harness
         /// with nothing to scan.
         activityStatus: ActivityStatus? = nil,
+        /// The promotions the account's own record lists; only the ones
+        /// running at `now` are published.
+        promotions: [Promotion] = [],
         now: Date,
         calendar: Calendar = .current,
         locale: Locale = .current
@@ -862,7 +874,12 @@ public enum LiveStateBuilder {
             asOf: asOf,
             asOfCaption: asOf.map {
                 UsageFormatting.asOfText($0, now: now, calendar: calendar, locale: locale)
-            })
+            },
+            promoCredit: snapshot?.promoCredit.flatMap {
+                PromoCreditStatus($0, now: now, timeZone: calendar.timeZone, locale: locale)
+            },
+            promotions: PromotionStatus.running(
+                promotions, state: state, now: now, timeZone: calendar.timeZone, locale: locale))
 
         let meters = (snapshot?.meters ?? []).map { meter in
             liveMeter(

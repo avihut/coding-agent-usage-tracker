@@ -10,14 +10,30 @@ import Foundation
 public struct UsageResponse: Decodable, Sendable, Equatable {
     public let limits: [UsageLimit]?
     public let spend: UsageSpend?
+    /// `UsagePromoCredit`; nil when absent, null or not an object.
+    public let promoCredit: UsagePromoCredit?
+
+    private enum CodingKeys: String, CodingKey {
+        case limits, spend
+        case promoCredit = "iguana_necktie"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        limits = try container.decodeIfPresent([UsageLimit].self, forKey: .limits)
+        spend = try container.decodeIfPresent(UsageSpend.self, forKey: .spend)
+        // An extra beside the limits: whatever it holds, it never costs them.
+        promoCredit = try? container.decode(UsagePromoCredit.self, forKey: .promoCredit)
+    }
 
     public static func decode(from data: Data) throws -> UsageResponse {
         try JSONDecoder().decode(UsageResponse.self, from: data)
     }
 
-    public init(limits: [UsageLimit]?, spend: UsageSpend?) {
+    public init(limits: [UsageLimit]?, spend: UsageSpend?, promoCredit: UsagePromoCredit? = nil) {
         self.limits = limits
         self.spend = spend
+        self.promoCredit = promoCredit
     }
 }
 

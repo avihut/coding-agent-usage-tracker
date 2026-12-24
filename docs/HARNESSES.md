@@ -715,12 +715,58 @@ exhausted, not greyed.
 - The way out is a provider link: `ProviderLinks.billing` (Claude:
   claude.ai/settings/billing) — a page the user opens, never fetched.
 
+## Saved limit resets: tried, parked (2026-12-24)
+
+Claude can hold resets the person saved for later. Showing them is PARKED,
+not dropped. What was tried, so nobody repeats it:
+
+- The usage endpoint lists them under `cedar_ember` when asked with
+  `?cedar_ember=1`. Asked with our own User-Agent it answers 200, an empty
+  `grants` list and `ineligible_reason: "surface"` (two live requests). By
+  another tracker's finding, that is the answer to a client the server
+  doesn't accept. Trackers that do get the list send Claude Code's
+  User-Agent, which §10 forbids here.
+- Claude Code's own printed report (`claude -p "/usage"`, run once) gives
+  the weekly limits and what used them, and says nothing about resets.
+
+Neither tells us whether the account has any. If this is picked up again:
+`usage.json` caches the raw response and the bare `usage-cli` prints it, so
+grant ids have to be cut out before the response leaves `UsageClient`.
+
+## Running promotions (2026-12-24)
+
+- WHERE: Claude Code caches the offers it shows among `cachedFeatureFlags` in
+  the home's `.claude.json`. The usage response carries nothing. The engine
+  reads both the sign-in and the offers in ONE pass
+  (`AccountIdentitySource.currentRecord()`); no read or timer of its own.
+- RECOGNISED BY SHAPE (`ClaudePromotions`), because the entry's code name
+  changes: `from` + `to` + `label`, dates in order and at most 92 days apart,
+  a label of one plain line up to 24 characters with no link, and either an
+  amount in it ("2x", "50%") or a banner list that isn't empty. The capture
+  (`real-2026-12-24-promotion.json`, ids made up) holds two dated look-alikes
+  that must not match: the snow has no label, the holiday letter no `to`.
+  Shown as `partialLabel` ("Up to 2x"), the more careful claim.
+- UNDOCUMENTED: absent, malformed or renamed is "none", never an error, and
+  never costs the sign-in.
+- THREE THINGS, THREE RULES (`UsageEngine+Promotions`). The ROW needs a cache
+  at most 3 days old, written since the last sign-in switch, and an account
+  that can be used; it hides itself at the end. The NOTICES
+  ([NOTICES.md](NOTICES.md)) are only touched by such a cache, so an old one
+  takes nothing back. The DATES go to the account's `promotions.json` from any
+  cache of this sign-in, however old, because the forecast needs them for as
+  long as those days' samples are kept ([MEASUREMENT.md](MEASUREMENT.md)). An
+  offer can also be pulled early, by moving its end or by dropping its entry:
+  a cache recent enough for the notices that no longer lists a running offer
+  ends its span at that cache's time, and an older one ends nothing. If the
+  entry returns, the start matches and the end is put back.
+- Each home's file speaks for its own account; nothing is merged or assumed.
+
 ## Account presence and attribution (v0.89.0)
 
 - Every engine landing point (start, wake, scan pass, fetch) observes "who
   is signed in" through the provider's `accountIdentity` seam — for Claude,
-  ONE key (`oauthAccount`) of `~/.claude.json`, strictly read-only (spec
-  §10 amendment 2026-08-25). Identity compares by the
+  the key `oauthAccount` of `~/.claude.json`, strictly read-only (spec
+  §10 amendment 2026-08-25; the same read also finds promotions, above). Identity compares by the
   accountUuid+organizationUuid PAIR (quotas attach to the org); tier/email
   edits are not boundaries. NEVER the Keychain: the credentials item
   carries no identity, rewrites per token refresh, and any new read there

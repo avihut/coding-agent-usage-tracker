@@ -55,7 +55,7 @@ public enum DigestQuery {
     /// second copy of the list.
     public static let nouns: Set<String> = [
         "status", "health", "account", "accounts", "harnesses", "notices", "limits", "limit",
-        "headroom", "budget", "spend",
+        "headroom", "budget", "spend", "credit", "promotions",
         "activity", "cost", "models", "model",
         "sessions", "session", "prompt", "get",
     ]
@@ -67,7 +67,8 @@ public enum DigestQuery {
     /// never consult the environment — a status line under an unenrolled
     /// `CLAUDE_CONFIG_DIR` still gets its prices and its health.
     static let accountNouns: Set<String> = [
-        "status", "accounts", "account", "limits", "limit", "headroom", "budget", "spend", "activity",
+        "status", "accounts", "account", "limits", "limit", "headroom", "budget", "spend", "credit",
+        "promotions", "activity",
         "cost", "models", "model", "sessions", "session", "prompt", "get", "history", "windows",
     ]
 
@@ -235,6 +236,9 @@ public enum DigestQuery {
         case "limit": return runLimit(parsed: parsed, digest: digest, now: now, json: json)
         case "budget": return runBudget(parsed: parsed, digest: digest, json: json)
         case "spend": return runSpend(parsed: parsed, digest: digest, json: json)
+        case "credit": return runCredit(parsed: parsed, digest: digest, now: now, json: json)
+        case "promotions":
+            return runPromotions(parsed: parsed, digest: digest, now: now, json: json, raw: raw)
         case "activity":
             return runActivity(
                 parsed: parsed, digest: digest, now: now, calendar: calendar, json: json, raw: raw,

@@ -46,9 +46,7 @@ public enum ResetCarry {
                 scopedModelName: meter.scopedModelName, modelScope: meter.modelScope)
         }
         guard changed else { return snapshot }
-        return Snapshot(
-            meters: meters, spendLine: snapshot.spendLine,
-            fetchedAt: snapshot.fetchedAt, plan: snapshot.plan)
+        return snapshot.replacing(meters: meters)
     }
 
     /// The chronological series with every stampless sample inheriting, per

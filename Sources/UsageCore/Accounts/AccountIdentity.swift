@@ -51,13 +51,38 @@ public protocol AccountIdentitySource: Sendable {
     /// One read of "who is signed in right now". Nil is a real observation
     /// — signed out, or the record is missing/unreadable — never an error.
     func currentIdentity() -> AccountIdentity?
+    /// The same read, with whatever else the record says about the account.
+    /// One pass over the file: the engine asks this, on its landing points.
+    func currentRecord() -> AccountRecord
     /// What the privacy card names ("~/.claude.json (read-only)").
     var displayPath: String { get }
+    /// The record also names the vendor's running promotions — the privacy
+    /// card then says so.
+    var readsPromotions: Bool { get }
+}
+
+extension AccountIdentitySource {
+    public func currentRecord() -> AccountRecord { AccountRecord(identity: currentIdentity()) }
+    public var readsPromotions: Bool { false }
+}
+
+/// One look at the agent's own account record.
+public struct AccountRecord: Sendable, Equatable {
+    public let identity: AccountIdentity?
+    /// Nil when the record holds no such thing, or couldn't be read.
+    public let promotions: PromotionReading?
+
+    public init(identity: AccountIdentity?, promotions: PromotionReading? = nil) {
+        self.identity = identity
+        self.promotions = promotions
+    }
 }
 
 /// Claude Code's identity record: the `oauthAccount` block of
-/// `~/.claude.json`, which `/login` rewrites. Only that one key is decoded;
-/// the file's dozens of cache keys churn constantly and are never looked at.
+/// `~/.claude.json`, which `/login` rewrites — and, from the same read, the
+/// promotions among its cached feature flags (`ClaudePromotions`, spec §10
+/// amendment 2026-12-24). Nothing else in the file is decoded; the rest is
+/// dropped with the read.
 ///
 /// Deliberately NOT the Keychain: the credentials item carries tokens but
 /// no identity, is rewritten on every routine token refresh (change ≠
@@ -77,6 +102,26 @@ public struct ClaudeAccountIdentitySource: AccountIdentitySource {
 
     private struct Shell: Decodable {
         let oauthAccount: OAuthAccount?
+    }
+
+    /// Both answers of one read, each decoded on its own: flags of a new
+    /// shape can't cost the sign-in, nor the other way round.
+    private struct Record: Decodable {
+        let oauthAccount: OAuthAccount?
+        let promotions: PromotionReading?
+
+        private enum CodingKeys: String, CodingKey {
+            case oauthAccount, cachedFeatureFlags, cachedFeatureFlagsAt
+        }
+
+        init(from decoder: any Decoder) throws {
+            let file = try decoder.container(keyedBy: CodingKeys.self)
+            oauthAccount = try? file.decode(OAuthAccount.self, forKey: .oauthAccount)
+            let writtenAt = (try? file.decode(Double.self, forKey: .cachedFeatureFlagsAt))
+                .map { Date(timeIntervalSince1970: $0 / 1000) }
+            promotions = (try? file.decode(ClaudePromotions.self, forKey: .cachedFeatureFlags))
+                .map { PromotionReading(promotions: $0.promotions, writtenAt: writtenAt) }
+        }
     }
 
     private struct OAuthAccount: Decodable {
@@ -107,10 +152,23 @@ public struct ClaudeAccountIdentitySource: AccountIdentitySource {
 
     public func currentIdentity() -> AccountIdentity? {
         guard let data = try? Data(contentsOf: fileURL),
-              let shell = try? JSONDecoder().decode(Shell.self, from: data),
-              let account = shell.oauthAccount,
-              let uuid = account.accountUuid, !uuid.isEmpty
+              let shell = try? JSONDecoder().decode(Shell.self, from: data)
         else { return nil }
+        return Self.identity(shell.oauthAccount)
+    }
+
+    public var readsPromotions: Bool { true }
+
+    public func currentRecord() -> AccountRecord {
+        guard let data = try? Data(contentsOf: fileURL),
+              let record = try? JSONDecoder().decode(Record.self, from: data)
+        else { return AccountRecord(identity: nil) }
+        return AccountRecord(
+            identity: Self.identity(record.oauthAccount), promotions: record.promotions)
+    }
+
+    private static func identity(_ account: OAuthAccount?) -> AccountIdentity? {
+        guard let account, let uuid = account.accountUuid, !uuid.isEmpty else { return nil }
         return AccountIdentity(
             accountUuid: uuid,
             organizationUuid: account.organizationUuid ?? "",

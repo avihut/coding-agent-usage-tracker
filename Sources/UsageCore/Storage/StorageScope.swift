@@ -11,6 +11,7 @@ import Foundation
 ///     <root>/<bundleID>/<providerID>/<profileID>/ history.json, activity-cache.json,
 ///                                                window-ledger.json, account-presence.json,
 ///                                                session-renames.json (caches: usage.json),
+///                                                promotions.json (when offers ran),
 ///                                                token-history*.json (what the totals
 ///                                                keep of deleted transcripts),
 ///                                                quota-probe.json (a provider with a quota
@@ -70,7 +71,7 @@ public enum StorageScope {
 
     /// `~/Library/Application Support/<bundleID>/<providerID>/<profileID>/`
     /// — history.json, activity-cache.json, window-ledger.json,
-    /// account-presence.json, session-renames.json.
+    /// account-presence.json, session-renames.json, promotions.json.
     public static func supportDirectory(
         bundleID: String, providerID: String, profileID: String, roots: Roots = .standard
     ) -> URL {

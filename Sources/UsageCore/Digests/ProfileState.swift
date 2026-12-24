@@ -261,7 +261,8 @@ public enum MeteringDigest {
                 newestActivityAt: mine.compactMap(\.lastActivityAt).max(),
                 accountCount: mine.count,
                 serviceStatus: harness.serviceStatus,
-                notices: noticesCard(harness, now: now, calendar: calendar, locale: locale),
+                notices: noticesCard(
+                    harness, sections: mine, now: now, calendar: calendar, locale: locale),
                 outages: harness.outages,
                 deprecationNote: harness.provider.deprecationNote)
         }
@@ -272,7 +273,8 @@ public enum MeteringDigest {
             serviceStatus: focusedHarness?.serviceStatus, appUpdate: appUpdate,
             accountPresence: base.accountPresence,
             notices: focusedHarness.flatMap {
-                noticesCard($0, now: now, calendar: calendar, locale: locale)
+                noticesCard(
+                    $0, sections: sections, now: now, calendar: calendar, locale: locale)
             },
             outages: focusedHarness?.outages,
             focusedProfile: focusedID, profiles: profiles, menuBarCells: cells,
@@ -308,12 +310,20 @@ public enum MeteringDigest {
     /// the account a reset belongs to) named the way every face and verb
     /// names them across harnesses. The bundled harness's card is untouched.
     static func noticesCard(
-        _ harness: HarnessSection, now: Date, calendar: Calendar, locale: Locale
+        _ harness: HarnessSection, sections: [ProfileSection] = [], now: Date,
+        calendar: Calendar, locale: Locale
     ) -> NoticesCard? {
         guard let notices = harness.notices else { return nil }
         let providerID = harness.provider.id
+        let accounts = sections.filter { $0.profile.providerID == providerID }
         let card = NoticePhrasing.card(
-            pending: notices, serviceName: harness.provider.serviceName, now: now,
+            pending: notices, serviceName: harness.provider.serviceName,
+            // Two accounts can have two different offers: say whose.
+            accountLabels: accounts.count > 1
+                ? Dictionary(
+                    accounts.map { ($0.profile.id, $0.label) }, uniquingKeysWith: { first, _ in first })
+                : [:],
+            now: now,
             calendar: calendar, locale: locale)
         guard providerID != HarnessResolution.bundledProviderID else { return card }
         return NoticesCard(
@@ -332,7 +342,8 @@ public enum MeteringDigest {
                             profileID: item.profile ?? StorageScope.defaultProfileID)
                         : item.profile.map {
                             ProfileKey.make(providerID: providerID, profileID: $0)
-                        })
+                        },
+                    quiet: item.quiet)
             })
     }
 }
@@ -475,7 +486,8 @@ extension EngineStatus {
             apiBudgetUsed: apiBudgetUsed, apiBudgetCeiling: apiBudgetCeiling,
             apiBudgetFraction: apiBudgetFraction, gateFloorSeconds: gateFloorSeconds,
             error: error, spend: spend, forecastProfile: forecastProfile,
-            asOf: asOf, asOfCaption: asOfCaption)
+            asOf: asOf, asOfCaption: asOfCaption, promoCredit: promoCredit,
+            promotions: promotions)
     }
 
     /// An engine that is not running, described with the writer's own

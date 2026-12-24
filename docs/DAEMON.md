@@ -184,6 +184,21 @@ Contents, by section:
   — no timer republishes at the horizon; the app's own faces apply the
   rule at read time. Third golden: `live-state-v1-old-reading.json`
   (Claude fresh, Codex old), decoded by Swift and Rust.
+- `engine.promoCredit` (2026-12-24, additive) — a promotional credit still
+  running: `remaining`, `limit` (whole units of `currency`), `endsAt`, and
+  the words `caption` ("$75.00 of $100 left"), `shortCaption`,
+  `endsCaption` ("ends Jan 9"), apart so a terminal joins them with its own
+  separator. In `engine`, so every account's section carries its own.
+  Absent when there is none, once it is over (judged at publish) and from
+  writers that predate it; paid credits stay `engine.spend`. Fourth golden:
+  `live-state-v1-credit.json` (the UNFOCUSED account has one).
+- `engine.promotions[]` (2026-12-24, additive) — the vendor's offers running
+  for the account: `label` ("Up to 2x"), `startsAt`, `endsAt`, and the words
+  `caption` ("Up to 2x usage") and `endsCaption` ("ends Jan 4, 02:00", the
+  writer's time zone). Absent when there are none, for an account that can't
+  be used, and from writers that predate it. A reader checks `endsAt` itself.
+  Same golden as the credit, with the offer's notice (`notices.items[].quiet`,
+  additive: listed, but not counted by the dot; absent means it is).
 - `models[]` — today's models, heaviest first: id, display name, ledger
   color (ModelColorMath — same math as the app's palette), tally, cost
   (null = unpriced).

@@ -32,6 +32,10 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         /// Another agent home was found beside the standard one, signed in
         /// and used, that nobody has enrolled or dismissed (D2, v0.96.0).
         case profileFound
+        /// A promotion the vendor is running for this account (2026-12-24).
+        case promotion
+        /// The same promotion, about to end.
+        case promotionEnding
     }
 
     /// Stable across processes and re-observations: `reset|<epoch seconds
@@ -74,6 +78,9 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     /// (`profileIDOrDefault`), which is why default-profile reset ids keep
     /// their pre-profile spelling.
     public var profileID: String?
+    /// When the notice stops being true and leaves by itself — a promotion's
+    /// end. Nil for everything a person has to dismiss.
+    public var expiresAt: Date?
 
     public init(
         id: String, kind: String, occurredAt: Date, endedAt: Date? = nil,
@@ -81,7 +88,8 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         seenWhileOngoing: Bool = false, recordedAt: Date,
         subject: String? = nil, impact: String? = nil, phase: String? = nil,
         message: String? = nil, components: [String] = [], url: String? = nil,
-        meterLabel: String? = nil, fromPercent: Int? = nil, profileID: String? = nil
+        meterLabel: String? = nil, fromPercent: Int? = nil, profileID: String? = nil,
+        expiresAt: Date? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -101,12 +109,15 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         self.meterLabel = meterLabel
         self.fromPercent = fromPercent
         self.profileID = profileID
+        self.expiresAt = expiresAt
     }
 
     public var kindValue: Kind? { Kind(rawValue: kind) }
     public var isPending: Bool { dismissedAt == nil }
     /// Only a notice that is not bound to a live condition can be dismissed.
     public var isDismissable: Bool { !ongoing }
+    public var isPromotion: Bool { kindValue == .promotion || kindValue == .promotionEnding }
+    public func hasExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
 
     /// A legacy row (no profile recorded) belongs to the default profile.
     public var profileIDOrDefault: String { profileID ?? StorageScope.defaultProfileID }
@@ -128,6 +139,22 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
 
     public static func outageID(incidentID: String) -> String {
         "outage|\(incidentID)"
+    }
+
+    /// An offer is the account's plus the minute it started: whatever id the
+    /// vendor gives it is never read. Its end is left out, so one that is
+    /// extended doesn't announce itself twice.
+    public static func promotionID(profileID: String, startsAt: Date) -> String {
+        "promotion|\(profileID)|\(Int(startsAt.timeIntervalSince1970) / 60 * 60)"
+    }
+
+    /// "About to end" is about one particular end, so an extension gets its
+    /// own.
+    public static func promotionEndingID(
+        profileID: String, startsAt: Date, endsAt: Date
+    ) -> String {
+        "promotionEnding|\(profileID)|\(Int(startsAt.timeIntervalSince1970) / 60 * 60)"
+            + "|\(Int(endsAt.timeIntervalSince1970) / 60 * 60)"
     }
 
     /// The discovery's identity is the profile it would become, so a

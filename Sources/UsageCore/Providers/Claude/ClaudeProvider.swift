@@ -25,7 +25,8 @@ public struct ClaudeProvider: UsageProvider {
         base: URL(string: "https://status.claude.com")!,
         pageURL: URL(string: "https://status.claude.com")!)
     /// Claude Code's own identity record (spec §10 amendment 2026-08-25):
-    /// `oauthAccount` in this home's `.claude.json`, read-only. Never the
+    /// `oauthAccount` in this home's `.claude.json`, read-only — with the
+    /// promotions the same file caches (amendment 2026-12-24). Never the
     /// Keychain.
     public var accountIdentity: (any AccountIdentitySource)? {
         ClaudeAccountIdentitySource(
@@ -86,6 +87,8 @@ public struct ClaudeProvider: UsageProvider {
             return .meterHistory(meterLabel: notice.meterLabel, at: notice.occurredAt)
         case .profileFound:
             return .accounts
+        case .promotion, .promotionEnding:
+            return .promotion(links)
         case nil:
             return nil
         }

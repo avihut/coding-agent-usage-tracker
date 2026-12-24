@@ -42,6 +42,7 @@ struct DigestQueryFieldsTests {
         "limit": ["limit", "session"],
         "budget": ["budget"],
         "spend": ["spend"],
+        "credit": ["credit"],
         "activity": ["activity", "today"],
         "model": ["model", "top"],
         "session": ["session", "latest"],

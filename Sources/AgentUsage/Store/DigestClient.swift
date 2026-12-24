@@ -39,6 +39,8 @@ final class DigestClient {
     /// The host engine's pending notices, mirrored from the digest. Nil when
     /// the host publishes none (a daemon before 0.93.0).
     private(set) var notices: NoticesCard?
+    /// The account's running promotions, mirrored from the digest.
+    private(set) var promotions: [Promotion] = []
     /// The host engine's incidents within retention, mirrored from the
     /// digest — the charts' outage floor. Empty when the host publishes
     /// none (no status feed, or a daemon before 0.94.0).
@@ -100,6 +102,7 @@ final class DigestClient {
     private let feed: DigestFeed
     private let history: UsageHistory
     private let windowLedger: WindowLedger
+    private let supportDirectory: URL
     private let pricingService: PricingService
     private var lastScan: Date?
     private var isScanning = false
@@ -129,6 +132,7 @@ final class DigestClient {
         self.history = UsageHistory(
             directory: support, relabel: { provider.currentMeterLabel(forStored: $0) })
         self.windowLedger = WindowLedger(directory: support)
+        self.supportDirectory = support
         self.pricingService = PricingService(
             cacheDirectory: providerSupport, fallback: provider.bundledRates,
             selector: provider.pricingSelector)
@@ -317,6 +321,7 @@ final class DigestClient {
         appUpdate = digest.appUpdate
         accountPresence = digest.accountPresence
         notices = digest.notices
+        promotions = digest.engine.promotions?.map(\.promotion) ?? []
         outages = digest.outages ?? []
         nextRefreshAt = digest.engine.nextPollAt
         activeInterval = digest.engine.activeIntervalSeconds
@@ -378,7 +383,8 @@ final class DigestClient {
                         currency: $0.currency, exponent: $0.exponent)
                 },
                 fetchedAt: fetchedAt,
-                plan: plan)
+                plan: plan,
+                promoCredit: digest.engine.promoCredit?.credit)
             if digest.engine.stale {
                 state = .cached(snapshot, error: Self.error(digest.engine.error))
             } else {
@@ -406,10 +412,14 @@ final class DigestClient {
         guard let meters = state.snapshot?.meters else { return }
         let samples = samples
         let labels = meters.map(\.label)
+        let support = supportDirectory
         Task.detached(priority: EngineWork.heavy) { [weak self] in
+            // The engine's file, read here so both learn the same week.
+            let offers = PromotionDates(directory: support).spans
             var fresh: [String: WeeklyProfile] = [:]
             for label in labels {
-                if let profile = WeeklyProfile.build(samples: samples, label: label) {
+                if let profile = WeeklyProfile.build(
+                    samples: samples, label: label, excluding: offers) {
                     fresh[label] = profile
                 }
             }

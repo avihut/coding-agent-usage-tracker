@@ -389,7 +389,10 @@ struct GeneralSettingsPane: View {
                             : " The status feed is \(store.provider.serviceName)'s public status page, read with a plain request carrying no sign-in, no cookies, and nothing about you.")
                         + (store.provider.accountIdentity == nil
                             ? ""
-                            : " The signed-in account is read from \(store.provider.agentName)'s own local config, read-only — it labels usage on this Mac and is never sent anywhere."))
+                            : " The signed-in account is read from \(store.provider.agentName)'s own local config, read-only — it labels usage on this Mac and is never sent anywhere.")
+                        + (store.provider.accountIdentity?.readsPromotions == true
+                            ? " Promotions running for that account come from the same file: only their label and dates are kept."
+                            : ""))
             }
         }
         .onAppear {

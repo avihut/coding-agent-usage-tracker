@@ -1,0 +1,42 @@
+import Foundation
+
+/// The vendor's promotions, off the same read as the sign-in.
+extension UsageEngine {
+    /// Takes in one look at the agent's record. Returns whether what this
+    /// engine publishes changed.
+    ///
+    /// Three answers with three rules for the record. The DATES are kept
+    /// from any record written for this sign-in, however old: the offer ran.
+    /// Only a recent one can end an offer by leaving it out. The ROW needs a
+    /// recent one. The NOTICES are only touched by a recent one, so losing
+    /// track of the record never takes one back.
+    func notePromotions(_ record: AccountRecord, epochs: [AccountEpoch], now: Date) -> Bool {
+        let shown = promotions
+        promotions = []
+        // The first sign-in this app saw may be long older than the app.
+        let signedInSince = epochs.count > 1 ? epochs.last?.firstObservedAt : nil
+        if record.identity != nil, state.error?.blocksAccount != true,
+           let reading = record.promotions, let writtenAt = reading.writtenAt,
+           reading.belongs(toSignInSince: signedInSince) {
+            let isRecent = reading.isRecent(at: now)
+            promotionDates.remember(
+                reading.promotions.filter { $0.startsAt <= writtenAt },
+                completeAsOf: isRecent ? writtenAt : nil, now: now)
+            if isRecent {
+                promotions = reading.promotions.filter { $0.isRunning(at: now) }
+                let running = promotions
+                services.notices.mutate {
+                    NoticeDetector.apply(
+                        promotions: running, now: now, into: &$0, profileID: profileID)
+                }
+            }
+        }
+        return promotions != shown
+    }
+
+    /// What a face shows now: nothing past its end, nothing for an account
+    /// that can't be used.
+    public func runningPromotions(now: Date = Date()) -> [Promotion] {
+        state.error?.blocksAccount == true ? [] : promotions.filter { $0.isRunning(at: now) }
+    }
+}

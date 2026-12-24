@@ -155,6 +155,12 @@ public struct NoticeLedger: Sendable {
 
     private mutating func prune(now: Date) {
         notices.removeAll { notice in
+            // One that leaves by itself is kept past its end, dismissed or
+            // not: its offer can be read again until then, and a forgotten
+            // id would announce it again.
+            if let expiresAt = notice.expiresAt {
+                return now.timeIntervalSince(expiresAt) > Self.keepDismissedFor
+            }
             guard let dismissedAt = notice.dismissedAt else { return false }
             // An outage is a chart fact past its life as news (`OutageTimeline`):
             // it stays as long as the samples it will be drawn under.
@@ -168,7 +174,9 @@ public struct NoticeLedger: Sendable {
             // Oldest dismissed go first; pending are never pruned by count.
             var excess = notices.count - Self.cap
             notices.removeAll { notice in
-                guard excess > 0, !notice.isPending else { return false }
+                guard excess > 0, !notice.isPending,
+                      notice.expiresAt.map({ $0 <= now }) ?? true
+                else { return false }
                 excess -= 1
                 return true
             }

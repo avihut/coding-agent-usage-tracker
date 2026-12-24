@@ -1,0 +1,431 @@
+{
+  "activity" : {
+    "days" : [
+
+    ],
+    "hourDays" : [
+
+    ],
+    "modelDays" : [
+
+    ],
+    "timeZone" : "GMT",
+    "todayHours" : [
+
+    ],
+    "todayPrompts" : 0,
+    "todayTokens" : 0
+  },
+  "allAgents" : {
+    "countLabel" : "2 accounts",
+    "members" : [
+      {
+        "profile" : "default",
+        "providerID" : "claude",
+        "state" : "scanning"
+      },
+      {
+        "profile" : "ab12cd34",
+        "providerID" : "claude",
+        "state" : "scanning"
+      }
+    ],
+    "partial" : true
+  },
+  "engine" : {
+    "accent" : {
+      "blue" : 0.341,
+      "green" : 0.467,
+      "red" : 0.851
+    },
+    "activeIntervalSeconds" : 300,
+    "agentName" : "Claude Code",
+    "appVersion" : "0.104.0",
+    "fetchedAt" : "2026-12-24T19:58:00Z",
+    "forecastProfile" : {
+      "caption" : "Personalized forecast activates in 14 days — learning your weekly rhythm.",
+      "historySpanSeconds" : 0,
+      "isReady" : false,
+      "remainingSeconds" : 1209600
+    },
+    "gateFloorSeconds" : 180,
+    "generatedAt" : "2026-12-24T20:00:00Z",
+    "glyph" : "✳︎",
+    "host" : "daemon",
+    "isLocalProvider" : false,
+    "nextPollAt" : "2026-12-24T20:03:00Z",
+    "paceMultiplier" : 1,
+    "pid" : 909,
+    "providerID" : "claude",
+    "serviceName" : "Claude",
+    "stale" : false
+  },
+  "focusedProfile" : "default",
+  "harnesses" : [
+    {
+      "accent" : {
+        "blue" : 0.341,
+        "green" : 0.467,
+        "red" : 0.851
+      },
+      "accountCount" : 2,
+      "activeDays" : 9,
+      "agentName" : "Claude Code",
+      "glyph" : "✳︎",
+      "id" : "claude",
+      "isLocalProvider" : false,
+      "newestActivityAt" : "2026-12-24T19:40:00Z",
+      "notices" : {
+        "indicator" : false,
+        "items" : [
+          {
+            "components" : [
+
+            ],
+            "detail" : "ab12cd34@example.com · Runs until Jan 4, 00:00.",
+            "dismissable" : true,
+            "id" : "promotion|ab12cd34|1797879600",
+            "kind" : "promotion",
+            "occurredAt" : "2026-12-21T19:00:00Z",
+            "ongoing" : false,
+            "ownsMenuBarSurface" : false,
+            "profile" : "ab12cd34",
+            "quiet" : true,
+            "seen" : false,
+            "title" : "Up to 2x usage · Claude",
+            "when" : "Mon 19:00"
+          }
+        ],
+        "pendingCount" : 1
+      },
+      "outages" : [
+
+      ],
+      "present" : true,
+      "recentFiles" : 40,
+      "serviceName" : "Claude",
+      "shortName" : "Claude",
+      "shown" : true
+    }
+  ],
+  "menuBar" : [
+    {
+      "level" : "normal",
+      "percent" : 34,
+      "resetsAt" : "2026-12-28T18:00:00Z",
+      "tag" : "W"
+    }
+  ],
+  "menuBarCells" : [
+    {
+      "accent" : {
+        "blue" : 0.341,
+        "green" : 0.467,
+        "red" : 0.851
+      },
+      "glyph" : "✳︎",
+      "indicator" : false,
+      "monogram" : "D",
+      "profile" : "default",
+      "providerID" : "claude",
+      "segments" : [
+        {
+          "level" : "normal",
+          "percent" : 34,
+          "resetsAt" : "2026-12-28T18:00:00Z",
+          "tag" : "W"
+        }
+      ],
+      "stale" : false
+    },
+    {
+      "accent" : {
+        "blue" : 0.341,
+        "green" : 0.467,
+        "red" : 0.851
+      },
+      "glyph" : "✳︎",
+      "indicator" : false,
+      "monogram" : "A",
+      "profile" : "ab12cd34",
+      "providerID" : "claude",
+      "segments" : [
+        {
+          "level" : "normal",
+          "percent" : 34,
+          "resetsAt" : "2026-12-28T18:00:00Z",
+          "tag" : "W"
+        }
+      ],
+      "stale" : false
+    }
+  ],
+  "meters" : [
+    {
+      "forcesWarning" : false,
+      "id" : "1-weekly_all",
+      "label" : "Weekly · all models",
+      "level" : "normal",
+      "limitWindow" : 604800,
+      "modelSeries" : [
+
+      ],
+      "percent" : 34,
+      "rank" : 1,
+      "rateWindowSeconds" : 14400,
+      "resetCaption" : "resets Mon 18:00",
+      "resetsAt" : "2026-12-28T18:00:00Z",
+      "series" : [
+
+      ],
+      "stretches" : [
+
+      ],
+      "tag" : "W"
+    }
+  ],
+  "models" : [
+
+  ],
+  "notices" : {
+    "indicator" : false,
+    "items" : [
+      {
+        "components" : [
+
+        ],
+        "detail" : "ab12cd34@example.com · Runs until Jan 4, 00:00.",
+        "dismissable" : true,
+        "id" : "promotion|ab12cd34|1797879600",
+        "kind" : "promotion",
+        "occurredAt" : "2026-12-21T19:00:00Z",
+        "ongoing" : false,
+        "ownsMenuBarSurface" : false,
+        "profile" : "ab12cd34",
+        "quiet" : true,
+        "seen" : false,
+        "title" : "Up to 2x usage · Claude",
+        "when" : "Mon 19:00"
+      }
+    ],
+    "pendingCount" : 1
+  },
+  "outages" : [
+
+  ],
+  "profiles" : [
+    {
+      "accountID" : "default",
+      "activity" : {
+        "days" : [
+
+        ],
+        "hourDays" : [
+
+        ],
+        "modelDays" : [
+
+        ],
+        "timeZone" : "GMT",
+        "todayHours" : [
+
+        ],
+        "todayPrompts" : 0,
+        "todayTokens" : 0
+      },
+      "dormant" : false,
+      "enabled" : true,
+      "engine" : {
+        "accent" : {
+          "blue" : 0.341,
+          "green" : 0.467,
+          "red" : 0.851
+        },
+        "activeIntervalSeconds" : 300,
+        "agentName" : "Claude Code",
+        "appVersion" : "0.104.0",
+        "fetchedAt" : "2026-12-24T19:58:00Z",
+        "forecastProfile" : {
+          "caption" : "Personalized forecast activates in 14 days — learning your weekly rhythm.",
+          "historySpanSeconds" : 0,
+          "isReady" : false,
+          "remainingSeconds" : 1209600
+        },
+        "gateFloorSeconds" : 180,
+        "generatedAt" : "2026-12-24T20:00:00Z",
+        "glyph" : "✳︎",
+        "host" : "daemon",
+        "isLocalProvider" : false,
+        "nextPollAt" : "2026-12-24T20:03:00Z",
+        "paceMultiplier" : 1,
+        "pid" : 909,
+        "providerID" : "claude",
+        "serviceName" : "Claude",
+        "stale" : false
+      },
+      "homeDisplayPath" : "~\/.claude",
+      "id" : "default",
+      "isFocused" : true,
+      "label" : "default@example.com",
+      "lastActivityAt" : "2026-12-24T19:40:00Z",
+      "menuBar" : [
+        {
+          "level" : "normal",
+          "percent" : 34,
+          "resetsAt" : "2026-12-28T18:00:00Z",
+          "tag" : "W"
+        }
+      ],
+      "meters" : [
+        {
+          "forcesWarning" : false,
+          "id" : "1-weekly_all",
+          "label" : "Weekly · all models",
+          "level" : "normal",
+          "limitWindow" : 604800,
+          "modelSeries" : [
+
+          ],
+          "percent" : 34,
+          "rank" : 1,
+          "rateWindowSeconds" : 14400,
+          "resetCaption" : "resets Mon 18:00",
+          "resetsAt" : "2026-12-28T18:00:00Z",
+          "series" : [
+
+          ],
+          "stretches" : [
+
+          ],
+          "tag" : "W"
+        }
+      ],
+      "models" : [
+
+      ],
+      "monogram" : "D",
+      "providerID" : "claude",
+      "sessions" : [
+
+      ]
+    },
+    {
+      "accountID" : "ab12cd34",
+      "activity" : {
+        "days" : [
+
+        ],
+        "hourDays" : [
+
+        ],
+        "modelDays" : [
+
+        ],
+        "timeZone" : "GMT",
+        "todayHours" : [
+
+        ],
+        "todayPrompts" : 0,
+        "todayTokens" : 0
+      },
+      "dormant" : false,
+      "enabled" : true,
+      "engine" : {
+        "accent" : {
+          "blue" : 0.341,
+          "green" : 0.467,
+          "red" : 0.851
+        },
+        "activeIntervalSeconds" : 300,
+        "agentName" : "Claude Code",
+        "appVersion" : "0.104.0",
+        "fetchedAt" : "2026-12-24T19:58:00Z",
+        "forecastProfile" : {
+          "caption" : "Personalized forecast activates in 14 days — learning your weekly rhythm.",
+          "historySpanSeconds" : 0,
+          "isReady" : false,
+          "remainingSeconds" : 1209600
+        },
+        "gateFloorSeconds" : 180,
+        "generatedAt" : "2026-12-24T20:00:00Z",
+        "glyph" : "✳︎",
+        "host" : "daemon",
+        "isLocalProvider" : false,
+        "nextPollAt" : "2026-12-24T20:03:00Z",
+        "paceMultiplier" : 1,
+        "pid" : 909,
+        "promoCredit" : {
+          "caption" : "$75.00 of $100 left",
+          "currency" : "USD",
+          "endsAt" : "2027-01-09T07:59:00Z",
+          "endsCaption" : "ends Jan 9",
+          "limit" : 100,
+          "remaining" : 75,
+          "shortCaption" : "$75.00 left"
+        },
+        "promotions" : [
+          {
+            "caption" : "Up to 2x usage",
+            "endsAt" : "2027-01-04T00:00:00Z",
+            "endsCaption" : "ends Jan 4, 00:00",
+            "label" : "Up to 2x",
+            "startsAt" : "2026-12-21T19:00:00Z"
+          }
+        ],
+        "providerID" : "claude",
+        "serviceName" : "Claude",
+        "stale" : false
+      },
+      "homeDisplayPath" : "~\/.claude-work",
+      "id" : "ab12cd34",
+      "isFocused" : false,
+      "label" : "ab12cd34@example.com",
+      "lastActivityAt" : "2026-12-24T19:40:00Z",
+      "menuBar" : [
+        {
+          "level" : "normal",
+          "percent" : 34,
+          "resetsAt" : "2026-12-28T18:00:00Z",
+          "tag" : "W"
+        }
+      ],
+      "meters" : [
+        {
+          "forcesWarning" : false,
+          "id" : "1-weekly_all",
+          "label" : "Weekly · all models",
+          "level" : "normal",
+          "limitWindow" : 604800,
+          "modelSeries" : [
+
+          ],
+          "percent" : 34,
+          "rank" : 1,
+          "rateWindowSeconds" : 14400,
+          "resetCaption" : "resets Mon 18:00",
+          "resetsAt" : "2026-12-28T18:00:00Z",
+          "series" : [
+
+          ],
+          "stretches" : [
+
+          ],
+          "tag" : "W"
+        }
+      ],
+      "models" : [
+
+      ],
+      "monogram" : "A",
+      "providerID" : "claude",
+      "sessions" : [
+
+      ]
+    }
+  ],
+  "schemaVersion" : 1,
+  "sessions" : [
+
+  ],
+  "sessionsCap" : 8
+}
