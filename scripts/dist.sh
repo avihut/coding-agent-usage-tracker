@@ -1,16 +1,27 @@
 #!/bin/zsh
-# Builds a transferable copy of the app for another Mac: universal (so it runs
-# on Intel too), signed with a timestamp, zipped, and verified to survive the
-# round trip. Deliberately writes to dist/ rather than re-signing the
-# AgentUsage.app the dev loop launches. This zip is what `publish.sh` hands
-# to GitHub Releases — the artifact the in-app updater downloads.
-# A real signing identity is REQUIRED here (CODESIGN_REQUIRE_IDENTITY): an
-# ad-hoc build is fine on the machine that built it, never as a release.
+# Builds the universal app (so it runs on Intel too) and, by default, a copy to
+# carry to another Mac of YOUR OWN: signed with a timestamp, zipped, and
+# verified to survive the round trip. Deliberately writes to dist/ rather than
+# re-signing the AgentUsage.app the dev loop launches.
+# A real signing identity is REQUIRED (CODESIGN_REQUIRE_IDENTITY): an ad-hoc
+# build is fine on the machine that built it, nowhere else.
+#
+#   scripts/dist.sh                    → dist/AgentUsage-<version>.zip
+#   scripts/dist.sh --assemble <dir>   → <dir>/AgentUsage.app, nothing else
+#
+# The zip is never published: every app before the first .dmg release takes a
+# release's zip for its own next version. What strangers download is
+# package-app.sh's disk image, which starts from --assemble.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
 DIST="$ROOT/dist"
 APP="$DIST/AgentUsage.app"
+ASSEMBLE_ONLY=""
+if [[ "${1:-}" == "--assemble" ]]; then
+    APP="${2:?usage: dist.sh [--assemble <dir>]}/AgentUsage.app"
+    ASSEMBLE_ONLY=1
+fi
 # AppIdentity.swift is the ONE version source — the plist is stamped from it,
 # never trusted (it drifted two releases behind when it was hand-maintained,
 # and the updater verifies downloaded bundles by this key).
@@ -18,14 +29,19 @@ VERSION=$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' \
     "$ROOT/Sources/UsageCore/AppIdentity.swift")
 ZIP="$DIST/AgentUsage-$VERSION.zip"
 
+# The caller's word wins when it says something, an empty string included:
+# package-app.sh builds ad-hoc, without Apple's timestamp server, for CI.
+export CODESIGN_TIMESTAMP="${CODESIGN_TIMESTAMP-1}"
+export CODESIGN_REQUIRE_IDENTITY="${CODESIGN_REQUIRE_IDENTITY-1}"
+
 # Fail on a missing identity now, not after three universal builds.
-CODESIGN_REQUIRE_IDENTITY=1 "$ROOT/scripts/sign.sh" --which
+"$ROOT/scripts/sign.sh" --which
 
 swift build -c release --product AgentUsage --arch arm64 --arch x86_64 --package-path "$ROOT"
 swift build -c release --product usaged --arch arm64 --arch x86_64 --package-path "$ROOT"
 swift build -c release --product usage-cli --arch arm64 --arch x86_64 --package-path "$ROOT"
 
-rm -rf "$APP" "$ZIP"
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy \
@@ -37,13 +53,19 @@ cp "$ROOT/.build/apple/Products/Release/AgentUsage" "$APP/Contents/MacOS/AgentUs
 # bundle.sh, same one-installed-copy reasoning — and each inner binary is
 # signed before the outer bundle seals over it.
 cp "$ROOT/.build/apple/Products/Release/usaged" "$APP/Contents/MacOS/usaged"
-CODESIGN_TIMESTAMP=1 CODESIGN_REQUIRE_IDENTITY=1 "$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usaged"
+"$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usaged"
 cp "$ROOT/.build/apple/Products/Release/usage-cli" "$APP/Contents/MacOS/usage-cli"
-CODESIGN_TIMESTAMP=1 CODESIGN_REQUIRE_IDENTITY=1 "$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usage-cli"
+"$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/icon.sh"
 cp "$ROOT/.build/icon/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-CODESIGN_TIMESTAMP=1 CODESIGN_REQUIRE_IDENTITY=1 "$ROOT/scripts/sign.sh" "$APP"
+"$ROOT/scripts/sign.sh" "$APP"
 
+if [[ -n "$ASSEMBLE_ONLY" ]]; then
+    echo "Assembled: $APP"
+    exit 0
+fi
+
+rm -f "$ZIP"
 # ditto, not zip: it round-trips bundle metadata and the signature intact.
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 

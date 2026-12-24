@@ -21,7 +21,10 @@ class AgentUsage < Formula
       Run `agent-usage` to open the dashboard. The first time, it also sets up
       the background engine that reads your limits (a launch agent).
 
-      Before uninstalling, remove the engine: agent-usage daemon uninstall
+      Before uninstalling, if you don't have the menu bar app, remove the
+      engine: agent-usage daemon uninstall
+      If you do have it, skip that step: it would switch off the app's
+      background engine too.
     EOS
   end
 
