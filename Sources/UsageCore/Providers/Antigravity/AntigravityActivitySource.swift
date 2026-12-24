@@ -73,11 +73,9 @@ public struct AntigravityActivitySource: LocalActivitySource {
         /// Records whose conversation no longer states them: deleted, or put
         /// back as an older copy.
         var gone: [String: AntigravityTranscript.Record] = [:]
-        var listed: Set<String> = []
         for id in tree.conversationIDs() {
             let url = tree.transcriptURL(for: id)
             let path = url.path
-            listed.insert(path)
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: path)
             else { continue }
             let mtime = attributes[.modificationDate] as? Date ?? .distantPast
@@ -106,9 +104,11 @@ public struct AntigravityActivitySource: LocalActivitySource {
             return aggregate(known, kept: opened.history, now: now)
         }
         for (path, record) in known where files[path] == nil {
-            // A conversation is what the folder lists: one no longer listed
-            // is deleted, whatever is left of its step log.
-            if !listed.contains(path) || TranscriptPresence.isGone(path) {
+            // A conversation without its file in the folder is deleted,
+            // whatever is left of its step log. Asked by name, never read off
+            // the listing: one that failed looks like an empty folder.
+            let conversation = tree.conversationURL(for: Self.conversationID(ofPath: path))
+            if TranscriptPresence.isGone(conversation.path) || TranscriptPresence.isGone(path) {
                 gone[path] = record
             } else {
                 files[path] = record
@@ -182,10 +182,14 @@ public struct AntigravityActivitySource: LocalActivitySource {
         return result
     }
 
-    private static func key(ofPath path: String) -> UInt64 {
-        // …/brain/<id>/.system_generated/logs/transcript.jsonl
+    /// `…/brain/<id>/.system_generated/logs/transcript.jsonl` → its id.
+    private static func conversationID(ofPath path: String) -> String {
         let parts = path.split(separator: "/")
-        return TranscriptScanner.stableHash(parts.count >= 4 ? String(parts[parts.count - 4]) : path)
+        return parts.count >= 4 ? String(parts[parts.count - 4]) : path
+    }
+
+    private static func key(ofPath path: String) -> UInt64 {
+        TranscriptScanner.stableHash(conversationID(ofPath: path))
     }
 
     /// Records what `gone` last counted, read off the cache those entries
@@ -349,6 +353,11 @@ struct AntigravityHome: Sendable {
             ("0"..."9").contains(scalar) || ("a"..."f").contains(scalar)
                 || ("A"..."F").contains(scalar) || scalar == "-"
         }
+    }
+
+    /// Asked only whether it exists; the database itself is never opened.
+    func conversationURL(for id: String) -> URL {
+        conversationsDirectory.appending(path: "\(id).db")
     }
 
     func transcriptURL(for id: String) -> URL {
