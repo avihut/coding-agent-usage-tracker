@@ -261,6 +261,12 @@ Mac its view IS that account's, so 28 applies there too.
   for PAID credits, and a script reading `spend left` must not start getting
   another kind of money. Takes `--account`, `--fields` and `--max-data-age`,
   and wears the "as of" and "stale" suffixes, as `spend` does.
+- `promotions` (2026-12-24): the vendor's offers running for the account, one a
+  line: "Up to 2x usage · ends Jan 4, 02:00". None prints nothing and exits 0.
+  A list like `limits`, so no fields: `--json` is an array (`[]` for none),
+  `--raw` is label, start and end as TSV (`--header`, `--unix`). Takes
+  `--account`. A pending promotion notice counts for `notices --check` (23)
+  like any other; `notices indicator` stays false for it.
 - PAYMENT DUE (2026-12-03): `error.code` may read `paymentLapsed` (the
   account's plan was refused; HARNESSES.md "Account standing"). The
   zero-argument credentialed fetch exits 11 for it, beside 4 for a

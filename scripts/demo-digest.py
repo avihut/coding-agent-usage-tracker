@@ -662,12 +662,13 @@ def build(now, several=False, with_antigravity=False, scanning=False,
         state[key] = copy.deepcopy(claude[key])
     state["profiles"] = [claude, codex]
     state["focusedProfile"] = claude["id"]
-    # A demo has no outage, no pending notice and no update to advertise.
-    quiet = {"indicator": False, "items": [], "pendingCount": 0}
+    # A demo has no outage, no update to advertise, and no pending notice but
+    # the offer's.
+    nothing = quiet = {"indicator": False, "items": [], "pendingCount": 0}
     if promotion:
         quiet = {"indicator": False, "pendingCount": 1, "items": [{
             "id": "promotion|default|0", "kind": "promotion",
-            "title": "Up to 2x usage · Claude", "detail": f"Runs until {at}.",
+            "title": "Up to 2x usage · Claude", "detail": ("dev@example.com · " if several else "") + f"Runs until {at}.",
             "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
             "ongoing": False, "dismissable": True, "seen": False, "quiet": True,
             "ownsMenuBarSurface": False, "components": [], "profile": "default"}]}
@@ -692,7 +693,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
     for harness in state["harnesses"]:
         count = sum(1 for p in state["profiles"] if p["providerID"] == harness["id"])
         harness.update({"accountCount": count, "present": True, "shown": True,
-                        "notices": copy.deepcopy(quiet), "outages": [],
+                        "notices": copy.deepcopy(quiet if harness["id"] == claude["providerID"]
+                                                 else nothing), "outages": [],
                         "newestActivityAt": stamp(now - timedelta(minutes=4))})
         harness.pop("serviceStatus", None)
     # Every demo account's activity is a finished scan of its own: the golden

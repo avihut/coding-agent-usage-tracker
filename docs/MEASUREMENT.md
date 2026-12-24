@@ -455,3 +455,26 @@ heatmap day shrank with them. Now what a transcript counted stays.
   .menuBarCountdowns(…, cached:old:)` — a locked-out account writes no new
   reading, so its reading ages through the very lockout it counts down);
   a cache-served or errored cell still counts down nothing.
+- PROMOTIONS AND THE FORECAST (2026-12-24). While a vendor's offer runs
+  ("Up to 2x"), the same work moves the meters by less. What the app does:
+  `WeeklyProfile.build(excluding:)` drops every pair of samples touching an
+  offer's days, as spending AND as watched time, so the learned week never
+  remembers an offer. The dates come from the account's own `promotions.json`
+  (`PromotionDates`), kept 56 days past the end like the samples, and
+  deliberately not from the notices, which can be dismissed or pruned.
+  WHAT IS STILL OFF, measured on a simulated person who spends exactly as
+  usual (someone who spends more because of the offer sees less error):
+  - During a 2x offer the weekly forecast is too HIGH, about 18 points on
+    average and 33 at worst early in the window, because it expects an
+    ordinary week. A false warning is possible, a false calm is not.
+  - In the window that crosses the end it runs from about 15 too high to 6 too
+    low; a 5-hour limit crossing it can read 25 too low for some 45 minutes.
+  - Afterwards 1.3 points too low on average over two weeks, 3 at worst.
+    Without the skip that was 6 and 11, for as long as the samples last.
+  - "~$ extra" can read up to twice too high in the window that crosses the
+    end; the rate is measured per window, so nothing keeps it. By the same
+    rule, History curves of older weeks draw at about half height during it.
+  - An app installed during an offer starts its 14 days when the offer ends.
+  - An offer this app never saw is learned like any other days.
+  Weighing usage by the multiplier would fix the first four, but means trusting
+  a number from a label that says "up to": its own task.

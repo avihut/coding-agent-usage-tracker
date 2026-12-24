@@ -391,8 +391,8 @@ Non-negotiable; flag rather than work around:
 - Account presence (amendment 2026-08-25, v0.89.0, user-directed — "an
   account presence timeline that can be used for account usage
   attribution"): the engine may read the active provider's agent's OWN
-  identity record, strictly read-only — for Claude, exactly one key
-  (`oauthAccount`) of `.claude.json`, the file `/login` itself rewrites
+  identity record, strictly read-only — for Claude, the key
+  `oauthAccount` (and, since the promotions amendment below, two more) of `.claude.json`, the file `/login` itself rewrites
   (`~/.claude.json` for the default home; since v0.96.0 each metered home's
   own copy, under the additional-agent-homes amendment below).
   Observations coalesce into epochs in the app's own provider-scoped
@@ -412,6 +412,17 @@ Non-negotiable; flag rather than work around:
   amendments above); rendered on the settings privacy card on its own
   line. Each future provider's identity source is its own amendment
   naming its file.
+- Running promotions (amendment 2026-12-24, user-directed — "we also need to
+  monitor benefits like Claude's current 2x usage throughout christmas"): the
+  same read of the same `.claude.json`, at the same moments, may also decode
+  `cachedFeatureFlags` and `cachedFeatureFlagsAt`, where Claude Code caches
+  the offers it shows. An offer's entry has a code name that changes, so
+  every cached flag is looked through for the SHAPE of an offer (two dates
+  and a label) and everything else is dropped in memory. Kept: a short label
+  and the two dates. The offer's account-tied id is never decoded, and its
+  text and links are neither shown nor kept. Read-only, no new destination,
+  no other file read, no timer of its own, nothing sent anywhere. The privacy card
+  names it on its own line.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —
   "meter my personal account beside the work one"): Claude Code keeps one
   config home per `CLAUDE_CONFIG_DIR`, and this Mac runs two at once. The
