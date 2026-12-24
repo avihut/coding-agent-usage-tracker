@@ -715,6 +715,24 @@ exhausted, not greyed.
 - The way out is a provider link: `ProviderLinks.billing` (Claude:
   claude.ai/settings/billing) — a page the user opens, never fetched.
 
+## Saved limit resets: tried, parked (2026-12-24)
+
+Claude can hold resets the person saved for later. Showing them is PARKED,
+not dropped. What was tried, so nobody repeats it:
+
+- The usage endpoint lists them under `cedar_ember` when asked with
+  `?cedar_ember=1`. Asked with our own User-Agent it answers 200, an empty
+  `grants` list and `ineligible_reason: "surface"` (two live requests). By
+  another tracker's finding, that is the answer to a client the server
+  doesn't accept. Trackers that do get the list send Claude Code's
+  User-Agent, which §10 forbids here.
+- Claude Code's own printed report (`claude -p "/usage"`, run once) gives
+  the weekly limits and what used them, and says nothing about resets.
+
+Neither tells us whether the account has any. If this is picked up again:
+`usage.json` caches the raw response and the bare `usage-cli` prints it, so
+grant ids have to be cut out before the response leaves `UsageClient`.
+
 ## Account presence and attribution (v0.89.0)
 
 - Every engine landing point (start, wake, scan pass, fetch) observes "who
