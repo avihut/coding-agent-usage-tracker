@@ -1,9 +1,10 @@
 //! The lines under the meters: what the account has beside its limits — the
-//! paid credits, then a promotional credit still running. None of them is a
-//! meter, so they take no click, and they yield before a meter does.
+//! paid credits, a promotional credit still running, then the vendor's
+//! running promotions. None of them is a meter, so they take no click, and
+//! they yield before a meter does.
 
 use super::*;
-use crate::digest::{PromoCreditStatus, SpendStatus};
+use crate::digest::{PromoCreditStatus, PromotionStatus, SpendStatus};
 
 /// The bars start here; the values line up with them.
 const LABEL_WIDTH: usize = 15;
@@ -15,7 +16,7 @@ pub(super) fn count(digest: &LiveState, now: OffsetDateTime) -> u16 {
 
 /// The lines a pane may leave out when they would cost it a whole section.
 pub(super) fn optional(digest: &LiveState, now: OffsetDateTime) -> u16 {
-    u16::from(promo(digest, now).is_some())
+    u16::from(promo(digest, now).is_some()) + promotions(digest, now).count() as u16
 }
 
 pub(super) fn lines(digest: &LiveState, now: OffsetDateTime, width: u16) -> Vec<Line<'static>> {
@@ -32,7 +33,22 @@ pub(super) fn lines(digest: &LiveState, now: OffsetDateTime, width: u16) -> Vec<
         .iter()
         .map(|spend| row("credits", spend_text(spend)))
         .chain(promo(digest, now).map(|credit| row("promo credit", promo_text(credit, room))))
+        // The offer names itself, and its name matters more than when it ends.
+        .chain(
+            promotions(digest, now)
+                .map(|offer| row(&format!("{} ", offer.caption), offer.ends_caption.clone())),
+        )
         .collect()
+}
+
+/// Nothing once it's over, as with a credit.
+fn promotions(digest: &LiveState, now: OffsetDateTime) -> impl Iterator<Item = &PromotionStatus> {
+    digest
+        .engine
+        .promotions
+        .iter()
+        .flatten()
+        .filter(move |offer| offer.ends_at > now)
 }
 
 /// Nothing once it's over: the writer drops it at its next publish, and a
@@ -152,6 +168,20 @@ mod tests {
     }
 
     #[test]
+    fn a_running_promotion_names_itself_until_it_ends() {
+        let line = "Up to 2x usage ends Jan 4, 00:00";
+        for (width, height) in [(60, 50), (140, 40), (42, 40)] {
+            let text = screen(golden(), width, height, NOW);
+            assert!(text.contains(line), "{width}x{height}\n{text}");
+        }
+        let over = datetime!(2027-01-04 00:00 UTC);
+        assert!(!screen(golden(), 140, 40, over).contains(line));
+        let mut without = golden();
+        without["engine"]["promotions"] = serde_json::Value::Null;
+        assert!(!screen(without, 140, 40, NOW).contains(line));
+    }
+
+    #[test]
     fn paid_credits_and_a_promotional_one_stand_together() {
         let mut both = golden();
         both["engine"]["spend"] = serde_json::json!({
@@ -176,6 +206,7 @@ mod tests {
                 };
                 let mut without = golden();
                 without["engine"]["promoCredit"] = serde_json::Value::Null;
+                without["engine"]["promotions"] = serde_json::Value::Null;
                 assert_eq!(landed(golden()), landed(without), "{width}x{height}");
             }
         }

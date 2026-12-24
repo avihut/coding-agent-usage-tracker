@@ -308,7 +308,8 @@ pub struct NoticesCard {
 #[serde(rename_all = "camelCase")]
 pub struct NoticeCard {
     pub id: String,
-    /// "reset" | "outage"; unknown kinds render by title.
+    /// "reset" | "outage" | "promotion" | "promotionEnding"; unknown kinds
+    /// render by title.
     pub kind: String,
     /// Incident impact for outages; None for kinds without one.
     pub severity: Option<String>,
@@ -335,6 +336,16 @@ pub struct NoticeCard {
     /// account-wide notices, legacy rows, and older writers.
     #[serde(default)]
     pub profile: Option<String>,
+    /// Listed, but never counted by the dot; absent means it is.
+    #[serde(default)]
+    pub quiet: Option<bool>,
+}
+
+impl NoticeCard {
+    /// Swift's `lightsMenuBarDot`.
+    pub fn lights_dot(&self) -> bool {
+        !self.owns_menu_bar_surface && self.quiet != Some(true)
+    }
 }
 
 /// Mirror of `AppUpdateCard` — the newest GitHub release the engine host
@@ -642,6 +653,23 @@ pub struct EngineStatus {
     /// from writers that predate it (2026-12-24).
     #[serde(default)]
     pub promo_credit: Option<PromoCreditStatus>,
+    /// The vendor's offers running for this account; absent when there are
+    /// none and from writers that predate them (2026-12-24).
+    #[serde(default)]
+    pub promotions: Option<Vec<PromotionStatus>>,
+}
+
+/// Mirror of PromotionStatus — the writer's words, and the end this terminal
+/// hides it at.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromotionStatus {
+    #[serde(with = "time::serde::rfc3339")]
+    pub ends_at: OffsetDateTime,
+    /// "Up to 2x usage"
+    pub caption: String,
+    /// "ends Jan 4, 02:00"
+    pub ends_caption: String,
 }
 
 /// Mirror of PromoCreditStatus — the writer's words; printed, never

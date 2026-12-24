@@ -172,6 +172,14 @@ final class UsageStore {
         case .client(let client): return client.forecastOvershoots
         }
     }
+    /// The vendor's offers running for this account; empty is the ordinary
+    /// state.
+    var promotions: [Promotion] {
+        switch mode {
+        case .hosting: engine?.runningPromotions() ?? []
+        case .client(let client): client.promotions
+        }
+    }
     var profiles: [String: WeeklyProfile] {
         switch mode {
         case .hosting: engine?.profiles ?? [:]
@@ -558,7 +566,7 @@ final class UsageStore {
     ) -> NoticesCard {
         let items = card.items.filter { !gone($0) }
         return NoticesCard(
-            indicator: items.contains { !$0.ownsMenuBarSurface },
+            indicator: items.contains(where: \.lightsMenuBarDot),
             pendingCount: items.count, items: items)
     }
 

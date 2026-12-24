@@ -54,6 +54,13 @@ struct HarnessPrivacyBlock: View {
                 infoRow(
                     several || accounts.count > 1 ? "\(name) identity" : "Account identity",
                     "\(identity.displayPath) (read-only)")
+                // The same read of the same file, but another thing learned
+                // from it (amendment 2026-12-24).
+                if identity.readsPromotions {
+                    infoRow(
+                        several || accounts.count > 1 ? "\(name) promotions" : "Promotions",
+                        "\(identity.displayPath) (read-only)")
+                }
             }
             let chain = registry.provider(for: account).credentials.sources.map(\.name)
             if !chain.isEmpty {

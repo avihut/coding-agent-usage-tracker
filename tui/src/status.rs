@@ -104,11 +104,7 @@ pub fn render(digest_path: &Path) -> String {
     // indicator is lit (a lone ongoing outage lights nothing here either).
     if let Some(card) = state.notices.as_ref().filter(|card| card.indicator) {
         let dot = if look().ascii { "*" } else { "●" };
-        let count = card
-            .items
-            .iter()
-            .filter(|item| !item.owns_menu_bar_surface)
-            .count();
+        let count = card.items.iter().filter(|item| item.lights_dot()).count();
         out.push_str(&format!(" {dot}{count}"));
     }
     out
