@@ -16,6 +16,14 @@ public enum NoticeDestination: Sendable, Equatable {
     case accounts
 }
 
+extension NoticeDestination {
+    /// A promotion is explained on the vendor's own usage page. The link is
+    /// the provider's, never one the offer's text carries.
+    static func promotion(_ links: ProviderLinks) -> NoticeDestination? {
+        links.usageSettings.map { .web($0) }
+    }
+}
+
 extension UsageProvider {
     /// Where an outage leads, whatever face shows it — the notice row, the
     /// chart's outage nub: the incident's own report when the page gave one,
@@ -38,6 +46,8 @@ extension UsageProvider {
             return .meterHistory(meterLabel: notice.meterLabel, at: notice.occurredAt)
         case .profileFound:
             return .accounts
+        case .promotion, .promotionEnding:
+            return .promotion(links)
         case nil:
             return notice.url.flatMap(URL.init(string:)).map { .web($0) }
         }

@@ -22,8 +22,8 @@ public struct NoticesCard: Codable, Sendable, Equatable {
 
 public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     public let id: String
-    /// `Notice.Kind.rawValue` — "reset" | "outage" | "profileFound";
-    /// unknown kinds render generically by title.
+    /// `Notice.Kind.rawValue` — "reset" | "outage" | "profileFound" |
+    /// "promotion" | "promotionEnding"; unknown kinds render generically by title.
     public let kind: String
     /// Incident impact for outages ("minor" | "major" | "critical"); nil
     /// for kinds without a severity (the reset wears the vendor's accent).
@@ -51,12 +51,19 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     /// notices (outages), for a legacy default-profile row, and in digests
     /// written before profiles existed.
     public let profile: String?
+    /// Listed, but never worth the menu bar's dot (2026-12-24, additive);
+    /// absent means it is.
+    public let quiet: Bool?
+
+    /// THE dot rule: some pending notice is news the menu bar doesn't show
+    /// yet.
+    public var lightsMenuBarDot: Bool { !ownsMenuBarSurface && quiet != true }
 
     public init(
         id: String, kind: String, severity: String?, title: String, detail: String?,
         when: String, occurredAt: Date, endedAt: Date?, ongoing: Bool, dismissable: Bool,
         seen: Bool, ownsMenuBarSurface: Bool, url: String?, components: [String],
-        meterLabel: String? = nil, profile: String? = nil
+        meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -74,6 +81,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         self.components = components
         self.meterLabel = meterLabel
         self.profile = profile
+        self.quiet = quiet
     }
 }
 
@@ -81,23 +89,28 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
 /// print these strings verbatim.
 public enum NoticePhrasing {
     public static func card(
-        pending notices: [Notice], serviceName: String, now: Date,
+        pending notices: [Notice], serviceName: String, accountLabels: [String: String] = [:],
+        now: Date,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> NoticesCard {
-        let items = notices.map {
-            card($0, serviceName: serviceName, now: now, calendar: calendar, locale: locale)
+        let items = notices.filter { !$0.hasExpired(at: now) }.map {
+            card(
+                $0, serviceName: serviceName, accountLabel: accountLabels[$0.profileIDOrDefault],
+                now: now, calendar: calendar, locale: locale)
         }
         return NoticesCard(
-            indicator: items.contains { !$0.ownsMenuBarSurface },
+            indicator: items.contains(where: \.lightsMenuBarDot),
             pendingCount: items.count,
             items: items)
     }
 
     public static func card(
-        _ notice: Notice, serviceName: String, now: Date,
+        _ notice: Notice, serviceName: String, accountLabel: String? = nil, now: Date,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> NoticeCard {
-        let words = phrase(notice, serviceName: serviceName, now: now, calendar: calendar, locale: locale)
+        let words = phrase(
+            notice, serviceName: serviceName, accountLabel: accountLabel, now: now,
+            calendar: calendar, locale: locale)
         return NoticeCard(
             id: notice.id, kind: notice.kind,
             severity: notice.kindValue == .outage ? notice.impact : nil,
@@ -108,7 +121,8 @@ public enum NoticePhrasing {
             // The ongoing outage IS the glyph capsule (`alarmingImpact`).
             ownsMenuBarSurface: notice.kindValue == .outage && notice.ongoing,
             url: notice.url, components: notice.components,
-            meterLabel: notice.meterLabel, profile: notice.profileID)
+            meterLabel: notice.meterLabel, profile: notice.profileID,
+            quiet: notice.isPromotion ? true : nil)
     }
 
     struct Words: Equatable {
@@ -118,7 +132,8 @@ public enum NoticePhrasing {
     }
 
     static func phrase(
-        _ notice: Notice, serviceName: String, now: Date, calendar: Calendar, locale: Locale
+        _ notice: Notice, serviceName: String, accountLabel: String? = nil, now: Date,
+        calendar: Calendar, locale: Locale
     ) -> Words {
         switch notice.kindValue {
         case .reset:
@@ -165,6 +180,21 @@ public enum NoticePhrasing {
             return Words(
                 title: "Another \(serviceName) account",
                 detail: "\(who)\(path) — add it in Settings → Accounts to meter it.",
+                when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
+
+        case .promotion, .promotionEnding:
+            // True on the first day and halfway through: an offer first seen
+            // late never claims to have just begun.
+            let name = UsageFormatting.promotionText(label: notice.subject ?? "Promotion")
+            let isEnding = notice.kindValue == .promotionEnding
+            let end = notice.expiresAt.map {
+                UsageFormatting.promotionEnd($0, timeZone: calendar.timeZone, locale: locale)
+            }
+            return Words(
+                title: "\(name)\(isEnding ? " ends soon" : "") · \(serviceName)",
+                detail: end.map {
+                    (accountLabel.map { "\($0) · " } ?? "") + "\(isEnding ? "Ends" : "Runs until") \($0)."
+                },
                 when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
 
         case nil:

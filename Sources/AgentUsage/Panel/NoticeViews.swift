@@ -4,12 +4,12 @@ import UsageCore
 /// The notifications vocabulary shared by the panel's section and any other
 /// face that lists notices: how a card's kind and state become a color.
 enum NoticeStyle {
-    /// The row's rail. The vendor's own acts (a reset) wear the provider
+    /// The row's rail. The vendor's own acts (a reset, a promotion) wear the provider
     /// accent; a running incident wears its severity; an ended one goes
     /// grey — the severity is over, so the color is too.
     static func tint(for card: NoticeCard, style: HarnessStyle) -> Color {
         switch Notice.Kind(rawValue: card.kind) {
-        case .reset:
+        case .reset, .promotion, .promotionEnding:
             return style.accentColor
         case .outage:
             guard card.ongoing, let severity = card.severity else { return .secondary }
