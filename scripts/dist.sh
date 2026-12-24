@@ -41,6 +41,10 @@ swift build -c release --product AgentUsage --arch arm64 --arch x86_64 --package
 swift build -c release --product usaged --arch arm64 --arch x86_64 --package-path "$ROOT"
 swift build -c release --product usage-cli --arch arm64 --arch x86_64 --package-path "$ROOT"
 
+# Asked, not assumed: Swift 6.4's build system moved universal products, and
+# the old path left this script failing after three builds.
+PRODUCTS=$(swift build -c release --arch arm64 --arch x86_64 --package-path "$ROOT" --show-bin-path)
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
@@ -48,13 +52,13 @@ cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
     -c "Set :CFBundleShortVersionString $VERSION" \
     -c "Set :CFBundleVersion $VERSION" \
     "$APP/Contents/Info.plist"
-cp "$ROOT/.build/apple/Products/Release/AgentUsage" "$APP/Contents/MacOS/AgentUsage"
+cp "$PRODUCTS/AgentUsage" "$APP/Contents/MacOS/AgentUsage"
 # The daemon and the query CLI ride inside the bundle — same layout as
 # bundle.sh, same one-installed-copy reasoning — and each inner binary is
 # signed before the outer bundle seals over it.
-cp "$ROOT/.build/apple/Products/Release/usaged" "$APP/Contents/MacOS/usaged"
+cp "$PRODUCTS/usaged" "$APP/Contents/MacOS/usaged"
 "$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usaged"
-cp "$ROOT/.build/apple/Products/Release/usage-cli" "$APP/Contents/MacOS/usage-cli"
+cp "$PRODUCTS/usage-cli" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/icon.sh"
 cp "$ROOT/.build/icon/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
