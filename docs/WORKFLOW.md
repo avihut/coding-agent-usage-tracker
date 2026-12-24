@@ -367,18 +367,17 @@ published ([Releasing the app](#releasing-the-app) has what is).
   notes ended in one). The release still matters: it is the feed the update
   check reads. `mise run dist` survives as a private tool for carrying a build
   to another Mac of one's own. With no asset on a release nothing offers the
-  one-click pipeline below (`store.canSelfInstall(update)`), and the card says
-  why. It checks WHOSE signature a download carries, not only that it is
-  intact: `SignerPin` (core) requires the bundle to satisfy the running app's
-  own designated requirement — `codesign --verify` alone passes an ad-hoc
-  re-sign. An ad-hoc install can therefore vouch for nothing and never
-  self-updates, and a changed bundle id or certificate fails the same way: by
-  design, the way through is a rebuild. A Developer ID's requirement names the
-  team, not the certificate, so a renewed certificate passes. `--fake-asset`
-  beside `--fake-update` shows the one-click presentation. Info.plist versions
-  are STAMPED from AppIdentity.swift by bundle.sh/dist.sh — never hand-edit
-  them (they drifted two releases behind when hand-maintained, and the updater
-  verifies downloads by that key).
+  one-click pipeline below. It checks WHOSE signature a download carries, not
+  only that it is intact: `SignerPin` (core) requires the bundle to satisfy
+  the running app's own designated requirement — `codesign --verify` alone
+  passes an ad-hoc re-sign. An ad-hoc install can therefore vouch for nothing
+  and never self-updates, and a changed bundle id or certificate fails the
+  same way: by design, the way through is a rebuild. A Developer ID's
+  requirement names the team, not the certificate, so a renewed certificate
+  passes. `--fake-asset` beside `--fake-update` shows the one-click
+  presentation. Info.plist versions are STAMPED from AppIdentity.swift by
+  bundle.sh/dist.sh — never hand-edit them (they drifted two releases behind
+  when hand-maintained, and the updater verifies downloads by that key).
 - DISTRIBUTION CHANNELS (v0.88.0, user-directed "think of it as distribution
   streams"): every install auto-resolves to a channel (`Distribution.channel`,
   UsageCore/Update/DistributionChannel.swift) that owns its whole update story
@@ -458,7 +457,11 @@ Once per Mac:
 Every release: `mise run publish`, as before. It refuses unless the worktree is
 clean and at the tag, builds and notarizes first, uploads the image to a draft,
 and publishes the draft last. `--without-app` publishes the command line tools
-alone, for a day Apple's service is down. Then release.yml asks a clean Mac's
+alone, for a day Apple's service is down. Such a release is announced only to
+a checkout build (`DistributionChannel.offers`): a downloaded copy and
+Homebrew's can't have it, so they show no arrow, and Settings says it was
+released without the app. While it is the newest, a downloaded copy also can't
+see an older release that has the app. Then release.yml asks a clean Mac's
 Gatekeeper about the image and only then updates the cask; if it refuses, the
 cask stays on the version before.
 

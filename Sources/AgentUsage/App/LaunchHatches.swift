@@ -101,7 +101,8 @@ extension AppDelegate {
                 assetURL: nil, assetBytes: nil, checkedAt: now.addingTimeInterval(-120),
                 updateAvailable: false)
         }
-        // The plain fake is a release without the app (`--without-app`).
+        // The plain fake is a release without the app (`--without-app`), which
+        // only a checkout is offered.
         // `--fake-asset` dresses it as a release that has one, to see
         // the one-click presentation: its "URL" has no host, which the
         // updater's allowlist refuses — a click opens the release page.

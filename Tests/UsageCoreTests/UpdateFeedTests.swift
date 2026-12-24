@@ -255,22 +255,17 @@ struct DistributionChannelTests {
             checkedAt: Date(), updateAvailable: true)
     }
 
-    @Test("a release without the app says so to a standalone install — there is nothing to download")
-    func noAppHint() {
-        let standalone = GitHubChannel(flavor: .releaseInstall)
-        let hint = standalone.manualUpdateHint(for: offer(asset: nil))
-        #expect(hint?.contains("9.9.9") == true)
-        #expect(hint?.contains("no app to download") == true)
-        // A release that does carry an asset is the one-click path: no hint.
-        #expect(standalone.manualUpdateHint(for: offer(asset: "https://github.com/x.dmg")) == nil)
-    }
-
-    @Test("a checkout keeps its own pull-and-rebuild hint whatever the release carries")
-    func checkoutHintUnchanged() {
-        let checkout = GitHubChannel(flavor: .sourceCheckout(root: URL(filePath: "/nonexistent")))
-        #expect(checkout.manualUpdateHint(for: offer(asset: nil)) == checkout.manualUpdateHint)
-        #expect(checkout.manualUpdateHint(for: offer(asset: "https://github.com/x.dmg"))
-            == checkout.manualUpdateHint)
+    @Test(
+        "a release without the app is offered only to a copy that can build it",
+        arguments: [
+            (GitHubChannel.Flavor.releaseInstall, false),
+            (.homebrewCask, false),
+            (.sourceCheckout(root: URL(filePath: "/nonexistent")), true),
+        ])
+    func offers(flavor: GitHubChannel.Flavor, withoutTheApp: Bool) {
+        let channel = GitHubChannel(flavor: flavor)
+        #expect(channel.offers(offer(asset: "https://github.com/AgentUsage-9.9.9.dmg")))
+        #expect(channel.offers(offer(asset: nil)) == withoutTheApp)
     }
 
     @Test("bare executables belong to no channel at all")

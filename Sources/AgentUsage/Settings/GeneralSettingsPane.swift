@@ -425,8 +425,9 @@ struct GeneralSettingsPane: View {
     /// window left open must not read "checked 1 min ago" all afternoon.
     @ViewBuilder private func updatesCardBody(_ update: AppUpdateCard) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let offering = update.updateAvailable
+            let newer = update.updateAvailable
                 && update.latestVersion != AppIdentity.version
+            let offering = newer && store.offers(update)
             let canInstall = store.canSelfInstall(update)
             VStack(alignment: .leading, spacing: 8) {
                 if offering {
@@ -474,6 +475,8 @@ struct GeneralSettingsPane: View {
                             .font(.caption)
                         }
                     }
+                } else if newer {
+                    infoRow("Latest release", "v\(update.latestVersion) — released without the app")
                 } else {
                     infoRow("Latest release", "v\(update.latestVersion) — you're up to date")
                 }
@@ -536,7 +539,7 @@ struct GeneralSettingsPane: View {
         if checkoutState?.hasReleaseTag == true {
             return "Tag v\(update.latestVersion) is already fetched in this checkout — a rebuild is all it takes."
         }
-        return store.distribution?.manualUpdateHint(for: update)
+        return store.distribution?.manualUpdateHint
     }
 
     /// Local-only git reads against the checkout the bundle lives in —

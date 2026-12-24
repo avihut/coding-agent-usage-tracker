@@ -28,19 +28,10 @@ public protocol DistributionChannel: Sendable {
     /// Who does the updating when the app doesn't — the Updates card's small
     /// print, as the end of a sentence.
     var updatedBy: String { get }
-}
-
-extension DistributionChannel {
-    /// How to get `release` when it can't be one-click installed. A release
-    /// can come without the app (`publish --without-app`, and every one before
-    /// the first disk image): a standalone install then has nothing to
-    /// download and no checkout to pull.
-    public func manualUpdateHint(for release: AppUpdateCard) -> String? {
-        if canSelfInstall, release.assetURL == nil {
-            return "Version \(release.latestVersion) has no app to download. Wait for the next release, or build it from source (README → Install)."
-        }
-        return manualUpdateHint
-    }
+    /// Whether this copy can move to `release` at all. A release can come
+    /// without the app (`publish --without-app`), and announcing one to a copy
+    /// that can't have it helps nobody: no arrow, no "available".
+    func offers(_ release: AppUpdateCard) -> Bool
 }
 
 /// The GitHub stream — currently the only one. One channel, three install
@@ -121,10 +112,19 @@ public struct GitHubChannel: DistributionChannel {
 
     public var updatedBy: String {
         switch flavor {
-        case .releaseInstall: "this release has no app, so there is nothing to install"
+        case .releaseInstall: "this copy waits for the next release that has the app"
         case .homebrewCask: "Homebrew updates this copy — the app downloads and swaps nothing"
         case .sourceCheckout:
             "this build updates through its own checkout — the app downloads and swaps nothing"
+        }
+    }
+
+    /// Without the app there is nothing to download, and Homebrew's cask stays
+    /// where it was; a checkout pulls and builds any release.
+    public func offers(_ release: AppUpdateCard) -> Bool {
+        switch flavor {
+        case .releaseInstall, .homebrewCask: release.assetURL != nil
+        case .sourceCheckout: true
         }
     }
 }

@@ -730,8 +730,7 @@ struct UsagePanelView: View {
                         .disabled(AppUpdater.shared.isBusy)
                     } else {
                         // Homebrew's copy and a checkout's aren't the app's
-                        // to swap, and a release can come without the app;
-                        // the Settings card carries the how.
+                        // to swap; the Settings card carries the how.
                         Button("Version \(update.latestVersion) available…") {
                             onOpenSettings(nil)
                         }
@@ -761,11 +760,12 @@ struct UsagePanelView: View {
     }
 
     /// The update chip's card, or nil while there is nothing to whisper
-    /// about: no card, nothing newer, a version the user skipped, or a
+    /// about: no card, nothing newer, a release this copy can't have (one
+    /// without the app), a version the user skipped, or a
     /// release this build already IS (the daemon lags one relaunch behind
     /// right after an update, and its card must not re-offer it).
     private var visibleUpdate: AppUpdateCard? {
-        guard let card = store.appUpdate, card.updateAvailable,
+        guard let card = store.appUpdate, card.updateAvailable, store.offers(card),
               card.latestVersion != AppIdentity.version,
               card.latestVersion != skippedUpdateVersion
         else { return nil }
