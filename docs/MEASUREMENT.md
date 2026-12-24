@@ -241,6 +241,74 @@ a face is in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Days are local days of each call's own UTC timestamp, through the
   injected calendar; the minute timeline keeps the scanner's 56 days.
 
+## Kept history (2026-12-24)
+
+Claude Code deletes transcripts (30 days by default), and Codex rollouts
+and Antigravity conversations can be archived or deleted. The scanners used
+to rebuild their cache from the files they found, so every total, cost and
+heatmap day shrank with them. Now what a transcript counted stays.
+
+- WHERE. `token-history.json` beside `activity-cache.json`, one record per
+  transcript that is GONE, written when one goes or comes back — not per
+  scan. Never in the cache alone: the cache is disposable. The rule lives in
+  `KeptTokenHistory`, the files in `KeptTokenHistoryStore`; what is kept, in
+  privacy terms, in [PRIVACY.md](PRIVACY.md).
+- KEYED BY THE TRANSCRIPT'S OWN NAME, never its path: the session file (or
+  `<session>/subagents/…`) below its project folder, the rollout id, the
+  conversation id. A moved, renamed or compressed one meets its record again.
+- ONE RULE (`Record.missing(from:)`), applied where the totals are summed: a
+  live transcript with at least as many calls replaces its record; one with
+  fewer (an older backup, also one put back over a live file) leaves the
+  record adding only the difference, per day, minute and model; with no live
+  transcript the record adds everything. So a record kept by mistake is
+  harmless, and one whose transcript is back in full is dropped.
+- SHARED CALLS. A gone transcript keeps the calls it counted, and a record
+  names those another transcript also holds (`counted`; `elsewhere` is the
+  ones it held and another counted). A copy in a fork or a resumed session
+  therefore stays uncounted after the original is deleted, and still does
+  when only one of the two is restored. Only shared calls are named, never
+  all of them, which is what keeps a record at about a hundred bytes: ten
+  thousand deleted transcripts are about a megabyte.
+- GONE means the system says that very path doesn't exist, under a root that
+  can be listed after the walk (`TranscriptPresence`). A missing or unreadable
+  root, an unreadable folder or a walk cut short is no deletion: everything
+  stands as last scanned, and with no root nothing is saved (minute rows
+  still expire). A root missing for 30 days (by the cache's mtime) was
+  removed, and its transcripts count as gone — else their titles would stay
+  in the cache for good.
+- AN UNREADABLE FILE IS NOT AN EMPTY ONE. Claude's `parseFile` answers nil,
+  and what was known stands; it used to be cached empty under today's stamp.
+- THE MINUTES (`token-history-minutes.json`) keep past limit windows whole
+  for exactly as long as the timeline reaches: `timelineRetention`, one
+  constant. Every save drops expired rows, and with nothing else to save
+  they are dropped at most once per UTC day. Losing that file costs windows
+  their curves, never a total.
+- EXPIRY NEEDS A TICK, because a scan otherwise only follows a write. An
+  engine's every refresh tick asks `ActivityScanThrottle.isNewDay` before the
+  backoff and the gate, so an account that is unfocused, signed out, backing
+  off or local gets one scan a day without a write. A DORMANT account has no
+  engine, and goes dormant long before 56 days: the host's reprobe drops its
+  expired rows (`MeteringHost.expireDormantHistories`). Both go by the UTC
+  day the store goes by; rolling 24-hour waits on each side would add up to
+  two days. So a row is off the disk by day 57 plus one tick (an hour, or two
+  at the slowest pace or in a backoff) while a host runs and the Mac is
+  awake. An account turned off, or of a harness with no folder on disk when
+  the host started (`HarnessPresence`), is not metered: nothing there changes.
+- A `cacheVersion` BUMP MUST STILL READ THE OLD SHAPE for transcripts that
+  are gone, or whatever was deleted between the last scan of the old build
+  and the first of the new one is lost. Codex reads v2 for this: v2 counts
+  restated usage twice, so such a record is marked and any live copy
+  replaces it.
+- NOT COVERED: anything deleted before this shipped; a transcript written and
+  deleted between two scans, or deleted in the same gap in which the cache is
+  lost; one restored, forked and deleted again with no scan in between (the
+  fork's copies count again — preventing it would take every call's hash);
+  one moved by hand between two metered homes, which counts in both as a
+  copy always has.
+- "Cost by project" can add one optional field per record (a transcript
+  belongs to one project) with a version bump; what may identify a project
+  after its transcript is deleted is a privacy decision for that change.
+
 ## Cost estimates
 
 - Cost estimates: `PricingTable` (per-token `ModelRates`, exact-id then

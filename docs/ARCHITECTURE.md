@@ -72,6 +72,26 @@ seam.
   Engine/AgentActivityWatcher.swift is FSEvents. Both descended into core
   with the engine — nothing schedules or watches from the app layer.
 
+## Storage: what is a cache and what is not
+
+- `activity-cache.json` is DISPOSABLE: a version bump or a damaged file costs
+  a re-parse. `token-history.json` is not — it holds what deleted transcripts
+  counted, and nothing can rebuild it (2026-12-24,
+  [MEASUREMENT.md](MEASUREMENT.md) → Kept history).
+- THE TWO ARE SAVED TOGETHER (`KeptTokenHistoryStore.save`): history first,
+  then the cache that no longer mentions the gone transcripts. A history that
+  can't be saved leaves the cache alone too, and the next scan repeats.
+- The lease holder is the sole writer, but a scan runs detached and can end
+  after its host gave up the lease. So a save takes `token-history.lock` for
+  as long as the write lasts, and gives way when the cache file is no longer
+  the one the scan started from — another host has saved since. Losing that
+  race costs nothing: the next scan starts from what is there. A new writer of
+  either file goes through `save`; `expire` only drops expired minute rows,
+  under the same lock.
+- A file from a newer build is never rewritten, so a field added to the
+  history raises its version. Read-only scans compute the same totals and
+  write none of these files.
+
 ## The provider seam
 
 - PROVIDER SEAM (2026-08-15 v0.25.0, user-directed decoupling): everything

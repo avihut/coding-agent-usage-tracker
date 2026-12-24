@@ -408,10 +408,14 @@ public final class UsageEngine {
         if changed { publishState(now: now) }
     }
 
-    public func refresh(_ reason: RefreshReason) {
+    public func refresh(_ reason: RefreshReason) { refresh(reason, now: Date()) }
+
+    func refresh(_ reason: RefreshReason, now: Date) {
         guard !isShutDown else { return }
-        let now = Date()
         observeAccountIdentity(now: now)
+        // Every tick of every engine passes here, whether or not it may poll:
+        // backing off, inside the gate, signed out, or local.
+        if scanThrottle.isNewDay(at: now) { scanActivity(force: false, now: now) }
         // Automatic triggers sit out an active 429 backoff. A human clicking
         // refresh may try early — another 429 just extends the backoff.
         if reason != .manual, cadence.isBackingOff(now: now) {
@@ -637,9 +641,12 @@ public final class UsageEngine {
     /// inside that minute gets a catch-up scan when it ends, never dropped
     /// (`ActivityScanThrottle`). A provider without local traces has nothing
     /// to scan — the activity section shows its empty state.
-    public func scanActivity(force: Bool = false) {
+    /// Without a write, once a day (`ActivityScanThrottle.isNewDay`).
+    public func scanActivity(force: Bool = false) { scanActivity(force: force, now: Date()) }
+
+    private func scanActivity(force: Bool, now: Date) {
         guard !isShutDown, localActivity != nil else { return }
-        follow(scanThrottle.request(at: Date(), force: force))
+        follow(scanThrottle.request(at: now, force: force))
     }
 
     private func follow(_ step: ActivityScanThrottle.Step) {

@@ -55,6 +55,15 @@ struct ActivityScanThrottle: Equatable {
         return .schedule(due)
     }
 
+    /// Whether an account nobody uses is owed a scan: nothing written, nothing
+    /// requested, but minutes it keeps of deleted transcripts expire, and only
+    /// a scan takes them off the disk (docs/MEASUREMENT.md "Kept history").
+    /// False before the launch scan, which asks for itself.
+    func isNewDay(at now: Date) -> Bool {
+        guard let lastStart else { return false }
+        return KeptTokenHistoryStore.expiryDay(of: now) != KeptTokenHistoryStore.expiryDay(of: lastStart)
+    }
+
     /// The scan in flight landed. Anything that arrived while it ran may
     /// postdate its directory walk, so it gets one catch-up.
     mutating func finish(at now: Date) -> Step {

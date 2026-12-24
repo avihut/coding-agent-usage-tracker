@@ -132,6 +132,8 @@ public final class MeteringHost {
     @ObservationIgnored var isShutDown = false
     @ObservationIgnored private var isReprobing = false
     @ObservationIgnored private var publishesHeld = false
+    /// The day `expireDormantHistories` last ran.
+    @ObservationIgnored var dormantExpiryDay: Double?
 
     /// One harness, the way every host built this before several were
     /// metered at once.
@@ -213,6 +215,7 @@ public final class MeteringHost {
         networkMonitor = monitor
         scheduleReprobe()
         discoverHomes()
+        expireDormantHistories(now: Date())
         republish()
     }
 
@@ -363,7 +366,7 @@ public final class MeteringHost {
         return profile.home.map { base.withHome($0) } ?? base
     }
 
-    private func profileDirectory(_ profile: Profile) -> URL {
+    func profileDirectory(_ profile: Profile) -> URL {
         StorageScope.supportDirectory(
             bundleID: configuration.bundleID, providerID: profile.providerID,
             profileID: profile.id, roots: configuration.roots)
@@ -587,6 +590,7 @@ public final class MeteringHost {
                 self.reconcileEngines()
                 _ = self.recomputeFocus()
                 self.discoverHomes()
+                self.expireDormantHistories(now: Date())
                 self.republish()
             }
         }

@@ -318,7 +318,7 @@ struct GeneralSettingsPane: View {
                                 "≈ \(Self.byteText(diskUsage.projectedBytes(forDays: retentionDays)))")
                         }
                     }
-                    note("How long \(store.provider.agentName) keeps local transcripts (its \(agentSettings.retentionKeyName) setting — this control reads and writes \(agentSettings.displayPath) directly, the app's one write there). The heatmap and per-model history come from those transcripts, so longer retention keeps more history — and more disk: the projection scales what today's holdings weigh per day to the chosen window. Takes effect when \(store.provider.agentName) next runs.")
+                    note("How long \(store.provider.agentName) keeps local transcripts (its \(agentSettings.retentionKeyName) setting — this control reads and writes \(agentSettings.displayPath) directly, the app's one write there). Totals, costs and the heatmap keep what a deleted transcript counted; its session leaves the Sessions list. Longer retention keeps more sessions — and more disk: the projection scales what today's holdings weigh per day to the chosen window. Takes effect when \(store.provider.agentName) next runs.")
                 }
             }
             SettingsCard("Startup") {

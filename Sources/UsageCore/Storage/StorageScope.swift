@@ -11,6 +11,8 @@ import Foundation
 ///     <root>/<bundleID>/<providerID>/<profileID>/ history.json, activity-cache.json,
 ///                                                window-ledger.json, account-presence.json,
 ///                                                session-renames.json (caches: usage.json),
+///                                                token-history*.json (what the totals
+///                                                keep of deleted transcripts),
 ///                                                quota-probe.json (a provider with a quota
 ///                                                command only, spec §10 amendment
 ///                                                2026-11-21, second)
@@ -167,7 +169,7 @@ public enum StorageMigration {
         // hit, and taking a lock on every launch buys nothing then.
         guard defaults.integer(forKey: versionKey) < currentVersion else { return }
 
-        let lock = MigrationLock(url: lockURL(support: support))
+        let lock = BlockingFileLock(url: lockURL(support: support))
         defer { lock.unlock() }
         // Re-read under the lock: the peer we waited on may have finished
         // the very migration we came for.
@@ -310,15 +312,16 @@ public enum StorageMigration {
 
 /// A BLOCKING exclusive `flock(2)` — unlike `EngineLease`, which must
 /// never wait, a migration waits for its peer's run to finish and then
-/// finds the marker already set. The kernel drops the lock with the
-/// descriptor, so a crash mid-run can't wedge the next launch.
-private struct MigrationLock {
+/// finds the marker already set, and a kept-history save for its peer's.
+/// The kernel drops the lock with the descriptor, so a crash mid-run can't
+/// wedge the next launch.
+struct BlockingFileLock {
     private let fd: Int32
 
     init(url: URL) {
         try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        fd = open(url.path, O_CREAT | O_RDWR, 0o600)
+        fd = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard fd >= 0 else { return }
         while flock(fd, LOCK_EX) != 0 && errno == EINTR {}
     }
