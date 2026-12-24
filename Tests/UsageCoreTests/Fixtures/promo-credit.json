@@ -1,0 +1,16 @@
+{
+  "synthetic": "Hand-written from other projects' descriptions of iguana_necktie; this app never received a filled one.",
+  "iguana_necktie": {
+    "utilization": 25.0,
+    "resets_at": "2027-01-09T07:59:00+00:00",
+    "limit_dollars": 100,
+    "used_dollars": 25.0,
+    "remaining_dollars": 75.0,
+    "locked_reason": null
+  },
+  "limits": [
+    {"kind": "session", "percent": 12, "severity": "normal", "resets_at": "2026-12-24T23:00:00.137024+00:00", "scope": null},
+    {"kind": "weekly_all", "percent": 34, "severity": "normal", "resets_at": "2026-12-28T18:00:00.137024+00:00", "scope": null}
+  ],
+  "spend": {"used": {"amount_minor": 0, "currency": "USD", "exponent": 2}, "limit": null, "enabled": false}
+}

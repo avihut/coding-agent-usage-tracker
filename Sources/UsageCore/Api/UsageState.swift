@@ -131,25 +131,34 @@ public struct Snapshot: Sendable, Equatable {
     public let fetchedAt: Date
     /// From the credentials read for this fetch; nil on cache-served states.
     public let plan: PlanInfo?
+    /// As the vendor last reported it — ask `hasEnded(at:)` before showing.
+    public let promoCredit: PromoCredit?
 
     public init(
         meters: [Meter], spendLine: SpendLine? = nil, fetchedAt: Date,
-        plan: PlanInfo? = nil
+        plan: PlanInfo? = nil, promoCredit: PromoCredit? = nil
     ) {
         self.meters = meters
         self.summary = MeterBuilder.menuBarSummary(from: meters)
         self.spendLine = spendLine
         self.fetchedAt = fetchedAt
         self.plan = plan
+        self.promoCredit = promoCredit
+    }
+
+    /// The same reading with its meters changed — the one place a snapshot
+    /// is rebuilt, so a fact beside the meters can't be dropped on the way.
+    public func replacing(meters: [Meter]) -> Snapshot {
+        Snapshot(
+            meters: meters, spendLine: spendLine, fetchedAt: fetchedAt, plan: plan,
+            promoCredit: promoCredit)
     }
 
     /// The same snapshot re-classified under different thresholds — meters
     /// carry everything leveling needs, so no payload is retained or
     /// re-decoded.
     public func rebuilt(thresholds: Thresholds) -> Snapshot {
-        Snapshot(
-            meters: meters.map { $0.releveled(thresholds: thresholds) },
-            spendLine: spendLine, fetchedAt: fetchedAt, plan: plan)
+        replacing(meters: meters.map { $0.releveled(thresholds: thresholds) })
     }
 }
 
