@@ -135,6 +135,8 @@ struct UsagePanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    // About the app, so above everything that is an account's.
+                    if MoveToApplicationsNotice.isNeeded { MoveToApplicationsNotice() }
                     VStack(alignment: .leading, spacing: 12) {
                         AccountStrip(
                             registry: registry, form: accountForm,
@@ -156,7 +158,6 @@ struct UsagePanelView: View {
                                     registry.focus(next)
                                 }
                             })
-                        if MoveToApplicationsNotice.isNeeded { MoveToApplicationsNotice() }
                         noticesSection
                         serviceStatusSection
                         errorBlock

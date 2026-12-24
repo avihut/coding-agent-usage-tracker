@@ -251,7 +251,11 @@ final class DaemonHost {
                 case .retire:
                     self.log("\(binary.path) is gone — removing the launch agent")
                     self.stopHosting()
-                    LaunchAgentInstaller.uninstall()
+                    // Its own only: an app that was moved may have registered
+                    // the engine in its new place a moment ago.
+                    if LaunchAgentInstaller.installedTarget()?.path == binary.path {
+                        LaunchAgentInstaller.uninstall()
+                    }
                     exit(0)
                 }
             }

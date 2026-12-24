@@ -107,7 +107,9 @@ engine runs, and the app's launch claims it as it claims any other.
   times running → it removes its own launch agent. The opt-out isn't touched,
   so installing again works like the first time. An INSTALLED app's engine
   does the same (2026-12-24, with the app's cask), and so does the app itself:
-  it reopens into the new build, and quits when its bundle is gone. Never one
+  it reopens into the new build, and quits when its bundle is gone — unless the
+  very same build is installed somewhere else, which is the app having been
+  moved: then it reopens from there. An older copy is never opened. Never one
   built in a git checkout, whose bundle `mise run bundle` replaces without
   meaning to restart anything, nor one launchd wasn't told to run. If the Mac
   restarts between `brew uninstall` and the fifth look, the agent is left

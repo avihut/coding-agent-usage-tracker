@@ -85,6 +85,20 @@ public struct InstallWatch: Sendable {
         return executable
     }
 
+    /// Where the app at `binary` went, when it was moved rather than removed:
+    /// the installed copy, among those macOS knows, that is this very build.
+    /// Any other copy is one the person kept or forgot, and taking the app
+    /// away must not open it. No build to compare is no answer.
+    public func movedApp(from binary: URL, among apps: [URL]) -> URL? {
+        guard let running else { return nil }
+        let own = BundleLocation.enclosingApp(of: binary)?.standardizedFileURL.path
+        return apps.first { app in
+            app.standardizedFileURL.path != own && BundleLocation.isInstalled(app)
+                && BuildIdentity.of(
+                    binary: app.appending(path: "Contents/MacOS/\(binary.lastPathComponent)")) == running
+        }
+    }
+
     /// Seconds between looks, the drill's override included.
     public static func interval(defaults: UserDefaults) -> TimeInterval {
         let override = defaults.double(forKey: intervalOverrideKey)
