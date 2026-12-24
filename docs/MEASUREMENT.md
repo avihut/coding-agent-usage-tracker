@@ -461,7 +461,9 @@ heatmap day shrank with them. Now what a transcript counted stays.
   offer's days, as spending AND as watched time, so the learned week never
   remembers an offer. The dates come from the account's own `promotions.json`
   (`PromotionDates`), kept 56 days past the end like the samples, and
-  deliberately not from the notices, which can be dismissed or pruned.
+  deliberately not from the notices, which can be dismissed or pruned. An
+  offer pulled early stops being skipped where a recent cache first misses it
+  ([HARNESSES.md](HARNESSES.md), Running promotions).
   WHAT IS STILL OFF, measured on a simulated person who spends exactly as
   usual (someone who spends more because of the offer sees less error):
   - During a 2x offer the weekly forecast is too HIGH, about 18 points on

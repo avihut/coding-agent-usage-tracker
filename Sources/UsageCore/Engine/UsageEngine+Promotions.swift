@@ -7,8 +7,9 @@ extension UsageEngine {
     ///
     /// Three answers with three rules for the record. The DATES are kept
     /// from any record written for this sign-in, however old: the offer ran.
-    /// The ROW needs a recent one. The NOTICES are only touched by a recent
-    /// one, so losing track of the record never takes one back.
+    /// Only a recent one can end an offer by leaving it out. The ROW needs a
+    /// recent one. The NOTICES are only touched by a recent one, so losing
+    /// track of the record never takes one back.
     func notePromotions(_ record: AccountRecord, epochs: [AccountEpoch], now: Date) -> Bool {
         let shown = promotions
         promotions = []
@@ -17,9 +18,11 @@ extension UsageEngine {
         if record.identity != nil, state.error?.blocksAccount != true,
            let reading = record.promotions, let writtenAt = reading.writtenAt,
            reading.belongs(toSignInSince: signedInSince) {
+            let isRecent = reading.isRecent(at: now)
             promotionDates.remember(
-                reading.promotions.filter { $0.startsAt <= writtenAt }, now: now)
-            if reading.isRecent(at: now) {
+                reading.promotions.filter { $0.startsAt <= writtenAt },
+                completeAsOf: isRecent ? writtenAt : nil, now: now)
+            if isRecent {
                 promotions = reading.promotions.filter { $0.isRunning(at: now) }
                 let running = promotions
                 services.notices.mutate {

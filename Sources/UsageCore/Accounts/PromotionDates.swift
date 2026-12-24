@@ -37,16 +37,31 @@ public struct PromotionDates: Sendable {
     /// Remembers the offers that have begun. One already known follows its
     /// record's end, so an offer extended or cut short is remembered as it
     /// really ran. Returns whether anything changed.
+    ///
+    /// `completeAsOf` is when the record was written, given only if it can be
+    /// trusted to list everything still on: a known offer it leaves out was
+    /// ended early, by then at the latest. Listed again, it gets its end back.
     @discardableResult
-    mutating func remember(_ promotions: [Promotion], now: Date) -> Bool {
+    mutating func remember(
+        _ promotions: [Promotion], completeAsOf: Date? = nil, now: Date
+    ) -> Bool {
         var known = spans.filter { now.timeIntervalSince($0.end) <= Self.retention }
+        // Whole seconds, as the file keeps them.
+        let whole = { (date: Date, rule: FloatingPointRoundingRule) in
+            Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(rule))
+        }
         for promotion in promotions
         where promotion.startsAt <= now && now.timeIntervalSince(promotion.endsAt) <= Self.retention {
-            // Whole seconds, as the file keeps them.
-            let start = Date(timeIntervalSince1970: promotion.startsAt.timeIntervalSince1970.rounded(.down))
-            let end = Date(timeIntervalSince1970: promotion.endsAt.timeIntervalSince1970.rounded(.up))
+            let start = whole(promotion.startsAt, .down)
             known.removeAll { $0.start == start }
-            known.append(DateInterval(start: start, end: end))
+            known.append(DateInterval(start: start, end: whole(promotion.endsAt, .up)))
+        }
+        if let cut = completeAsOf.map({ whole($0, .up) }) {
+            let listed = Set(promotions.map { whole($0.startsAt, .down) })
+            known = known.map { span in
+                span.start < cut && cut < span.end && !listed.contains(span.start)
+                    ? DateInterval(start: span.start, end: cut) : span
+            }
         }
         known.sort { $0.start < $1.start }
         guard known != spans else { return false }

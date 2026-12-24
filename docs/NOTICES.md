@@ -146,7 +146,8 @@ indicator means, or touching the status poller's cadence.
   offer would announce itself again. `NoticeDetector.apply(promotions:)` takes
   back a row whose offer is gone, so call it ONLY with a record that can be
   trusted: "don't know" is not "none" (someone away for a week would
-  otherwise lose the notice and get it again). QUIET is `NoticeCard.quiet`
+  otherwise lose the notice and get it again). An offer that comes back after
+  that isn't announced twice either. QUIET is `NoticeCard.quiet`
   (additive), and the dot has ONE rule, `NoticeCard.lightsMenuBarDot`. Not
   `ownsMenuBarSurface`: the TUI doesn't list rows that carry that. A click
   opens the provider's own `links.usageSettings`, never a link from the offer.

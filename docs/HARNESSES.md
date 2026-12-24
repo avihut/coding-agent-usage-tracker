@@ -754,7 +754,11 @@ grant ids have to be cut out before the response leaves `UsageClient`.
   ([NOTICES.md](NOTICES.md)) are only touched by such a cache, so an old one
   takes nothing back. The DATES go to the account's `promotions.json` from any
   cache of this sign-in, however old, because the forecast needs them for as
-  long as those days' samples are kept ([MEASUREMENT.md](MEASUREMENT.md)).
+  long as those days' samples are kept ([MEASUREMENT.md](MEASUREMENT.md)). An
+  offer can also be pulled early, by moving its end or by dropping its entry:
+  a cache recent enough for the notices that no longer lists a running offer
+  ends its span at that cache's time, and an older one ends nothing. If the
+  entry returns, the start matches and the end is put back.
 - Each home's file speaks for its own account; nothing is merged or assumed.
 
 ## Account presence and attribution (v0.89.0)
@@ -762,7 +766,7 @@ grant ids have to be cut out before the response leaves `UsageClient`.
 - Every engine landing point (start, wake, scan pass, fetch) observes "who
   is signed in" through the provider's `accountIdentity` seam — for Claude,
   the key `oauthAccount` of `~/.claude.json`, strictly read-only (spec
-  §10 amendment 2026-08-25; the same read also finds promotions, below). Identity compares by the
+  §10 amendment 2026-08-25; the same read also finds promotions, above). Identity compares by the
   accountUuid+organizationUuid PAIR (quotas attach to the org); tier/email
   edits are not boundaries. NEVER the Keychain: the credentials item
   carries no identity, rewrites per token refresh, and any new read there

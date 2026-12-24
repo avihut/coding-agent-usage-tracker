@@ -180,6 +180,33 @@ struct PromotionEngineTests {
         #expect(rig.engine.services.notices.notices.count == 1)
     }
 
+    @Test("an offer pulled early ends at a recent record that misses it, never at an old one")
+    func pulledEarly() throws {
+        let rig = try Rig(record: signedInOnly())
+        defer { rig.teardown() }
+        rig.start()
+        let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 5 * 86400).rounded())
+        let day = { (count: Double) in start.addingTimeInterval(count * 86400) }
+        let offer = Promotion(label: "Up to 2x", startsAt: start, endsAt: day(14))
+        let ends = { PromotionDates(directory: rig.support).spans.map(\.end) }
+        rig.look([offer], writtenAt: day(1), at: day(1))
+        #expect(ends() == [day(14)])
+
+        // Read four days after it was written: too old to say it is over.
+        rig.look([], writtenAt: day(2), at: day(6))
+        #expect(ends() == [day(14)])
+        #expect(rig.pending.count == 1)
+
+        rig.look([], writtenAt: day(3), at: day(4))
+        #expect(ends() == [day(3)])
+        #expect(rig.engine.promotions.isEmpty && rig.pending.isEmpty)
+
+        // Back again: its days count as the offer's, and it isn't news twice.
+        rig.look([offer], writtenAt: day(5), at: day(5))
+        #expect(ends() == [day(14)])
+        #expect(rig.engine.promotions == [offer] && rig.pending.isEmpty)
+    }
+
     @Test("a record written before the account changed isn't this account's")
     func switchedAccount() throws {
         let rig = try Rig(record: signedInOnly())
