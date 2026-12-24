@@ -29,8 +29,13 @@ struct KeptTokenHistoryStore: Sendable {
     static let version = 1
     /// How long a minute row lives: the scanners' own timeline.
     static var minuteRetention: TimeInterval { TranscriptScanner.timelineRetention }
-    /// Expired rows alone cause at most one save per this.
-    static let expirySpacing: TimeInterval = 86400
+    /// Expired rows alone cause at most one save per day, told by the UTC day
+    /// and not by hours since the last one: whoever starts a scan for them
+    /// (`ActivityScanThrottle.isNewDay`) goes by the same day, so the scan it
+    /// starts is always one that may drop them. Two rolling waits would add up.
+    static func expiryDay(of date: Date) -> Double {
+        (date.timeIntervalSince1970 / 86400).rounded(.down)
+    }
 
     /// What a scan started from. `history` is the scan's to change.
     struct Opened {
@@ -147,10 +152,14 @@ struct KeptTokenHistoryStore: Sendable {
         return (try? cache.write(to: cacheURL, options: .atomic)) != nil
     }
 
+    /// For an account no engine scans right now (`MeteringHost`).
+    func expire(now: Date) { expire(open(now: now), now: now) }
+
     /// For a scan that may not judge, and so saves nothing else: what has
     /// expired still leaves the disk, however long the root stays away.
     func expire(_ opened: Opened, now: Date) {
-        guard !opened.minutes.rows.isEmpty || Stamp(damagedURL) != nil else { return }
+        guard !opened.minutes.rows.isEmpty || opened.minutes.unusable || Stamp(damagedURL) != nil
+        else { return }
         let lock = BlockingFileLock(url: lockURL)
         defer { lock.unlock() }
         guard Stamp(cacheURL) == opened.stamp else { return }
@@ -193,8 +202,7 @@ struct KeptTokenHistoryStore: Sendable {
         }
         let kept = current(rows)
         let expired = old.rows.values.contains { $0.contains { $0.t < cutoff } }
-        // A clock set back is no reason to wait.
-        let rested = !(0..<Self.expirySpacing).contains(now.timeIntervalSince(old.trimmedAt))
+        let rested = Self.expiryDay(of: now) != Self.expiryDay(of: old.trimmedAt)
         guard old.unusable || kept != current(old.rows) || (expired && rested) else { return }
         guard !kept.isEmpty else {
             unlink(minutesURL.path)
@@ -228,6 +236,11 @@ struct KeptTokenHistoryStore: Sendable {
             return false
         }
     }
+}
+
+extension KeptTokenHistoryStore {
+    /// An account's own storage directory, where every scanner's cache is.
+    init(directory: URL) { self.init(cacheURL: directory.appending(path: "activity-cache.json")) }
 }
 
 // MARK: - File formats

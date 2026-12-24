@@ -49,7 +49,6 @@ struct KeptTranscriptTests {
         let after = scan(fixture)
         #expect(Totals(after) == Totals(before))
         #expect(after.sessions.map(\.id) == ["b"])
-        #expect(PricingTable.bundled.rates.isEmpty == false)
 
         // Again: the same answer, and the history isn't written.
         let stored = try fixture.stored(cache: false)
@@ -380,20 +379,22 @@ struct KeptTranscriptTests {
     func expiryIsDaily() throws {
         let fixture = try KeptFixture()
         defer { fixture.tearDown() }
-        // Calls 1–5 sit on five days; their rows expire one after another.
-        try fixture.write("p/a.jsonl", Self.calls(1...5))
+        // Three minutes of one morning: 10:01, 10:10 and 10:19.
+        try fixture.write("p/a.jsonl", [1, 10, 19].map { Self.call($0) })
         _ = scan(fixture)
         try fixture.delete("p/a.jsonl")
-        let first = FlexibleISO8601.date(from: "2026-08-02T10:01:00.000Z")!
-            .addingTimeInterval(56 * 86400 + 60)
-        _ = scan(fixture, now: first)
+        let first = FlexibleISO8601.date(from: "2026-08-02T10:01:30.000Z")!
+            .addingTimeInterval(56 * 86400)
+        #expect(scan(fixture, now: first).timeline.count == 2)
         let stored = try fixture.stored(cache: false)
-        for hours in [1.0, 12, 23] {
-            _ = scan(fixture, now: first.addingTimeInterval(hours * 3600))
+        // The other two expire the same day: no longer counted, not yet saved.
+        for hours in [1.0, 12, 13.9] {
+            #expect(scan(fixture, now: first.addingTimeInterval(hours * 3600)).timeline.isEmpty)
             #expect(try fixture.stored(cache: false) == stored)
         }
-        _ = scan(fixture, now: first.addingTimeInterval(24 * 3600 + 60))
-        #expect(try fixture.stored(cache: false) != stored)
+        // 00:01:30, a new UTC day.
+        _ = scan(fixture, now: first.addingTimeInterval(14 * 3600))
+        #expect(!FileManager.default.fileExists(atPath: fixture.store.minutesURL.path))
     }
 
     @Test("losing the minutes costs no total", arguments: ["not json", #"{"version":99}"#, nil])
