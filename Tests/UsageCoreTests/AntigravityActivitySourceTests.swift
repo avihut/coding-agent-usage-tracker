@@ -248,12 +248,13 @@ struct AntigravityActivitySourceTests {
         #expect(scan.daily.first?.tokens == 550 + 10)
         // Warm cache: the same answer, recomputed from the cache alone.
         #expect(source.scanTranscripts(now: now).daily == scan.daily)
-        // Whichever file goes, the shared call is still counted once.
+        // Whichever file goes, the shared call is still counted once, and the
+        // fork's own call stays (docs/MEASUREMENT.md "Kept history").
         let gone = [original, fork].min { fixture.transcriptURL($0).path < fixture.transcriptURL($1).path }!
         try FileManager.default.removeItem(at: fixture.home.appending(path: "conversations/\(gone).db"))
         let after = source.scanTranscripts(now: now)
         #expect(after.daily.first?.prompts == 1)
-        #expect(after.daily.first?.tokens == (gone == original ? 560 : 550))
+        #expect(after.daily.first?.tokens == 560)
     }
 
     @Test("a fork whose rows straddle midnight: each call on its own local day, the whole counted once")

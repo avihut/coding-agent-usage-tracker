@@ -65,17 +65,25 @@ public struct AntigravityActivitySource: LocalActivitySource {
     // MARK: Scan
 
     private func scan(now: Date, persistCache: Bool) -> TranscriptScan {
-        var cache = loadCache()
-        var seen: Set<String> = []
+        let store = KeptTokenHistoryStore(cacheURL: cacheURL)
+        // Before the cache: a save gives way to one made after this point.
+        var opened = store.open(now: now)
+        let known = savedCache()?.files ?? [:]
+        var files: [String: AntigravityTranscript.Record] = [:]
+        /// Records whose conversation no longer states them: deleted, or put
+        /// back as an older copy.
+        var gone: [String: AntigravityTranscript.Record] = [:]
+        var listed: Set<String> = []
         for id in tree.conversationIDs() {
             let url = tree.transcriptURL(for: id)
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-            else { continue }
             let path = url.path
-            seen.insert(path)
+            listed.insert(path)
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            else { continue }
             let mtime = attributes[.modificationDate] as? Date ?? .distantPast
             let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
-            if let record = cache.files[path], record.mtime == mtime, record.size == size {
+            if let record = known[path], record.mtime == mtime, record.size == size {
+                files[path] = record
                 continue
             }
             // A read that fails leaves the old record (or none) in place: it
@@ -83,12 +91,39 @@ public struct AntigravityActivitySource: LocalActivitySource {
             // finished conversation — which never changes again — would
             // lose its calls for good.
             guard let record = AntigravityTranscript.parse(url: url, mtime: mtime, size: size)
-            else { continue }
-            cache.files[path] = record
+            else {
+                files[path] = known[path]
+                continue
+            }
+            files[path] = record
+            if let held = known[path], record.calls.count < held.calls.count { gone[path] = held }
         }
-        cache.files = cache.files.filter { seen.contains($0.key) }
-        if persistCache { saveCache(cache) }
-        return aggregate(cache.files, now: now)
+        guard TranscriptPresence.canJudge(
+            root: tree.conversationsDirectory, lastScan: opened.lastScan, now: now)
+        else {
+            // No folder, no verdict: everything stands as last scanned.
+            if persistCache { store.expire(opened, now: now) }
+            return aggregate(known, kept: opened.history, now: now)
+        }
+        for (path, record) in known where files[path] == nil {
+            // A conversation is what the folder lists: one no longer listed
+            // is deleted, whatever is left of its step log.
+            if !listed.contains(path) || TranscriptPresence.isGone(path) {
+                gone[path] = record
+            } else {
+                files[path] = record
+            }
+        }
+        let cutoff = now.addingTimeInterval(-TranscriptScanner.timelineRetention)
+        keep(gone, cached: known, live: files, in: &opened.history, cutoff: cutoff)
+        opened.history.dropCovered(
+            by: returned(counted(files, beside: opened.history), in: opened.history))
+
+        if persistCache,
+           let data = try? JSONEncoder().encode(CacheFile(version: Self.cacheVersion, files: files)) {
+            store.save(opened, cache: data, now: now)
+        }
+        return aggregate(files, kept: opened.history, now: now)
     }
 
     /// The previous complete scan as its cache saved it, dated by the cache
@@ -97,55 +132,159 @@ public struct AntigravityActivitySource: LocalActivitySource {
         guard let asOf = (try? FileManager.default.attributesOfItem(atPath: cacheURL.path))?[
             .modificationDate] as? Date
         else { return nil }
-        let files = loadCache().files
-        guard !files.isEmpty else { return nil }
-        return CachedScan(scan: aggregate(files, now: now), asOf: asOf)
+        let kept = KeptTokenHistoryStore(cacheURL: cacheURL).open(now: now).history
+        guard let files = savedCache()?.files, !(files.isEmpty && kept.records.isEmpty)
+        else { return nil }
+        return CachedScan(scan: aggregate(files, kept: kept, now: now), asOf: asOf)
     }
 
-    /// ONE CALL BELONGS TO ONE FILE: a forked conversation starts with a
-    /// copy of the steps before its fork point, so the same call can sit in
-    /// two transcripts. Files are visited smallest path first and a call an
-    /// EARLIER file already counted is skipped — a total order every process
-    /// agrees on, recomputed from the cache alone. Within one file nothing is
-    /// deduplicated. A prompt is skipped only in a file that shares a call
-    /// with an earlier one (a fork): prompts carry whole-second stamps, and
-    /// three conversations started in the same second are three prompts.
-    func aggregate(_ files: [String: AntigravityTranscript.Record], now: Date) -> TranscriptScan {
+    /// What each conversation counts. ONE CALL BELONGS TO ONE FILE: a forked
+    /// conversation starts with a copy of the steps before its fork point,
+    /// so the same call can sit in two transcripts. Files are visited
+    /// smallest path first and a call an EARLIER file already counted is
+    /// skipped — a total order every process agrees on, recomputed from the
+    /// cache alone. Within one file nothing is deduplicated. A prompt is
+    /// skipped only in a file that shares a call with an earlier one (a
+    /// fork): prompts carry whole-second stamps, and three conversations
+    /// started in the same second are three prompts.
+    ///
+    /// A call a DELETED conversation counted stays that conversation's, and
+    /// one that is back beside its record goes first, so its record adds only
+    /// what the file lacks (docs/MEASUREMENT.md "Kept history").
+    private func counted(
+        _ files: [String: AntigravityTranscript.Record], beside kept: KeptTokenHistory
+    ) -> [String: AntigravityTranscript.Counted] {
+        let claims = kept.claims
         var claimedCalls: Set<AntigravityTranscript.Call> = []
         var claimedPrompts: Set<AntigravityTranscript.Prompt> = []
+        var result: [String: AntigravityTranscript.Counted] = [:]
+        let order = files.keys
+            .map { (path: $0, key: Self.key(ofPath: $0)) }
+            .map { (path: $0.path, key: $0.key, second: kept.records[$0.key] == nil ? 1 : 0) }
+            .sorted { ($0.second, $0.path) < ($1.second, $1.path) }
+        for (path, key, _) in order {
+            guard let record = files[path] else { continue }
+            func isKept(_ identity: @autoclosure () -> UInt64) -> Bool {
+                guard !claims.isEmpty, let claimant = claims[identity()] else { return false }
+                return claimant != key
+            }
+            let calls = record.calls.filter {
+                !claimedCalls.contains($0) && !isKept($0.identity)
+            }
+            let forked = calls.count < record.calls.count
+            let prompts = record.prompts.filter {
+                !(forked && (claimedPrompts.contains($0) || isKept($0.identity)))
+            }
+            claimedCalls.formUnion(record.calls)
+            claimedPrompts.formUnion(record.prompts)
+            result[path] = AntigravityTranscript.Counted(calls: calls, prompts: prompts)
+        }
+        return result
+    }
+
+    private static func key(ofPath path: String) -> UInt64 {
+        // …/brain/<id>/.system_generated/logs/transcript.jsonl
+        let parts = path.split(separator: "/")
+        return TranscriptScanner.stableHash(parts.count >= 4 ? String(parts[parts.count - 4]) : path)
+    }
+
+    /// Records what `gone` last counted, read off the cache those entries
+    /// come from; `live` may hold copies no earlier scan saw.
+    private func keep(
+        _ gone: [String: AntigravityTranscript.Record],
+        cached: [String: AntigravityTranscript.Record],
+        live: [String: AntigravityTranscript.Record],
+        in kept: inout KeptTokenHistory, cutoff: Date
+    ) {
+        guard !gone.isEmpty else { return }
+        let last = counted(cached, beside: kept)
+        var holders: [UInt64: Set<UInt64>] = [:]
+        for files in [cached, live] {
+            for (path, record) in files {
+                for identity in record.identities {
+                    holders[identity, default: []].insert(Self.key(ofPath: path))
+                }
+            }
+        }
+        let known = kept.sharedCalls
+        for (path, record) in gone {
+            guard let mine = last[path] else { continue }
+            let own = mine.identities
+            var entry = keptRecord(mine)
+            entry.slots.removeAll { $0.t < cutoff }
+            entry.counted = own.filter { (holders[$0]?.count ?? 0) > 1 || known.contains($0) }
+            entry.elsewhere = record.identities.subtracting(own)
+            kept.absorb(entry, key: Self.key(ofPath: path))
+        }
+    }
+
+    private func keptRecord(_ counted: AntigravityTranscript.Counted) -> KeptTokenHistory.Record {
+        let formatter = KeptTokenHistory.dayFormatter(calendar)
+        var record = KeptTokenHistory.Record()
+        for call in counted.calls {
+            record.days[formatter.string(from: call.t), default: .init()]
+                .add(.init(messages: 1, models: [call.model: call.tally]))
+        }
+        for prompt in counted.prompts {
+            record.days[formatter.string(from: prompt.t), default: .init()].prompts += 1
+        }
+        // Summed per minute and model by the record's own rule.
+        record.add(KeptTokenHistory.Record(slots: counted.calls.map(\.slot)))
+        return record
+    }
+
+    /// The live conversations that have a record, by key.
+    private func returned(
+        _ counted: [String: AntigravityTranscript.Counted], in kept: KeptTokenHistory
+    ) -> [UInt64: KeptTokenHistory.Record] {
+        guard !kept.records.isEmpty else { return [:] }
+        var live: [UInt64: KeptTokenHistory.Record] = [:]
+        for (path, mine) in counted where kept.records[Self.key(ofPath: path)] != nil {
+            live[Self.key(ofPath: path)] = keptRecord(mine)
+        }
+        return live
+    }
+
+    private func aggregate(
+        _ files: [String: AntigravityTranscript.Record], kept: KeptTokenHistory, now: Date
+    ) -> TranscriptScan {
+        let counted = counted(files, beside: kept)
         var byDay: [Date: DailyActivity] = [:]
         var slots: [SlotKey: TokenTally] = [:]
         let timelineCutoff = now.addingTimeInterval(-TranscriptScanner.timelineRetention)
 
-        func day(_ date: Date) -> Date { calendar.startOfDay(for: date) }
+        func add(_ day: Date, messages: Int, prompts: Int, models: [String: TokenTally]) {
+            var merged = byDay[day] ?? DailyActivity(day: day, tokens: 0, messages: 0)
+            merged.messages += messages
+            merged.prompts += prompts
+            for (model, tally) in models {
+                merged.tokens += tally.total
+                merged.models[model, default: TokenTally()].add(tally)
+            }
+            byDay[day] = merged
+        }
+        func add(_ slot: TokenSlot) {
+            guard slot.t >= timelineCutoff else { return }
+            slots[SlotKey(t: slot.t, model: slot.model), default: TokenTally()].add(slot.tally)
+        }
 
-        for path in files.keys.sorted() {
-            guard let record = files[path] else { continue }
-            let forked = record.calls.contains { claimedCalls.contains($0) }
-            for call in record.calls where !claimedCalls.contains(call) {
-                let key = day(call.t)
-                var merged = byDay[key] ?? DailyActivity(day: key, tokens: 0, messages: 0)
-                merged.tokens += call.tally.total
-                merged.messages += 1
-                var sum = merged.models[call.model] ?? TokenTally()
-                sum.add(call.tally)
-                merged.models[call.model] = sum
-                byDay[key] = merged
-                guard call.t >= timelineCutoff else { continue }
-                let minute = Date(
-                    timeIntervalSince1970: (call.t.timeIntervalSince1970 / 60).rounded(.down) * 60)
-                var slot = slots[SlotKey(t: minute, model: call.model)] ?? TokenTally()
-                slot.add(call.tally)
-                slots[SlotKey(t: minute, model: call.model)] = slot
+        for mine in counted.values {
+            for call in mine.calls {
+                add(
+                    calendar.startOfDay(for: call.t), messages: 1, prompts: 0,
+                    models: [call.model: call.tally])
+                if call.t >= timelineCutoff { add(call.slot) }
             }
-            claimedCalls.formUnion(record.calls)
-            for prompt in record.prompts where !(forked && claimedPrompts.contains(prompt)) {
-                let key = day(prompt.t)
-                var merged = byDay[key] ?? DailyActivity(day: key, tokens: 0, messages: 0)
-                merged.prompts += 1
-                byDay[key] = merged
+            for prompt in mine.prompts {
+                add(calendar.startOfDay(for: prompt.t), messages: 0, prompts: 1, models: [:])
             }
-            claimedPrompts.formUnion(record.prompts)
+        }
+        for record in kept.remainders(live: returned(counted, in: kept)) {
+            for (label, day) in record.days {
+                guard let date = KeptTokenHistory.date(of: label, calendar: calendar) else { continue }
+                add(date, messages: day.messages, prompts: day.prompts, models: day.models)
+            }
+            record.slots.forEach(add)
         }
         let timeline = slots
             .map { TokenSlot(t: $0.key.t, model: $0.key.model, tally: $0.value) }
@@ -171,23 +310,12 @@ public struct AntigravityActivitySource: LocalActivitySource {
     /// cross-file ownership recomputes from the cache.
     private static let cacheVersion = 1
 
-    private func loadCache() -> CacheFile {
+    private func savedCache() -> CacheFile? {
         guard let data = try? Data(contentsOf: cacheURL),
               let cache = try? JSONDecoder().decode(CacheFile.self, from: data),
               cache.version == Self.cacheVersion
-        else { return CacheFile(version: Self.cacheVersion, files: [:]) }
+        else { return nil }
         return cache
-    }
-
-    private func saveCache(_ cache: CacheFile) {
-        do {
-            try FileManager.default.createDirectory(
-                at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(cache)
-            try data.write(to: cacheURL, options: .atomic)
-        } catch {
-            // Best-effort, like every cache here: next scan just re-parses.
-        }
     }
 }
 
@@ -289,6 +417,19 @@ enum AntigravityTranscript {
 
         var tally: TokenTally { TokenTally(input: input, output: output, cacheRead: cacheRead) }
 
+        /// Its minute of the timeline.
+        var slot: TokenSlot {
+            TokenSlot(
+                t: Date(timeIntervalSince1970: (t.timeIntervalSince1970 / 60).rounded(.down) * 60),
+                model: model, tally: tally)
+        }
+
+        /// The same identity as one number, for the kept history.
+        var identity: UInt64 {
+            TranscriptScanner.stableHash(
+                "\(t.timeIntervalSince1970)|\(model)|\(input)|\(cacheRead)|\(output)")
+        }
+
         enum CodingKeys: String, CodingKey { case t, model, input, cacheRead, output }
     }
 
@@ -297,7 +438,21 @@ enum AntigravityTranscript {
         let t: Date
         let source: String
 
+        var identity: UInt64 {
+            TranscriptScanner.stableHash("prompt|\(t.timeIntervalSince1970)|\(source)")
+        }
+
         enum CodingKeys: String, CodingKey { case t, source }
+    }
+
+    /// The part of a transcript its own file counts.
+    struct Counted {
+        let calls: [Call]
+        let prompts: [Prompt]
+
+        var identities: Set<UInt64> {
+            Set(calls.map(\.identity)).union(prompts.map(\.identity))
+        }
     }
 
     struct Record: Codable {
@@ -305,6 +460,8 @@ enum AntigravityTranscript {
         let size: Int
         let calls: [Call]
         let prompts: [Prompt]
+
+        var identities: Set<UInt64> { Counted(calls: calls, prompts: prompts).identities }
 
         enum CodingKeys: String, CodingKey { case mtime, size, calls, prompts }
     }
