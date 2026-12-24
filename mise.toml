@@ -36,19 +36,27 @@ description = "Run every test: Swift core + Rust TUI"
 run = ["swift test", "cargo test --manifest-path tui/Cargo.toml"]
 
 [tasks.cli]
-description = "Build, sign, and run the usage-cli debug tool"
+description = "Build and sign usage-cli, and run its debug fetch (one credentialed request, raw JSON)"
 run = [
     "swift build --product usage-cli",
     "scripts/sign.sh .build/debug/usage-cli",
-    ".build/debug/usage-cli",
+    ".build/debug/usage-cli fetch",
 ]
 
 [tasks.dist]
-description = "Build a universal, signed, zipped app to carry to another Mac of your own (never published)"
+description = "Build a universal, signed, zipped app to carry to another Mac of your own (the app is never published)"
 run = "scripts/dist.sh"
 
+[tasks.package]
+description = "Build the command line package (universal archive + Homebrew formula) into dist/ — publishes nothing"
+run = "scripts/package-cli.sh"
+
+[tasks.test-package]
+description = "Install the built package with Homebrew, upgrade and uninstall it (CI only: it replaces the running engine)"
+run = "scripts/test-package.sh"
+
 [tasks.publish]
-description = "Publish the current tagged version as a GitHub release — the tag's notes, no binary"
+description = "Publish the current tagged version as a GitHub release — the tag's notes; release.yml then builds and attaches the command line package"
 run = "scripts/publish.sh"
 
 [tasks.app]

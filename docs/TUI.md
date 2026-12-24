@@ -79,10 +79,12 @@ the heatmap to that model alone, as in the app). No mouse needed: the
 arrow keys drive a focus cursor across whatever is interactive — it wears
 the same lift (bold + brightened color) and readouts as hover — and
 `enter` opens it. For the tmux
-status bar, `usage-tui --status` prints one colored segment line:
+status bar, `usage-tui --status` prints one colored segment line (installed
+from Homebrew, `agent-usage` opens this dashboard and `agent-usage tui
+--status` prints the line; `usage-tui` works too):
 
 ```tmux
-set -g status-right '#(usage-tui --status)'
+set -g status-right '#(agent-usage tui --status)'
 ```
 
 `NO_COLOR` switches risk to `!` markers and the heat ramp to ░▒▓█ density;

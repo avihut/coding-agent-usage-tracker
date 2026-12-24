@@ -1,4 +1,4 @@
-# coding-agent-usage-tracker — agent guidelines
+# Agent Usage — agent guidelines
 
 "Agent Usage": a macOS menu bar app (LSUIElement), a launchd daemon, a CLI
 and a Rust TUI that meter coding agents' plan limits — Claude Code from the
@@ -6,9 +6,10 @@ undocumented `/api/oauth/usage` endpoint, authenticated with the local Claude
 Code OAuth access token; Codex and Gemini CLI (deprecated) from their local
 files; Antigravity CLI from its local files plus its own CLI's limits report
 (`agy -p /quota`, spawned by the engine host). Open
-source (MIT) and SOURCE-ONLY: no binary is published, every install is built
-and signed by the Mac that runs it, so whoever runs your change is trusting
-it with their own sign-in. The build contract is `docs/SPEC.md` (§10 is the
+source (MIT). The command line tools ship as a Homebrew package built by
+GitHub Actions from the released tag; the app is SOURCE-ONLY, built and signed
+by the Mac that runs it. Either way, whoever runs your change is trusting it
+with their own sign-in. The build contract is `docs/SPEC.md` (§10 is the
 hard rules). Push back on the spec when reality disagrees with it; record
 corrections in the doc for that area (a §10 amendment: `docs/PRIVACY.md`)
 rather than silently deviating. The README is the USER'S page — what it is,
@@ -130,7 +131,8 @@ was learned the hard way.
 
 Five targets: `UsageCore` (the headless library — every rule that says
 "core" means here), `AgentUsage` (the app), `usaged` (the launchd host),
-`usage-cli` (argv and exit codes only; the query logic is core), and
+`usage-cli` (argv and exit codes only; the query logic is core — people
+install it as `agent-usage`), and
 `tui/` (Rust). `ls` tells you the folders; the rules are that new code
 lands in the folder matching its subject, that a file outgrowing ~600
 lines splits along whole-type seams, and that
@@ -178,6 +180,13 @@ may not realise you are standing. The doc named beside each says why.
 - The digest is additive-only forever, and its goldens are decoded by
   both Swift and Rust. Regenerate only with `UPDATE_GOLDENS=1 swift test
   --filter LiveState`, then read the diff. (`docs/DAEMON.md`)
+- What launchd runs is registered under `InstalledBinary.current()`, never
+  `argv[0]` and never a versioned Homebrew path; settings are opened with
+  `AppDefaults.open()`, never `.standard`, in anything that also runs outside
+  the app bundle. (`docs/DAEMON.md`, The command line package)
+- A release asset is never a `.zip` unless it is the app: every installed
+  app's updater takes a release's zip for its own next version.
+  (`docs/WORKFLOW.md`, Distribution)
 - A lookup keyed by an account takes `ProfileKey` (`.key`); only
   filesystem paths take the storage id (`.id`). A face that asks the
   digest for `default` gets the bundled harness's. (`docs/HARNESSES.md`)

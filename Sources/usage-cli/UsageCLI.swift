@@ -1,9 +1,15 @@
 import Foundation
 import UsageCore
 
-/// Milestone-1 debug tool: reads the token through the credential chain, hits
-/// the usage endpoint once, prints the raw JSON body to stdout. Diagnostics go
-/// to stderr and never contain the token.
+/// The command line face, installed as `agent-usage` (`usage-cli`, its name
+/// through 0.103.0, is the same binary). With nothing after it, in a
+/// terminal, it opens the dashboard.
+///
+/// `usage-cli fetch` is the debug fetch (`mise run cli`): reads the token
+/// through the credential chain, hits the usage endpoint once, prints the raw
+/// JSON body to stdout. Diagnostics go to stderr and never contain the token.
+/// It was the bare command through 0.103.0; a tool on people's PATH makes no
+/// credentialed request, outside the engine's 180s floor, for being typed.
 ///
 /// `usage-cli sync-digest [--provider <id>]` prints the CloudKit sync digest
 /// this machine would publish (docs/SYNC.md) — same read-only cache rules,
@@ -44,6 +50,24 @@ struct UsageCLI {
         // is somebody's flag VALUE (`sessions --branch state` must run the
         // sessions query, not dump the digest), never a mode switch.
         let mode = arguments.count > 1 ? arguments[1] : ""
+        switch mode {
+        case "":
+            guard Dashboard.hasTerminal else {
+                FileHandle.standardError.write(Data((usage + "\n").utf8))
+                exit(19)
+            }
+            die(Dashboard.open([]), code: 14)
+        case "tui":
+            die(Dashboard.open(Array(arguments.dropFirst(2))), code: 14)
+        case "--version", "-V":
+            print("\(CommandName.current) \(AppIdentity.version)")
+            return
+        case "--help", "-h", "help":
+            print(usage)
+            return
+        default:
+            break
+        }
         if mode == "sync-digest" {
             runSyncDigest(providerID: value(after: "--provider", in: arguments))
             return
@@ -61,13 +85,12 @@ struct UsageCLI {
                 appOverride: value(after: "--app", in: arguments))
             return
         }
-        // Milestone-1's bare fetch is a single-argument debug invocation
-        // ONLY (`usage-cli`, nothing else) — any other argv[1] is the
-        // grammar's noun position, recognized or not, so a typo reaches
-        // `runQuery`'s own bad-query exit (checked against BOTH noun
+        // The debug fetch answers to its own name ONLY — any other argv[1]
+        // is the grammar's noun position, recognized or not, so a typo
+        // reaches `runQuery`'s own bad-query exit (checked against BOTH noun
         // vocabularies below) instead of silently falling through to a
         // live credentialed fetch.
-        if arguments.count > 1 {
+        guard mode == "fetch", arguments.count == 2 else {
             runQuery(
                 arguments: Array(arguments.dropFirst()),
                 digestPath: value(after: "--digest", in: arguments))
@@ -96,6 +119,22 @@ struct UsageCLI {
             die("unexpected client error: \(type(of: error))", code: 1)
         }
     }
+
+    private static let usage = """
+        usage: \(CommandName.current)                      open the dashboard
+               \(CommandName.current) <noun> [selector] [field] [flags]
+
+          \(CommandName.current) limits                every limit, with its reset time and forecast
+          \(CommandName.current) headroom --cap 90     exit 0 while every limit is under 90%, for scripts
+          \(CommandName.current) prompt [--tmux]       one line for a prompt or a status bar
+          \(CommandName.current) daemon <verb>         the background engine: install, uninstall, start, stop, status
+
+        nouns: \(nouns.sorted().joined(separator: " "))
+        flags: --json, --raw, --account <name>, --provider <id>, --max-age <time>
+        reference: https://github.com/\(AppIdentity.repository)/blob/main/docs/CLI.md
+        """
+
+    private static let nouns = DigestQuery.nouns.union(DeepQuery.nouns).union(DeepQuerySessionsCLI.nouns)
 
     private static func fail(credentialError: CredentialError) -> Never {
         switch credentialError {
@@ -195,9 +234,9 @@ struct UsageCLI {
 
     // MARK: - daemon mode
 
-    /// `usage-cli daemon install|uninstall|start|stop|status [--app <path>]`,
-    /// a thin face over core `LaunchAgentInstaller` (the same mechanism the
-    /// app and `usaged ensure` auto-install through — spec §10
+    /// `usage-cli daemon install|uninstall|start|stop|status [--app <path>]`
+    /// (`engineBinary` says which engine `install` registers): a thin face
+    /// over core `LaunchAgentInstaller` (the same mechanism the app and `usaged ensure` auto-install through — spec §10
     /// re-amendment). Explicit verbs also flip the sticky opt-out:
     /// `install` re-arms auto-install, `uninstall` disarms it so no entry
     /// point quietly brings the agent back.
@@ -206,13 +245,13 @@ struct UsageCLI {
         let label = LaunchAgentInstaller.label
         switch verb {
         case "install":
-            guard let binary = LaunchAgentInstaller.embeddedBinary(appOverride: appOverride)
+            guard let binary = LaunchAgentInstaller.engineBinary(appOverride: appOverride)
             else {
                 die(
-                    "cannot find AgentUsage.app (searched LaunchServices) — pass --app <path-to-AgentUsage.app>",
+                    "cannot find the engine (usaged) beside this command, or an AgentUsage.app — pass --app <path-to-AgentUsage.app>",
                     code: 14)
             }
-            LaunchAgentInstaller.setAutoInstall(true, defaults: .standard)
+            LaunchAgentInstaller.setAutoInstall(true, defaults: AppDefaults.open())
             do {
                 try LaunchAgentInstaller.install(binary: binary)
             } catch {
@@ -220,12 +259,12 @@ struct UsageCLI {
             }
             note("installed \(label) → \(binary.path)")
         case "uninstall":
-            LaunchAgentInstaller.setAutoInstall(false, defaults: .standard)
+            LaunchAgentInstaller.setAutoInstall(false, defaults: AppDefaults.open())
             LaunchAgentInstaller.uninstall()
             note("uninstalled \(label) (agent booted out, plist removed, auto-install off)")
         case "start":
             guard LaunchAgentInstaller.isInstalled() else {
-                die("not installed — run `usage-cli daemon install` first", code: 17)
+                die("not installed — run `\(CommandName.current) daemon install` first", code: 17)
             }
             let result = LaunchAgentInstaller.launchctl(
                 ["bootstrap", "gui/\(uid)", LaunchAgentInstaller.plistURL.path])
@@ -240,10 +279,11 @@ struct UsageCLI {
         case "status":
             if let state = LaunchAgentInstaller.launchdState() {
                 note("launchd: state = \(state)")
+                if let target = LaunchAgentInstaller.installedTarget() { note("engine: \(target.path)") }
             } else {
                 note("launchd: not loaded")
             }
-            if !LaunchAgentInstaller.autoInstallAllowed(defaults: .standard) {
+            if !LaunchAgentInstaller.autoInstallAllowed(defaults: AppDefaults.open()) {
                 note("auto-install: off (sticky — `daemon install` re-arms it)")
             }
             let digest = LiveState.fileURL(bundleID: AppIdentity.bundleID)
@@ -273,7 +313,7 @@ struct UsageCLI {
         let fileURL = LiveState.fileURL(bundleID: AppIdentity.bundleID)
         guard let data = FileManager.default.contents(atPath: fileURL.path) else {
             die(
-                "no live-state digest at \(fileURL.path) — launch the app (or usaged) so the engine publishes one",
+                "no live-state digest at \(fileURL.path) — \(startHint)",
                 code: 13)
         }
         // A decode pass first: corrupt state should fail loudly here, not
@@ -309,11 +349,10 @@ struct UsageCLI {
     /// one to exist first.
     private static func runQuery(arguments: [String], digestPath: String?) {
         let noun = arguments.first ?? ""
-        let known = DigestQuery.nouns.union(DeepQuery.nouns).union(DeepQuerySessionsCLI.nouns)
-        guard known.contains(noun) else {
+        guard nouns.contains(noun) else {
             die(
-                "unknown noun '\(noun)' — usage-cli <noun> [selector] [field] [flags]; "
-                    + "nouns: \(known.sorted().joined(separator: " "))",
+                "unknown noun '\(noun)' — \(CommandName.current) <noun> [selector] [field] [flags]; "
+                    + "nouns: \(nouns.sorted().joined(separator: " "))",
                 code: 19)
         }
 
@@ -362,7 +401,7 @@ struct UsageCLI {
 
         guard let data = digestData else {
             die(
-                "no live-state digest at \(fileURL.path) — launch the app (or usaged) so the engine publishes one",
+                "no live-state digest at \(fileURL.path) — \(startHint)",
                 code: 13)
         }
         let digest: LiveState
@@ -398,11 +437,11 @@ struct UsageCLI {
         case let words where words.count == 1 && !words[0].hasPrefix("-"):
             command = .dismissNotice(id: words[0])
         default:
-            die("usage: usage-cli notices dismiss <id> | --all", code: 19)
+            die("usage: \(CommandName.current) notices dismiss <id> | --all", code: 19)
         }
         let socket = EngineHostBroker.socketURL(bundleID: AppIdentity.bundleID)
         guard let reply = ControlSocket.send(command, to: socket) else {
-            die("no engine listening on \(socket.path) — launch the app (or usaged)", code: 13)
+            die("no engine listening on \(socket.path) — \(startHint)", code: 13)
         }
         guard reply.ok else { die(reply.message ?? "refused", code: 20) }
         exit(0)
@@ -422,6 +461,10 @@ struct UsageCLI {
         exit(output.exitCode)
     }
 
+    /// What brings an engine up, wherever this copy came from.
+    private static let startHint =
+        "open the app, or run `\(CommandName.current) daemon install` to start the engine"
+
     private static func value(after flag: String, in arguments: [String]) -> String? {
         guard let index = arguments.firstIndex(of: flag),
               arguments.indices.contains(index + 1)
@@ -430,7 +473,7 @@ struct UsageCLI {
     }
 
     private static func note(_ message: String) {
-        FileHandle.standardError.write(Data("[usage-cli] \(message)\n".utf8))
+        FileHandle.standardError.write(Data("[\(CommandName.current)] \(message)\n".utf8))
     }
 
     private static func die(_ message: String, code: Int32) -> Never {

@@ -86,7 +86,7 @@ public struct GeminiProvider: UsageProvider {
 
     var dailyCap: Int {
         if let dailyCapOverride { return dailyCapOverride }
-        let stored = UserDefaults.standard.integer(forKey: Self.dailyCapKey)
+        let stored = AppDefaults.open().integer(forKey: Self.dailyCapKey)
         return stored > 0 ? stored : Self.defaultDailyCap
     }
 }

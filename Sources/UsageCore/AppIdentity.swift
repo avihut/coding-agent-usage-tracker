@@ -4,8 +4,8 @@ import Foundation
 /// never impersonates Claude Code or the Claude app.
 public enum AppIdentity {
     /// The project's name on the wire — the `User-Agent`. The repository's
-    /// name since 0.102.0 (it was `claude-usage-menubar` while that was the
-    /// repo).
+    /// name from 0.102.0 to 0.103.0, kept when the repository became
+    /// `agent-usage` so the servers see one client, not two.
     public static let name = "coding-agent-usage-tracker"
     /// What a person reads as the app's name — window titles, the panel
     /// footer, the Quit item. `CFBundleName` in Support/Info.plist spells the
@@ -28,6 +28,6 @@ public enum AppIdentity {
     public static let version = "0.103.0"
     public static let userAgent = "\(name)/\(version)"
     /// Where releases are published — the self-updater's one feed.
-    public static let repository = "avihut/coding-agent-usage-tracker"
+    public static let repository = "avihut/agent-usage"
     public static let releasesPage = "https://github.com/\(repository)/releases"
 }

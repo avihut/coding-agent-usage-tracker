@@ -29,13 +29,14 @@ public protocol DistributionChannel: Sendable {
 
 extension DistributionChannel {
     /// How to get `release` when it can't be one-click installed. Releases
-    /// are source-only (2026-09-20) — a tag and its notes, no binary — so a
+    /// carry no app (2026-09-20; the command line package beside them is not
+    /// one) — so a
     /// standalone install (outside any checkout) faces a release with
     /// nothing to download and no checkout to pull: the way forward is the
     /// source itself. The pipeline stays for the day a notarized asset exists.
     public func manualUpdateHint(for release: AppUpdateCard) -> String? {
         if canSelfInstall, release.assetURL == nil {
-            return "Releases ship as source, not as a download: get v\(release.latestVersion) from the repository and rebuild the app (README → Install)."
+            return "The app ships as source, not as a download: get v\(release.latestVersion) from the repository and rebuild the app (README → Install)."
         }
         return manualUpdateHint
     }

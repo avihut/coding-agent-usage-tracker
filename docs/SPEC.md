@@ -356,7 +356,7 @@ Non-negotiable; flag rather than work around:
 - Self-update feed (amendment 2026-08-23, v0.87.0, user-directed — "primary
   distribution is through GitHub"): the engine may GET this APP's own newest
   release record from `api.github.com` — exactly one endpoint,
-  `/repos/avihut/coding-agent-usage-tracker/releases/latest`, every six
+  `/repos/avihut/agent-usage/releases/latest`, every six
   hours. Plain anonymous conditional GET on an ephemeral, cookie-less
   session, honest User-Agent (GitHub requires one), nothing identifying
   beyond the public repo path. The normalized card rides in the digest;
@@ -664,6 +664,15 @@ Non-negotiable; flag rather than work around:
     toggle both remove the agent AND set it false, which every
     auto-install path honors; `daemon install` or toggling back on
     re-arms it. Uninstall always removes the agent completely.
+    Amendment 2026-12-24 (user-directed: the command line tools ship as a
+    Homebrew package): the agent may run the package's engine instead of
+    the app's, still under the one label and every rule here, and it is
+    set up the same way — by `agent-usage daemon install`, or by the
+    dashboard finding no engine, under the same opt-out. A consequence of
+    packaging it, proposed with it rather than asked for: that engine
+    restarts when another build is installed, and takes its own launch
+    agent away when the package is gone (docs/DAEMON.md, "The command line
+    package").
   - Single-writer rule: whichever process holds `engine.lock` is the only
     writer of usage caches, history, ledgers, and the digest. Every other
     process — usage-cli, the TUI, the app in client mode — reads only

@@ -21,6 +21,10 @@ struct Usaged {
     static let bundleID = AppIdentity.bundleID
 
     static func main() {
+        if ["--version", "-V"].contains(CommandLine.arguments.dropFirst().first) {
+            print("usaged \(AppIdentity.version)")
+            exit(0)
+        }
         ProcessSignals.ignoreBrokenPipes()
         StartupTrace.shared.sink = { note($0) }
         StartupTrace.shared.mark(
@@ -35,19 +39,7 @@ struct Usaged {
         if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "run-isolated" {
             runIsolated(Array(CommandLine.arguments.dropFirst(2)))
         }
-        // Embedded at Contents/MacOS, usaged inherits AgentUsage.app's
-        // bundle identity — and suiteName == your own bundle id is
-        // Foundation-nonsense (returns nil). There, `.standard` IS the
-        // io.github.avihut.AgentUsage domain. Run bare (dev builds), the suite
-        // reaches the same domain explicitly.
-        let defaults: UserDefaults
-        if Bundle.main.bundleIdentifier == bundleID {
-            defaults = .standard
-        } else if let suite = UserDefaults(suiteName: bundleID) {
-            defaults = suite
-        } else {
-            fatalError("cannot open defaults suite \(bundleID)")
-        }
+        let defaults = AppDefaults.open()
         // An install that was ClaudeUsage carries its data and settings over
         // first — ahead of the installer verbs too, which read the sticky
         // `daemonAutoInstall` opt-out out of the very defaults being carried.
@@ -135,13 +127,15 @@ struct Usaged {
     }
 
     /// `usaged install|ensure|uninstall`: the plist points at this very
-    /// executable, so whichever bundle's usaged runs the verb is the one
-    /// launchd keeps. `ensure` is the auto-install entry (the TUI spawns
-    /// it) and honors the sticky opt-out; `install`/`uninstall` are
+    /// executable (under its lasting name, `InstalledBinary`), so whichever
+    /// copy's usaged runs the verb is the one launchd keeps. `ensure` is the
+    /// auto-install entry (the TUI spawns it) and honors the sticky opt-out; `install`/`uninstall` are
     /// explicit user intent and re-arm/disarm it.
     private static func runInstallerVerb(_ verb: String, defaults: UserDefaults) -> Never {
-        let ownBinary = URL(fileURLWithPath: CommandLine.arguments[0])
-            .standardizedFileURL.resolvingSymlinksInPath()
+        guard let ownBinary = InstalledBinary.current() else {
+            note("cannot tell where this usaged is installed")
+            exit(1)
+        }
         switch verb {
         case "install":
             LaunchAgentInstaller.setAutoInstall(true, defaults: defaults)
@@ -195,6 +189,8 @@ final class DaemonHost {
     private var wake: WakeMonitor?
     private var markerTimer: Timer?
     private var leaseTimer: Timer?
+    private var installTimer: Timer?
+    private var installWatch = InstallWatch(running: BuildIdentity.running())
 
     init(
         defaults: UserDefaults, bundleID: String = Usaged.bundleID,
@@ -220,6 +216,7 @@ final class DaemonHost {
         }
         marker.tolerance = 0.5
         markerTimer = marker
+        watchInstall()
 
         tryAcquire()
         guard host == nil else { return }
@@ -231,6 +228,42 @@ final class DaemonHost {
         }
         retry.tolerance = 0.5
         leaseTimer = retry
+    }
+
+    /// A packaged engine follows its package: a new build on disk means exit
+    /// and let launchd's KeepAlive start it; a package that is gone takes the
+    /// launch agent with it, leaving the opt-out alone (reinstalling should
+    /// work as the first install did).
+    private func watchInstall() {
+        guard !isolated, let binary = InstallWatch.watched(
+            own: InstalledBinary.current(), registered: LaunchAgentInstaller.installedTarget())
+        else { return }
+        let override = defaults.double(forKey: InstallWatch.intervalOverrideKey)
+        let interval = override > 0 ? override : InstallWatch.interval
+        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+            Task { @MainActor in
+                switch self.installWatch.note(InstallWatch.look(at: binary)) {
+                case .stay:
+                    break
+                case .restart:
+                    self.log("another build is installed at \(binary.path) — restarting into it")
+                    self.stopHosting()
+                    exit(0)
+                case .retire:
+                    self.log("\(binary.path) is gone — removing the launch agent")
+                    self.stopHosting()
+                    LaunchAgentInstaller.uninstall()
+                    exit(0)
+                }
+            }
+        }
+        timer.tolerance = interval / 10
+        installTimer = timer
+    }
+
+    private func stopHosting() {
+        host?.shutdown()
+        lease.release()
     }
 
     /// Who this daemon is and which build it runs — `ensure` compares it with
@@ -307,8 +340,7 @@ final class DaemonHost {
         host.onShutdown = { [weak self] in
             guard let self else { return ControlReply(ok: false, message: "host gone") }
             self.log("shutdown by socket command")
-            self.host?.shutdown()
-            self.lease.release()
+            self.stopHosting()
             // Reply races process exit by design; the socket write happens
             // before this task yields back.
             Task { @MainActor in exit(0) }

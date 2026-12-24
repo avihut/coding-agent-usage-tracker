@@ -46,9 +46,20 @@ fn support_root() -> PathBuf {
     home.join("Library/Application Support/io.github.avihut.AgentUsage")
 }
 
-/// The usaged binary embedded in AgentUsage.app: the standard install
-/// spots first, then Spotlight's LaunchServices view for unusual homes.
+/// The engine installed beside this program (the command line package puts
+/// all its tools in one directory), symlinks resolved: `PATH` names a link.
+fn packaged_usaged(executable: Option<PathBuf>) -> Option<PathBuf> {
+    let binary = executable?.canonicalize().ok()?.with_file_name("usaged");
+    binary.exists().then_some(binary)
+}
+
+/// The usaged binary: the one beside this program, else the one embedded in
+/// AgentUsage.app — the standard install spots first, then Spotlight's
+/// LaunchServices view for unusual homes.
 fn find_usaged() -> Option<PathBuf> {
+    if let Some(binary) = packaged_usaged(std::env::current_exe().ok()) {
+        return Some(binary);
+    }
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default();
@@ -82,7 +93,7 @@ fn ensure_engine(reply_tx: &mpsc::Sender<Echo>) {
     std::thread::spawn(move || {
         let reply = match find_usaged() {
             None => {
-                "no engine and no AgentUsage.app on this Mac — build the app once (README: Install)"
+                "no engine on this Mac — install agent-usage or build the app (README: Install)"
                     .to_owned()
             }
             Some(binary) => match std::process::Command::new(&binary).arg("ensure").output() {
@@ -147,12 +158,17 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
                     status: true,
                 });
             }
+            "--version" | "-V" => {
+                return Err(concat!("usage-tui ", env!("AGENT_USAGE_VERSION")).to_owned());
+            }
             "--help" | "-h" => {
                 return Err(concat!(
                     "usage-tui — terminal dashboard for the usage engine\n\n",
                     "  --digest <path>   read this live-state.json (default: app support);\n",
                     "                    talks to no engine unless --socket is given too\n",
                     "  --socket <path>   control socket for commands (default: app support)\n",
+                    "  --status          print one tmux status line and exit\n",
+                    "  --version         print the version and exit\n",
                     "\nkeys: q quit · r refresh · arrows move the cursor, enter opens · 1-3 meters · [ ] page\n",
                     "      v span · c cost · u agents · p pace · a/A account/auto · s/z span+zoom on a meter\n",
                     "      n/x/X notices · esc back · ? help"
@@ -178,13 +194,14 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
 fn main() {
     let args = match parse_args(std::env::args().skip(1)) {
         Ok(args) => args,
+        // Asked for, not a mistake: `--help` and `--version` are the answer.
+        Err(message) if message.starts_with("usage-tui") => {
+            println!("{message}");
+            std::process::exit(0);
+        }
         Err(message) => {
             eprintln!("{message}");
-            std::process::exit(if message.starts_with("usage-tui") {
-                0
-            } else {
-                2
-            });
+            std::process::exit(2);
         }
     };
     if args.status {
@@ -717,6 +734,34 @@ mod tests {
         app.notice = None;
         assert!(!no_engine(&mut app));
         assert!(app.notice.is_none());
+    }
+
+    #[test]
+    fn the_version_is_the_repositorys() {
+        let said = parse_args(["--version".to_owned()].into_iter()).unwrap_err();
+        assert_eq!(said, format!("usage-tui {}", env!("AGENT_USAGE_VERSION")));
+        assert_ne!(env!("AGENT_USAGE_VERSION"), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn a_packaged_dashboard_finds_the_engine_beside_the_real_program() {
+        let root = std::env::temp_dir().join(format!("usage-tui-package-{}", std::process::id()));
+        let (libexec, bin) = (root.join("libexec"), root.join("bin"));
+        std::fs::create_dir_all(&libexec).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let program = libexec.join("usage-tui");
+        std::fs::write(&program, "").unwrap();
+        let link = bin.join("usage-tui");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&program, &link).unwrap();
+        assert_eq!(packaged_usaged(Some(link.clone())), None);
+        let engine = libexec.join("usaged");
+        std::fs::write(&engine, "").unwrap();
+        assert_eq!(
+            packaged_usaged(Some(link)),
+            Some(engine.canonicalize().unwrap())
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
