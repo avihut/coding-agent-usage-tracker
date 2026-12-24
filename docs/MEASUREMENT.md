@@ -464,19 +464,57 @@ heatmap day shrank with them. Now what a transcript counted stays.
   deliberately not from the notices, which can be dismissed or pruned. An
   offer pulled early stops being skipped where a recent cache first misses it
   ([HARNESSES.md](HARNESSES.md), Running promotions).
-  WHAT IS STILL OFF, measured on a simulated person who spends exactly as
-  usual (someone who spends more because of the offer sees less error):
-  - During a 2x offer the weekly forecast is too HIGH, about 18 points on
-    average and 33 at worst early in the window, because it expects an
-    ordinary week. A false warning is possible, a false calm is not.
-  - In the window that crosses the end it runs from about 15 too high to 6 too
-    low; a 5-hour limit crossing it can read 25 too low for some 45 minutes.
-  - Afterwards 1.3 points too low on average over two weeks, 3 at worst.
-    Without the skip that was 6 and 11, for as long as the samples last.
+  THE SHARE (2026-12-25, `OfferPace`). While an offer runs, an hour of ordinary
+  work moves a meter by a SHARE of what it usually does. The label's number is
+  only the most the offer can explain ("up to 2x" is a share of 1/2 at least);
+  how much of it is real is measured, for each meter on its own:
+
+      by the meter = (points gained in the offer + 5) ÷ (points the learned week expected + 5)
+      by tokens    = (points gained in the offer + 5) ÷ (points its tokens usually cost + 5)
+      share        = the larger of the two, kept within 1 ÷ multiplier … 1
+
+  - WHY MEASURED: an offer may skip a limit, and people work more because of
+    it. Believing the label told someone working twice as much, whose meter
+    moves as always, that they had 13 points more to spend than they had.
+  - WHY TOKENS TOO: a quiet holiday moves the meter as little as an offer does.
+    Tokens tell them apart: few tokens, or cheap ones. They are weighed at list
+    price, over the models the meter counts, against the 28 days before the
+    offer. The larger share wins, because a false calm is the worse mistake.
+  - The 5 points are the doubt the pace factor starts with too: a new offer
+    begins near share 1 and earns its way down. A day without a gain is time
+    away and counts for neither side. Points gained are the RISES, so a reset
+    the vendor hands out inside a window loses nothing.
+  - WHERE IT APPLIES: the learned rhythm ahead, the pace factor's expectation,
+    and the recent rate, restated across the offer's start or end. Hours outside
+    the offer always count in full, so a window that crosses the end is right on
+    both sides of it, and a run-out lands after the end when it belongs there.
+  - WHEN IT DOESN'T: no offer, a label without a plain number, a week not yet
+    learned, no tokens, or none with a price. The forecast is then the very same
+    as without an offer (`ForecastBaselineTests` holds it to the last digit that
+    matters). Unknown is never taken for zero.
+  - WHAT ALWAYS HOLDS (`OfferPaceTests`): in a window that ends inside the offer
+    the forecast is never above the one without the share and never below the
+    one that believes the label. In one that crosses the end it lies between.
+  The number comes off the label in the provider's own file
+  (`ClaudePromotions.multiplier`); the engine only ever sees the number.
+  WHAT IS STILL OFF, measured on simulated people:
+  - THE FIRST DAY OR TWO. There is little to measure yet, so for someone who
+    keeps their habits the forecast can still be too high: 3 points on average
+    over the first three days of a 2x offer (13 without the share), 11 at worst
+    (35). After that it is right to within a point on average, 4 at worst (10
+    and 31 without).
+  - SOMEONE WHO RUNS OUT EVERY WEEK has a learned week that stops at 100, so
+    their forecast reads low, 5 points on average during an offer. It does so
+    after one too, with or without the share.
+  - AN END NOTICED LATE. An offer pulled early is only known to be over once a
+    recent cache misses it. Until then the hours after it still count as cheap:
+    a false calm, 11 points on average if it takes a day.
+  - TOKENS FROM ANOTHER MACHINE on the same account move the meter but aren't
+    seen here. More of them during the offer than before it reads as dear
+    tokens, so the forecast stays nearer the one without the share; fewer reads
+    as cheap ones, and then the meter alone decides.
   - "~$ extra" can read up to twice too high in the window that crosses the
     end; the rate is measured per window, so nothing keeps it. By the same
     rule, History curves of older weeks draw at about half height during it.
   - An app installed during an offer starts its 14 days when the offer ends.
   - An offer this app never saw is learned like any other days.
-  Weighing usage by the multiplier would fix the first four, but means trusting
-  a number from a label that says "up to": its own task.
