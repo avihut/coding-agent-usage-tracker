@@ -180,8 +180,8 @@ import Testing
         let kept = try app("Old", build: 1)
         let hollow = try app("Hollow", build: nil)
         let trashed = try app(".Trash", build: 2)
-        let watch = InstallWatch(running: try #require(BuildIdentity.of(
-            binary: trashed.appending(path: "Contents/MacOS/AgentUsage"))))
+        let watch = InstallWatch(running: BuildIdentity.of(
+            binary: trashed.appending(path: "Contents/MacOS/AgentUsage")))
         #expect(watch.movedApp(from: binary, among: []) == nil)
         #expect(watch.movedApp(from: binary, among: [home, kept, hollow, trashed]) == nil)
 
