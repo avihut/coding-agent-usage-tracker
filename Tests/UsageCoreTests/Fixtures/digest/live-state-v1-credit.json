@@ -78,9 +78,25 @@
       "notices" : {
         "indicator" : false,
         "items" : [
+          {
+            "components" : [
 
+            ],
+            "detail" : "ab12cd34@example.com · Runs until Jan 4, 00:00.",
+            "dismissable" : true,
+            "id" : "promotion|ab12cd34|1797879600",
+            "kind" : "promotion",
+            "occurredAt" : "2026-12-21T19:00:00Z",
+            "ongoing" : false,
+            "ownsMenuBarSurface" : false,
+            "profile" : "ab12cd34",
+            "quiet" : true,
+            "seen" : false,
+            "title" : "Up to 2x usage · Claude",
+            "when" : "Mon 19:00"
+          }
         ],
-        "pendingCount" : 0
+        "pendingCount" : 1
       },
       "outages" : [
 
@@ -174,9 +190,25 @@
   "notices" : {
     "indicator" : false,
     "items" : [
+      {
+        "components" : [
 
+        ],
+        "detail" : "ab12cd34@example.com · Runs until Jan 4, 00:00.",
+        "dismissable" : true,
+        "id" : "promotion|ab12cd34|1797879600",
+        "kind" : "promotion",
+        "occurredAt" : "2026-12-21T19:00:00Z",
+        "ongoing" : false,
+        "ownsMenuBarSurface" : false,
+        "profile" : "ab12cd34",
+        "quiet" : true,
+        "seen" : false,
+        "title" : "Up to 2x usage · Claude",
+        "when" : "Mon 19:00"
+      }
     ],
-    "pendingCount" : 0
+    "pendingCount" : 1
   },
   "outages" : [
 
@@ -331,6 +363,15 @@
           "remaining" : 75,
           "shortCaption" : "$75.00 left"
         },
+        "promotions" : [
+          {
+            "caption" : "Up to 2x usage",
+            "endsAt" : "2027-01-04T00:00:00Z",
+            "endsCaption" : "ends Jan 4, 00:00",
+            "label" : "Up to 2x",
+            "startsAt" : "2026-12-21T19:00:00Z"
+          }
+        ],
         "providerID" : "claude",
         "serviceName" : "Claude",
         "stale" : false

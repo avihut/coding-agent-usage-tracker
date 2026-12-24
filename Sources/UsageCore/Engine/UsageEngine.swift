@@ -118,6 +118,10 @@ public final class UsageEngine {
     /// The observed-epochs presence ledger; nil exactly when
     /// `identitySource` is. Engine-confined single writer, like `history`.
     private var presence: AccountPresenceLedger?
+    /// The account's promotions as last read, and when past ones ran
+    /// (`UsageEngine+Promotions`).
+    var promotions: [Promotion] = []
+    var promotionDates: PromotionDates
     /// Spacing AND single-flight for transcript scans: a window-open
     /// force-scan must not overlap an FSEvents-triggered one (two concurrent
     /// scans race their MainActor assignments and can land stale-last), and
@@ -220,6 +224,7 @@ public final class UsageEngine {
         self.history = UsageHistory(
             directory: support, relabel: { provider.currentMeterLabel(forStored: $0) })
         self.windowLedger = WindowLedger(directory: support)
+        self.promotionDates = PromotionDates(directory: support)
         self.identitySource = provider.accountIdentity
         self.presence = provider.accountIdentity == nil
             ? nil : AccountPresenceLedger(directory: support)
@@ -403,9 +408,11 @@ public final class UsageEngine {
            now.timeIntervalSince(last) < AccountPresenceLedger.observationFloor {
             return
         }
-        let changed = ledger.observe(identitySource.currentIdentity(), at: now)
+        let record = identitySource.currentRecord()
+        let changed = ledger.observe(record.identity, at: now)
         presence = ledger
-        if changed { publishState(now: now) }
+        let offersChanged = notePromotions(record, epochs: ledger.epochs, now: now)
+        if changed || offersChanged { publishState(now: now) }
     }
 
     public func refresh(_ reason: RefreshReason) { refresh(reason, now: Date()) }
@@ -551,6 +558,7 @@ public final class UsageEngine {
                 AccountPresenceInput(epochs: $0.epochs, observedAt: $0.observedAt)
             },
             activityStatus: activityStatus,
+            promotions: promotions,
             now: now)
         accountPresence = digest.accountPresence
         lastPublished = digest
@@ -780,6 +788,7 @@ public final class UsageEngine {
     private func recomputePredictions(for snapshot: Snapshot) {
         let now = Date()
         let samples = self.samples
+        let offers = promotionDates.spans
         let previous = self.predictions
         let meters = snapshot.meters
         let readingAt = snapshot.fetchedAt
@@ -790,7 +799,8 @@ public final class UsageEngine {
         Task.detached(priority: EngineWork.heavy) { [weak self] in
             var profiles: [String: WeeklyProfile] = [:]
             for meter in meters {
-                if let profile = WeeklyProfile.build(samples: samples, label: meter.label) {
+                if let profile = WeeklyProfile.build(
+                    samples: samples, label: meter.label, excluding: offers) {
                     profiles[meter.label] = profile
                 }
             }
