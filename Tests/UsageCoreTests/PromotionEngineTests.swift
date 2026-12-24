@@ -24,10 +24,10 @@ struct PromotionEngineTests {
             StorageScope.supportDirectory(
                 bundleID: "com.test.promo", providerID: "claude", profileID: "default", roots: roots)
         }
-        private var home: ClaudeHome { ClaudeHome.standard(userHome: root.appending(path: "home")) }
+        var home: ClaudeHome { ClaudeHome.standard(userHome: root.appending(path: "home")) }
 
-        init(record: Data) throws {
-            StubURLProtocol.register(token: token) { _ in (200, loadFixture("real-2026-08-07")) }
+        init(record: Data, usage: Data = loadFixture("real-2026-08-07")) throws {
+            StubURLProtocol.register(token: token) { _ in (200, usage) }
             try write(record)
         }
 
@@ -150,6 +150,64 @@ struct PromotionEngineTests {
         #expect(await eventually { rig.engine.weeklyProfile != nil })
         let watched = try #require(rig.engine.weeklyProfile).historySpan
         #expect(abs(watched - (42 - 14) * 86400) < 86400, "\(watched / 86400) days")
+    }
+
+    /// An invented person who works around the clock: 12 points a day, 6 while
+    /// the offer runs. Half the window is gone, at 21%.
+    @Test("a running offer's hours are forecast at what they cost", arguments: [true, false])
+    func forecast(withTokens: Bool) async throws {
+        let now = Date(), day = 86400.0
+        let reset = Date(timeIntervalSince1970: (now.timeIntervalSince1970 + 3.5 * day).rounded())
+        let started = now.addingTimeInterval(-10 * day)
+        let iso = ISO8601DateFormatter()
+        var usage = try #require(
+            try JSONSerialization.jsonObject(with: loadFixture("real-2026-08-07")) as? [String: Any])
+        usage["limits"] = [[
+            "kind": "weekly_all", "group": "weekly", "percent": 21, "severity": "normal",
+            "resets_at": iso.string(from: reset),
+        ]]
+        let rig = try Rig(
+            record: PromotionTests.record(writtenAt: now) { flags in
+                flags = ["x": [
+                    "from": iso.string(from: started), "to": iso.string(from: now.addingTimeInterval(8 * day)),
+                    "label": "2x",
+                ]]
+            },
+            usage: JSONSerialization.data(withJSONObject: usage))
+        defer { rig.teardown() }
+
+        let steps = stride(from: -45 * day, to: 0, by: 3600).map { now.addingTimeInterval($0) }
+        var used = 0.0, samples: [UsageSample] = []
+        for (step, t) in steps.enumerated() {
+            let windows = (reset.timeIntervalSince(t) / (7 * day)).rounded(.down)
+            let end = reset.addingTimeInterval(-windows * 7 * day)
+            if step > 0, samples[step - 1].resets?[Self.weekly] != end { used = 0 }
+            samples.append(UsageSample(t: t, percents: [Self.weekly: Int(used)], resets: [Self.weekly: end]))
+            used += t < started ? 0.5 : 0.25
+        }
+        try FileManager.default.createDirectory(at: rig.support, withIntermediateDirectories: true)
+        try JSONEncoder().encode(samples).write(to: rig.support.appending(path: "history.json"))
+        if withTokens {
+            let project = rig.home.projectsDirectory.appending(path: "p")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            let lines = steps.enumerated().map { step, t in
+                #"{"type":"assistant","timestamp":"\#(iso.string(from: t))","requestId":"r\#(step)","message":"#
+                    + #"{"id":"m\#(step)","model":"claude-opus-4-6","usage":{"input_tokens":1000,"output_tokens":100}}}"#
+            }
+            try Data(lines.joined(separator: "\n").utf8).write(to: project.appending(path: "s.jsonl"))
+        }
+
+        rig.start()
+        let projected = { rig.engine.predictions[Self.weekly]?.projectedUnclamped }
+        if withTokens {
+            // 21 + 3.5 × 6, however the scan and the poll race each other.
+            #expect(await eventually { projected().map { abs($0 - 42) < 5 } ?? false }, "\(projected() ?? -1)")
+        } else {
+            // Nothing says what the offer does here: the ordinary forecast,
+            // 63 less what half a pace takes off its first day.
+            #expect(await eventually { projected() != nil })
+            #expect(abs(try #require(projected()) - 58) < 3)
+        }
     }
 
     @Test("away for a week: the row hides, the notice is neither taken back nor repeated")
