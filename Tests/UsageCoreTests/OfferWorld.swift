@@ -7,7 +7,6 @@ import Foundation
 /// same work count for less. Nobody's real usage.
 struct OfferWorld {
     static let hour: TimeInterval = 3600, day: TimeInterval = 86400, week: TimeInterval = 7 * 86400
-    static let step: TimeInterval = 1800
     /// Seven weeks before the offer; a Monday, midnight.
     static let begin = DigestQueryTests.iso("2027-01-11T00:00:00Z")
     static let offer = DateInterval(start: DigestQueryTests.iso("2027-03-01T10:00:00Z"), duration: 14 * day)
@@ -21,6 +20,8 @@ struct OfferWorld {
     }()
 
     var label = "Weekly"
+    /// How often the meter is read.
+    var step: TimeInterval = 1800
     var window = week
     /// Points an ordinary working hour costs; 61 such hours make a week.
     var pointsPerHour = 1.3
@@ -43,7 +44,7 @@ struct OfferWorld {
     }
 
     /// Points the work of one step would cost without any offer.
-    private func ordinary(_ t: Date) -> Double { Self.rhythm(t) * pointsPerHour * work(t) * Self.step / 3600 }
+    private func ordinary(_ t: Date) -> Double { Self.rhythm(t) * pointsPerHour * work(t) * step / 3600 }
     private func gained(_ t: Date) -> Double { ordinary(t) * (Self.offer.contains(t) ? price : 1) }
 
     func windowStart(_ t: Date) -> Date {
@@ -54,19 +55,19 @@ struct OfferWorld {
         var out: [UsageSample] = [], used = 0.0, t = Self.begin, start = windowStart(t)
         while t <= end {
             if windowStart(t) != start { start = windowStart(t); used = 0 }
-            if let reset = resetUsedAt, t >= reset, t.addingTimeInterval(-Self.step) < reset { used = 0 }
+            if let reset = resetUsedAt, t >= reset, t.addingTimeInterval(-step) < reset { used = 0 }
             out.append(UsageSample(
                 t: t, percents: [label: min(100, Int(used + 1e-9))],
                 resets: [label: start.addingTimeInterval(window)]))
             used += gained(t)
-            t = t.addingTimeInterval(Self.step)
+            t = t.addingTimeInterval(step)
         }
         return out
     }
 
     /// 1,000 tokens, a dollar, for every ordinary point of work.
     func timeline(until end: Date) -> [TokenSlot] {
-        stride(from: 0, to: end.timeIntervalSince(Self.begin), by: Self.step).compactMap {
+        stride(from: 0, to: end.timeIntervalSince(Self.begin), by: step).compactMap {
             let t = Self.begin.addingTimeInterval($0), tokens = Int((ordinary(t) * 1000).rounded())
             return tokens > 0 ? TokenSlot(t: t, model: Self.model, tally: TokenTally(input: tokens, output: 0)) : nil
         }
@@ -83,6 +84,6 @@ struct OfferWorld {
     func truth(_ samples: [UsageSample], at now: Date) -> Double {
         let left = windowStart(now).addingTimeInterval(window).timeIntervalSince(now)
         return Double(samples.last?.percents[label] ?? 0)
-            + stride(from: 0, to: left, by: Self.step).reduce(0) { $0 + gained(now.addingTimeInterval($1)) }
+            + stride(from: 0, to: left, by: step).reduce(0) { $0 + gained(now.addingTimeInterval($1)) }
     }
 }
