@@ -87,8 +87,9 @@ one anonymous conditional GET of
 `api.github.com/repos/avihut/agent-usage/releases/latest` on a
 cookie-less session, nothing identifying beyond the public repo path. When a
 newer version exists, a small accent arrow appears beside the version label
-in the panel footer, and Settings → General says how to get it: `git pull`
-and a rebuild. Settings → General governs the check: check now, automatic
+in the panel footer, and Settings → General says how to get it: one click, a
+`brew upgrade`, or `git pull` and a rebuild, whichever way this copy was
+installed. Settings → General governs the check: check now, automatic
 checks off, or skip a version.
 
 The command line package never makes this request (2026-12-24): Homebrew
@@ -96,14 +97,17 @@ installed it and `brew upgrade` updates it, so its engine has no feed to read.
 Installing and upgrading are Homebrew's own requests, to GitHub, on your
 command.
 
-Releases carry no app (2026-09-20 — see the [README](../README.md#install)),
-so that is the whole story today. The one-click path is still in the code and
-dormant: for an app living outside a git checkout, a release that DID carry a
-zip would be downloaded on a click (from `github.com`, redirecting to GitHub's
-asset CDN — never automatically), verified for code signature and version,
-and swapped in place. With no asset, the same click opens the release page. A
-build sitting inside a git checkout only ever informs, and swaps nothing
-(distribution channels, 2026-08-23). This amends spec §10 (2026-08-23).
+A release can carry the app as a disk image (2026-12-20). A copy you
+downloaded by hand then fetches the next one when you click, never on its own
+(from `github.com`, redirecting to GitHub's asset CDN), checks that it is
+intact, signed by whoever signed the copy you have, and the version you
+clicked, and swaps it in place. A copy Homebrew installed downloads nothing:
+`brew upgrade` is Homebrew's own request. A build sitting inside a git
+checkout swaps nothing either (distribution channels, 2026-08-23). This amends
+spec §10 (2026-08-23).
+
+Opening a downloaded app, macOS itself may ask Apple whether it was notarized
+or its certificate revoked. That is the system's request, made for every app.
 
 ### One local identity read: which account is signed in
 

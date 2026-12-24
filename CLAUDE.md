@@ -7,13 +7,15 @@ Code OAuth access token; Codex and Gemini CLI (deprecated) from their local
 files; Antigravity CLI from its local files plus its own CLI's limits report
 (`agy -p /quota`, spawned by the engine host). Open
 source (MIT). The command line tools ship as a Homebrew package built by
-GitHub Actions from the released tag; the app is SOURCE-ONLY, built and signed
-by the Mac that runs it. Either way, whoever runs your change is trusting it
-with their own sign-in. The build contract is `docs/SPEC.md` (§10 is the
-hard rules). Push back on the spec when reality disagrees with it; record
-corrections in the doc for that area (a §10 amendment: `docs/PRIVACY.md`)
-rather than silently deviating. The README is the USER'S page — what it is,
-install, privacy in a paragraph — and stays that short.
+GitHub Actions from the released tag; the app as a disk image signed and
+notarized on the maintainer's Mac (2026-12-20, user-directed: "they both need
+to be distributable"), or built and signed by the Mac that runs it. Either
+way, whoever runs your change is trusting it with their own sign-in. The
+build contract is `docs/SPEC.md` (§10 is the hard rules). Push back on the
+spec when reality disagrees with it; record corrections in the doc for that
+area (a §10 amendment: `docs/PRIVACY.md`) rather than silently deviating. The
+README is the USER'S page — what it is, install, privacy in a paragraph — and
+stays that short.
 
 This file is for anyone's agent working in this repo — contributor or
 maintainer. The docs carry the project's history in the maintainer's voice
@@ -186,9 +188,12 @@ may not realise you are standing. The doc named beside each says why.
   `argv[0]` and never a versioned Homebrew path; settings are opened with
   `AppDefaults.open()`, never `.standard`, in anything that also runs outside
   the app bundle. (`docs/DAEMON.md`, The command line package)
-- A release asset is never a `.zip` unless it is the app: every installed
-  app's updater takes a release's zip for its own next version.
-  (`docs/WORKFLOW.md`, Distribution)
+- A release asset is never a `.zip`, the app included: every app through
+  0.103.0 takes any zip on a release for its own next version. The app's is
+  `AgentUsage-<version>.dmg`. (`docs/WORKFLOW.md`, Distribution)
+- The signing key and the notary login live in the maintainer's keychain and
+  nowhere else: no workflow signs the app, and none may be given the means.
+  (`docs/WORKFLOW.md`, Releasing the app)
 - A lookup keyed by an account takes `ProfileKey` (`.key`); only
   filesystem paths take the storage id (`.id`). A face that asks the
   digest for `default` gets the bundled harness's. (`docs/HARNESSES.md`)

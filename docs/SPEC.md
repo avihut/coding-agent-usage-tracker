@@ -388,6 +388,18 @@ Non-negotiable; flag rather than work around:
   provider one — it is not in any provider's `networkDestinations`, does
   not affect `isLocalProvider`, and appears on the privacy card on its own
   line whenever a channel polls the feed.
+
+  The app is distributed (amendment 2026-12-20, user-directed — the app and
+  the command line tools, "they both need to be distributable"; supersedes
+  the 2026-09-20 source-only decision). A release may carry the app as
+  `AgentUsage-<version>.dmg`, signed with a Developer ID, hardened, entitled
+  to nothing and notarized. A copy installed by hand takes the one-click
+  pipeline above; a copy Homebrew placed is a third GitHub flavor that only
+  informs, because Homebrew owns that bundle; a checkout build is unchanged.
+  No destination is added: the feed and the asset hosts are the ones above.
+  The signing key and the notary login exist only in the maintainer's
+  keychain. No workflow signs the app or may be given the means to. The app
+  run from its disk image or a translocated path registers nothing.
 - Account presence (amendment 2026-08-25, v0.89.0, user-directed — "an
   account presence timeline that can be used for account usage
   attribution"): the engine may read the active provider's agent's OWN

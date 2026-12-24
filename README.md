@@ -53,7 +53,8 @@ dashboard and `AgentUsage.app/Contents/MacOS/usage-cli limits` for the commands.
 
 The first run sets up the engine, a launch agent that keeps the numbers
 current. `brew upgrade` updates everything. To remove it, run
-`agent-usage daemon uninstall`, then `brew uninstall agent-usage`.
+`agent-usage daemon uninstall`, then `brew uninstall agent-usage` (skip the
+first if you have the menu bar app: it would switch off the app's engine too).
 
 **In the menu bar** — the app has no download yet; your own Mac builds and signs
 it. That takes Xcode (Swift 6) and [mise](https://mise.jdx.dev), and no Apple

@@ -272,8 +272,15 @@ this order:
    `mise.local.toml.example` to `mise.local.toml` (git-ignored) and running
    `mise trust`.
 2. The login keychain's first code-signing identity, preferring
-   `Developer ID Application` > `Apple Development` > `Mac Developer`.
+   `Apple Development` > `Mac Developer` > `Developer ID Application`.
 3. Ad-hoc (`-`), with a warning.
+
+Developer ID comes last since 2026-12-24: it is what a RELEASE is signed with,
+and an everyday build carrying it would pass for the released app. Only
+`package-app.sh` asks for it, by kind (`CODESIGN_RELEASE=1`), and that path
+ignores `CODESIGN_IDENTITY`. A branch cut before then still has the old order:
+rebase it, or give it `CODESIGN_IDENTITY="Apple Development"`, before the
+certificate exists on that Mac.
 
 ```sh
 mise run identity   # which identity builds will use, and where it came from
@@ -293,17 +300,16 @@ survives because its name does.
 `mise run dist` — a universal, zipped copy for carrying to another Mac of your
 own — refuses ad-hoc outright (`CODESIGN_REQUIRE_IDENTITY`): a build that
 leaves the machine that made it must carry a timestamped signature from a real
-identity. It is a private convenience, not a release step: nothing it builds
-is published (`mise run publish` creates the GitHub release from the tag's
-notes alone).
+identity. It is a private convenience, not a release step: its zip is never
+published ([Releasing the app](#releasing-the-app) has what is).
 
 - Binaries are signed via `scripts/sign.sh` BEFORE first run with a
   MACHINE-LOCAL identity — NO developer account is named anywhere in the
   repo (2026-09-03; a second contributor's clone failed on the old
   hardcoded certificate). Resolution: `CODESIGN_IDENTITY` (per-checkout via
   git-ignored `mise.local.toml`, example file committed) > keychain
-  auto-discovery (Developer ID Application > Apple Development > Mac
-  Developer) > ad-hoc with a warning. `mise run identity` shows the
+  auto-discovery (Apple Development > Mac Developer > Developer ID
+  Application) > ad-hoc with a warning. `mise run identity` shows the
   resolution. Ad-hoc is acceptable for a dev build (the Keychain read
   needs no stable signature since v0.82.1) but `dist.sh` sets
   `CODESIGN_REQUIRE_IDENTITY=1` and refuses it — never ship an ad-hoc
@@ -311,14 +317,13 @@ notes alone).
 
 ## Distribution and self-update
 
-- THE COMMAND LINE PACKAGE IS THE ONE BINARY PUBLISHED (2026-12-24,
-  maintainer's decision; amends the entry below, which still holds for the
-  app). `brew install avihut/tap/agent-usage` installs `agent-usage` (the
-  usage-cli binary; `usage-cli` stays as a second name), `usage-tui` and
-  `usaged`, universal. WHY IT NEEDS NO DEVELOPER ID: Gatekeeper judges
-  quarantined files, and Homebrew quarantines casks, not formulae — so
-  ad-hoc signatures run. The same archive downloaded with a browser is
-  quarantined and refused; Homebrew is the one supported way in.
+- THE COMMAND LINE PACKAGE (2026-12-24, maintainer's decision). `brew install
+  avihut/tap/agent-usage` installs `agent-usage` (the usage-cli binary;
+  `usage-cli` stays as a second name), `usage-tui` and `usaged`, universal.
+  WHY IT NEEDS NO DEVELOPER ID: Gatekeeper judges quarantined files, and
+  Homebrew quarantines casks, not formulae — so ad-hoc signatures run. The
+  same archive downloaded with a browser is quarantined and refused; Homebrew
+  is the one supported way in.
   THE STEPS: `mise run publish` creates the release → release.yml checks the
   tag against AppIdentity, runs `mise run package`, attests the archive,
   attaches it, then writes `Formula/agent-usage.rb` to avihut/homebrew-tap
@@ -326,59 +331,78 @@ notes alone).
   repository, Contents read and write, nothing else). Re-run a failed job
   from the Actions page; every step can run twice. Started by hand the
   workflow builds and publishes nothing.
-  THE ARCHIVE IS NEVER A .zip: `GitHubRelease.updateAsset` falls back to any
-  zip on the release, so every standalone app would offer the command line
-  tools as its own next version (`UpdateFeedTests` holds it).
+  NOTHING ON A RELEASE IS EVER A .zip, the app included: through 0.103.0
+  `GitHubRelease.updateAsset` fell back to any zip on the release, so every
+  standalone app of those versions would take it for its own next version.
+  Later ones take `AgentUsage-<version>.dmg` and nothing else
+  (`UpdateFeedTests` holds it).
   TESTED ON A CLEAN MAC in CI's `package` job (`mise run test-package`):
   install, engine, upgrade, uninstall, opt-out. That script refuses to run
   anywhere else, because it registers the real launch agent.
   THE DASHBOARD'S VERSION comes from AppIdentity.swift through
   `tui/build.rs`, so nothing has to bump the crate (#11).
-- RELEASES CARRY NO APP (2026-09-20, maintainer's decision: without a
-  paid Developer ID and notarization, "download it, compile it with your own
-  ID, and run it"). An Apple Development signature is one Gatekeeper REJECTS
-  on any other Mac (`spctl -a` on the v0.100.1 zip: rejected), so the 31
-  zips published from v0.87.1 to v0.100.1 were removed and `mise run
-  publish` now creates the release from the tag's annotation alone
-  (`%(contents:subject)` + `%(contents:body)` — `%(contents)` carries the
-  GPG signature block, and every earlier release's notes ended in one). The
-  release still matters: it is the feed the update check reads. `mise run
-  dist` survives as a private tool for carrying a build to another Mac of
-  one's own. The one-click pipeline below is DORMANT, not deleted — with no
-  asset nothing offers it (`store.canSelfInstall(update)`; a standalone
-  install's card says to rebuild from source instead). It checks WHOSE
-  signature a download carries, not only that it is intact: `SignerPin`
-  (core) requires the bundle to satisfy the running app's own designated
-  requirement — `codesign --verify` alone passes an ad-hoc re-sign. An
-  ad-hoc install can therefore vouch for nothing and never self-updates,
-  and a changed bundle id or certificate fails the same way: by design, the
-  way through is a rebuild. `--fake-asset` beside `--fake-update` shows the
-  one-click presentation. Info.plist versions are STAMPED from AppIdentity.swift by
-  bundle.sh/dist.sh — never hand-edit them (they drifted two releases behind
-  when hand-maintained, and the updater verifies downloads by that key).
-- DISTRIBUTION CHANNELS (v0.88.0, user-directed "think of it as
-  distribution streams"): every install auto-resolves to a channel
-  (`Distribution.channel`, UsageCore/Update/DistributionChannel.swift) that
-  owns its whole update story — feed URL, whether one-click install may
-  run, and the manual hint when it may not. Today's one channel is
-  `GitHubChannel` with two flavors off `InstallKind`'s ancestor walk:
-  `.releaseInstall` (standalone bundle, full pipeline) and
+- THE APP IS A DISK IMAGE ON THE SAME RELEASE (2026-12-20, user-directed:
+  "they both need to be distributable"; supersedes the entry below). One
+  file, `AgentUsage-<version>.dmg`, two ways to it: a download, and the cask
+  `avihut/tap/agent-usage-app`. The app and the command line tools stay two
+  separate installs that share one engine. Each copy has ONE updater: the
+  app's button for a download, `brew upgrade` for the cask, git for a checkout.
+  THE CASK DECLARES NO `auto_updates` (the app doesn't update that copy), no
+  `launchctl:` (Homebrew runs it on upgrades too, and the agent may be the
+  tools') and no `quit:` (an Apple event, so macOS would ask permission);
+  `packaging/agent-usage-app.rb` says why line by line.
+  TESTED ON A CLEAN MAC in CI's `package-app` job (`mise run
+  test-app-package`): disk image, install, upgrade, both products together,
+  uninstall, the update button, the Trash — all with a certificate the job
+  makes for itself. Apple's own word is asked once, by release.yml, of the
+  image a release really carries.
+- RELEASES CARRIED NO APP from 2026-09-20 to the first disk image
+  (maintainer's decision: without a paid Developer ID and notarization,
+  "download it, compile it with your own ID, and run it"). An Apple
+  Development signature is one Gatekeeper REJECTS on any other Mac (`spctl -a`
+  on the v0.100.1 zip: rejected), so the 31 zips published from v0.87.1 to
+  v0.100.1 were removed and `mise run publish` now creates the release from
+  the tag's annotation alone (`%(contents:subject)` + `%(contents:body)` —
+  `%(contents)` carries the GPG signature block, and every earlier release's
+  notes ended in one). The release still matters: it is the feed the update
+  check reads. `mise run dist` survives as a private tool for carrying a build
+  to another Mac of one's own. With no asset on a release nothing offers the
+  one-click pipeline below (`store.canSelfInstall(update)`), and the card says
+  why. It checks WHOSE signature a download carries, not only that it is
+  intact: `SignerPin` (core) requires the bundle to satisfy the running app's
+  own designated requirement — `codesign --verify` alone passes an ad-hoc
+  re-sign. An ad-hoc install can therefore vouch for nothing and never
+  self-updates, and a changed bundle id or certificate fails the same way: by
+  design, the way through is a rebuild. A Developer ID's requirement names the
+  team, not the certificate, so a renewed certificate passes. `--fake-asset`
+  beside `--fake-update` shows the one-click presentation. Info.plist versions
+  are STAMPED from AppIdentity.swift by bundle.sh/dist.sh — never hand-edit
+  them (they drifted two releases behind when hand-maintained, and the updater
+  verifies downloads by that key).
+- DISTRIBUTION CHANNELS (v0.88.0, user-directed "think of it as distribution
+  streams"): every install auto-resolves to a channel (`Distribution.channel`,
+  UsageCore/Update/DistributionChannel.swift) that owns its whole update story
+  — feed URL, whether one-click install may run, and the manual hint when it
+  may not. Today's one channel is `GitHubChannel` with three flavors off
+  `InstallKind`'s ancestor walk: `.releaseInstall` (standalone bundle, full
+  pipeline), `.homebrewCask` (the same, when Homebrew's own record links to
+  this bundle: `HomebrewCask`; informs with the `brew upgrade` command) and
   `.sourceCheckout(root:)` (`mise run app` build — polls the SAME feed but
-  only informs: pull-and-rebuild hint, never the swap). All the ugly
-  install forensics stay inside the channel + `SourceCheckoutProbe`
-  (LOCAL-ONLY `git rev-parse` — branch, short sha, is-the-tag-pulled;
-  NEVER networked git, which would spend user credentials outside §10's
-  destinations). A future store channel returns nil `updateFeedURL` and
-  every update surface goes dark. Presentation follows
-  `store.updateCanSelfInstall`; `AppUpdater.install` carries the same
-  guard as a belt (`Distribution.allowsSelfInstall`), and the drill's
-  `updateFeedURL` override forces install-mode through both — the drill's
-  staged bundle sits inside the checkout by construction.
+  only informs: pull-and-rebuild hint, never the swap). All the ugly install
+  forensics stay inside the channel + `SourceCheckoutProbe` (LOCAL-ONLY `git
+  rev-parse` — branch, short sha, is-the-tag-pulled; NEVER networked git,
+  which would spend user credentials outside §10's destinations). A future
+  store channel returns nil `updateFeedURL` and every update surface goes
+  dark. Presentation follows `store.updateCanSelfInstall`;
+  `AppUpdater.install` carries the same guard as a belt
+  (`Distribution.allowsSelfInstall`), and the drill's `updateFeedURL` override
+  forces install-mode through both — the drill's staged bundle sits inside the
+  checkout by construction.
 - The engine's `UpdateChecker` (UsageCore/Update/) polls
   `api.github.com/repos/avihut/agent-usage/releases/latest`
   every 6h (conditional GET, honest UA — GitHub refuses UA-less requests)
   and publishes `LiveState.appUpdate`. It runs whenever the install's
-  channel declares a feed — both GitHub flavors, so the dev worktree now
+  channel declares a feed — every GitHub flavor, so the dev worktree now
   shows the card too (as manual guidance). A failed check keeps the last
   card; only a definitive 404 withdraws it. `AppVersion` compares dotted
   ints; unparseable is NEVER newer.
@@ -393,7 +417,8 @@ notes alone).
   own version already equals the card's stays quiet — the daemon lags one
   relaunch behind right after an update.
 - One click runs `AppUpdater` (App/AppUpdater.swift): download (host
-  allowlist github.com/*.githubusercontent.com), `ditto -xk`, `codesign
+  allowlist github.com/*.githubusercontent.com), `hdiutil attach` in a private
+  folder and `ditto` the app out, `codesign
   --verify --deep --strict`, plist version must MATCH the clicked release,
   stage beside the bundle (same volume), two-rename swap with rollback,
   `launchctl kickstart` the daemon, detached-shell relaunch. Downloads by
@@ -401,20 +426,60 @@ notes alone).
   doesn't re-interrogate updates.
 - Verify UI with `--fake-update <version|current>` (no asset URL — a click
   on the fake opens the releases page, never swaps) plus
-  `--fake-channel <release|source>` to force the OTHER flavor's
+  `--fake-channel <release|homebrew|source>` to force ANOTHER flavor's
   presentation on whichever flavor the machine actually is. Drill the real
   pipeline against a localhost feed via the `updateFeedURL` defaults
   override, which forces both the checker and install-mode on in a source
-  build.
+  build. `--install-update` clicks the button by itself, only under that
+  override: it is how CI drives the pipeline.
+
+## Releasing the app
+
+The maintainer's steps, on the maintainer's Mac. The signing key and the
+notary login are in its login keychain and nowhere else (2026-12-24,
+maintainer's decision): GitHub Actions neither signs the app nor could, so no
+pull request, action or stolen token can.
+
+Once per Mac:
+
+1. Xcode → Settings → Accounts → Manage Certificates → **+** → Developer ID
+   Application (the account holder only). Keep an encrypted export of it: Apple
+   issues five at most, and revoking one stops every app signed with it.
+2. An app-specific password at account.apple.com, then `mise run notary-login`.
+   Changing the Apple Account's password revokes it; run this again then.
+3. `mise run publish -- --rehearse`: builds, signs, has Apple check it, and
+   puts nothing on GitHub. macOS asks once whether `codesign` may use the key.
+   Open the image on another Mac, or in another user account.
+
+Every release: `mise run publish`, as before. It refuses unless the worktree is
+clean and at the tag, builds and notarizes first, uploads the image to a draft,
+and publishes the draft last. `--without-app` publishes the command line tools
+alone, for a day Apple's service is down. Then release.yml asks a clean Mac's
+Gatekeeper about the image and only then updates the cask; if it refuses, the
+cask stays on the version before.
+
+After the FIRST release with an image, once `brew install --cask
+avihut/tap/agent-usage-app` works, the README offers it. Replace its "In the
+menu bar" paragraph with this, and delete it here:
+
+> **In the menu bar** — the app, which sets up the same engine:
+>
+> ```sh
+> brew install --cask avihut/tap/agent-usage-app
+> ```
+>
+> Or download the `.dmg` from the
+> [latest release](https://github.com/avihut/agent-usage/releases/latest) and
+> drag the app to Applications; that copy updates itself with one click. To
+> remove either, uninstall it or drag it to the Trash: its engine leaves within
+> a few minutes. To build it yourself (Xcode and [mise](https://mise.jdx.dev)):
 
 
 ## Carrying a build to another Mac of your own
 
-Releases carry no app, so there is nothing to download: the ordinary
-route on any Mac is the [README's install](../README.md#install) — clone,
-`mise run app`, signed with that machine's own identity — which sidesteps
-Gatekeeper entirely. `mise run dist` is the private alternative for a Mac
-you would rather not put a toolchain on:
+For a build that isn't a release. The ordinary route is the
+[README's install](../README.md#install); `mise run dist` is for a Mac you
+would rather not put a toolchain on:
 
 ```sh
 mise run dist   # universal (arm64 + x86_64), signed with a timestamp, zipped
@@ -519,14 +584,15 @@ newer version is tagged, and the way to get it is another `mise run dist`.
   their `ClaudeUsage-<version>.zip` asset names — they are records of real
   releases, not names of this app. `SignerPin` will refuse a one-click
   update ACROSS the rename (the designated requirement names the old
-  identifier) — moot while releases carry no app, and correct anyway.
+  identifier) — correct, and those copies look for a zip anyway.
 - OPEN SOURCE (2026-09-20, after the first outside PR): MIT `LICENSE`,
   `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting),
   Dependabot with a 7-day cooldown. WORKFLOWS are hardened on purpose —
   `pull_request` and NEVER `pull_request_target`, read-only token, every
   action pinned to a commit SHA (a repo setting refuses anything else), no
   event text interpolated into a shell line, fork PRs wait for approval, and
-  NO SECRET EXISTS to steal: CI never signs, bundles or publishes. RULESETS
+  NO SECRET A PULL REQUEST CAN REACH: CI never signs with a real identity or
+  publishes, and the one secret, the tap's token, is release.yml's. RULESETS
   live as text in `.github/rulesets/` (README there): main's integrity rules
   and the tag immutability rule have NO bypass, the maintainer included — a
   pushed `v*` tag never moves, so re-cut a release BEFORE pushing it; the

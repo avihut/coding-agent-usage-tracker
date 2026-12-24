@@ -30,11 +30,12 @@ vulnerability — for example:
 ## Supported versions
 
 Only the newest tagged version: the fix is a new release, which reaches the
-command line package through `brew upgrade` and the app through a rebuild.
+command line package through `brew upgrade`, and the app through its own
+update button, `brew upgrade` or a rebuild, whichever installed it.
 
 ## What this project publishes
 
-One binary: the command line package, `agent-usage-<version>-macos.tar.gz` on
+Two things. The command line package, `agent-usage-<version>-macos.tar.gz` on
 this repository's releases, installed by `brew install avihut/tap/agent-usage`
 (README → Install). GitHub Actions builds it from the released tag and attests
 to it, so you can check that an archive came from here:
@@ -43,5 +44,15 @@ to it, so you can check that an archive came from here:
 gh attestation verify agent-usage-<version>-macos.tar.gz --repo avihut/agent-usage
 ```
 
-The menu bar app is source only. Anything offering a prebuilt "AgentUsage.app"
-is not from this project.
+And, from the first release that carries it, the menu bar app:
+`AgentUsage-<version>.dmg` on the same releases, which is also what
+`brew install --cask avihut/tap/agent-usage-app` downloads. The maintainer
+signs it with an Apple Developer ID and Apple notarizes it. The signing key is
+on no server: not in GitHub Actions, and not reachable from a pull request.
+macOS checks both when you open it, and so can you:
+
+```sh
+spctl --assess --type execute --verbose /Applications/AgentUsage.app   # source=Notarized Developer ID
+```
+
+An "AgentUsage.app" offered anywhere else is not from this project.
