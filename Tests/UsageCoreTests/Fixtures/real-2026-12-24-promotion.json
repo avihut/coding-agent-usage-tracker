@@ -1,0 +1,114 @@
+{
+  "cachedFeatureFlags": {
+    "tengu_goofy_hippo": {
+      "from": "2026-12-21T19:00:00Z",
+      "gap": 0.5,
+      "grantId": "made-up-grant-id",
+      "header": {
+        "dark": [],
+        "light": [],
+        "motion": {
+          "bounce": 0.1,
+          "drag": 0.14,
+          "force": 1,
+          "gravity": 0.42,
+          "push": 0.75,
+          "slide": 0.3
+        }
+      },
+      "label": "2x",
+      "notice": "**2x usage and a free reset**\nAs a holiday gift, you get up to 2x usage until Jan 3 at 4 pm PT, plus a limit reset to use by Dec 24 at `clau.de/reset`. Usage limits and terms apply: `clau.de/2x-terms`",
+      "partialLabel": "Up to 2x",
+      "to": "2027-01-04T00:00:00Z"
+    },
+    "tengu_mellow_spindle": {
+      "clearsOnTyping": true,
+      "command": {
+        "description": "Turn the snow off or on",
+        "hint": "/snow to turn off",
+        "name": "snow",
+        "off": "Snow is off. Run /snow to turn it back on.",
+        "on": "Snow is on"
+      },
+      "exit": {
+        "across": 0.5,
+        "ms": 350,
+        "thins": true
+      },
+      "frameMs": 160,
+      "from": "2026-12-22T18:00:00Z",
+      "idleSeconds": 0,
+      "layers": [
+        {
+          "dark": "#5c6068",
+          "density": 12,
+          "light": "#b9c4d2",
+          "speed": 0.85,
+          "sway": 0.8
+        },
+        {
+          "dark": "#a3a9b3",
+          "density": 8,
+          "light": "#8fa1b8",
+          "speed": 1.2,
+          "sway": 1.3
+        },
+        {
+          "dark": "#8b919b",
+          "density": 2.5,
+          "glyph": "*",
+          "light": "#a5b4c8",
+          "speed": 1.6,
+          "sway": 1.5
+        },
+        {
+          "dark": "#f2f5fa",
+          "density": 2,
+          "glyph": "✻",
+          "light": "#7d94b3",
+          "speed": 2,
+          "sway": 2
+        }
+      ],
+      "seconds": 60,
+      "to": "2026-12-30T17:00:00Z"
+    },
+    "tengu_rate_limit_promo_notices": [
+      {
+        "bar": "seven_day",
+        "text": "Up to 2x usage until Jan 3, 4pm PT · Terms apply: clau.de/2x-terms",
+        "variant": "suggestion"
+      }
+    ],
+    "tengu_tingly_lemon": {
+      "description": "Open your letter from the Claude Code team",
+      "details": "(text removed)",
+      "footer": "(text removed)",
+      "from": "2026-12-21T11:15:00-08:00",
+      "hint": "something's attached",
+      "icon": "✉",
+      "id": "made-up-letter-id",
+      "ifHeld": {
+        "id": "made-up-grant-id",
+        "words": {
+          "details": "(text removed)",
+          "footer": "(text removed)"
+        }
+      },
+      "intro": [],
+      "labels": {
+        "alt": "(text removed)",
+        "empty": "(text removed)",
+        "next": "(text removed)",
+        "prev": "(text removed)",
+        "suffix": "(text removed)"
+      },
+      "line": "You've got mail · a letter from the Claude Code team",
+      "maxImpressions": 1000000,
+      "name": "letter",
+      "pages": "(text removed)",
+      "until": "2027-01-03T16:00:00-08:00"
+    }
+  },
+  "cachedFeatureFlagsAt": 1798145987227
+}
