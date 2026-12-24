@@ -651,7 +651,7 @@ struct UsagePanelView: View {
             if snapshot.meters.isEmpty {
                 Text("No limits reported").font(.callout).foregroundStyle(.secondary)
             }
-            CreditRows(snapshot: snapshot, promotions: owner.promotions)
+            CreditRows(snapshot: snapshot, promotions: owner.promotions, divided: profileID == nil)
         case .unavailable:
             EmptyView() // the account's error lines already say why
         }
