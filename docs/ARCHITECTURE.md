@@ -293,6 +293,22 @@ button turns orange/red as manual clicks approach it.
   only see strings outside that grammar. Equivalence and a 20k-parse
   speed floor are pinned in FlexibleISO8601Tests. The full-corpus
   re-parse measured 165s after the fix (2,508 files, this Mac).
+- PROMOTIONAL CREDIT (2026-12-24): the payload's `iguana_necktie` block
+  becomes `Snapshot.promoCredit` (`PromoCredit`, vendor-neutral;
+  `Api/UsageExtras.swift` decodes it, `ClaudePromoCredit.swift` judges it).
+  It comes with the same plain request as the limits. WE HAVE NEVER SEEN IT
+  FILLED — null on every response this app has read — so the shape rests on
+  other trackers' descriptions, each field is read on its own, and a block
+  that isn't what we expect shows nothing and never costs the limits. Shown
+  only with a limit above zero, no `locked_reason`, and an amount left that
+  was reported or follows from the amount used; used up but not over is a
+  reported $0. It ENDS, it never resets, and that is judged when it is
+  shown (`hasEnded(at:)`), because a cached reading can outlive it. The
+  payload's other code-named fields are not modelled: nobody has described
+  them, and a guess would be shown as money.
+- `Snapshot.replacing(meters:)` is the one way to rebuild a snapshot around
+  its meters (a threshold edit, `ResetCarry`); a hand-written copy drops
+  whatever was added beside them since.
 - Color thresholds live in `Thresholds` (defaults ≥70 warning, ≥90
   critical — user-adjustable in Settings → Thresholds, persisted in
   UserDefaults, min 5 points apart); an API `severity != "normal"` forces

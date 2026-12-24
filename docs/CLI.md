@@ -115,7 +115,7 @@ Mac its view IS that account's, so 28 applies there too.
   (19), and with no digest at all is 13, not 20. `session <id> source`
   says which path answered (digest|scan).
   (3) `--fields a,b,c` on `DigestQuery.multiFieldNouns` (status limit
-  budget spend activity model session + M2's price) — one TSV row in the
+  budget spend credit activity model session + M2's price) — one TSV row in the
   text registers, `--header` names the columns, `--json` an object in the
   REQUESTED order (the one deliberate departure from sortedKeys). A
   positional field AND `--fields` is 19; a failing cell fails the whole
@@ -251,9 +251,16 @@ Mac its view IS that account's, so 28 applies there too.
   and an age read across it would pass any guard. Both durations parse
   before either is judged; `--max-age` itself is unchanged and still judged
   first. Registered per noun (`dataAgeNouns`: status limits limit headroom
-  spend prompt get — the nouns whose answer IS the measurement); anywhere
+  spend credit prompt get — the nouns whose answer IS the measurement); anywhere
   else it is an unknown flag (19), never accepted and inert.
 
+- `credit [left|limit|used|ends|currency]` (2026-12-24): the account's
+  promotional credit, "$75.00 of $100 left · ends Jan 9"; `ends --relative`
+  prints the writer's phrase. None, or one that is over, prints nothing
+  (`null` under `--json`) and exits 0. Its own noun because `spend` answers
+  for PAID credits, and a script reading `spend left` must not start getting
+  another kind of money. Takes `--account`, `--fields` and `--max-data-age`,
+  and wears the "as of" and "stale" suffixes, as `spend` does.
 - PAYMENT DUE (2026-12-03): `error.code` may read `paymentLapsed` (the
   account's plan was refused; HARNESSES.md "Account standing"). The
   zero-argument credentialed fetch exits 11 for it, beside 4 for a

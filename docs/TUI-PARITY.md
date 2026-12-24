@@ -217,7 +217,8 @@ gives each stack band its own density glyph.
     the rest), grey in the panel even without a snapshot, and `RETRYING:`
     rather than `ERROR:` in `usage-cli status` (`UsageError.isRetrying`).
 29. [S][✓] Render SpendStatus (extra-usage spend line) — digest
-    carries it, TUI ignores it.
+    carries it, TUI ignores it. The panel's promotional credit row
+    (2026-12-24) is the line under it (`ui/extras.rs`).
 30. [S][✓] Color the header's `API n/Nh` from `apiBudgetFraction`
     (orange approaching, red at ceiling — app's refresh-button
     grammar).

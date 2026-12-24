@@ -599,6 +599,13 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
 - Picture it: `scripts/demo-digest.py --several --payment-due <file>`,
   then `--demo-digest <file> --snapshot <dir>` (the panel, strip and bar).
 
+## Under the meters
+
+- `CreditRows` (2026-12-24) draws what an account has beside its limits:
+  paid credits, then a promotional credit still running. Neither draws
+  nothing, the divider included. Stacked, each account's rows close its own
+  meter list. Picture it: `scripts/demo-digest.py --credit <file>`.
+
 ## The demo hatch
 
 - `scripts/demo-digest.py` marks every account's activity `scanned` (the
