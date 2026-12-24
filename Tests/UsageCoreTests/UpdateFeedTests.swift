@@ -26,35 +26,34 @@ struct UpdateFeedTests {
         #expect(release.assets.count == 2)
     }
 
-    @Test("the update asset is the versioned zip, never the checksums file")
-    func assetSelection() throws {
-        let release = try GitHubRelease.decode(from: Self.fixtureData())
-        let asset = try #require(release.updateAsset)
-
-        #expect(asset.name == "ClaudeUsage-0.87.0.zip")
-        #expect(asset.bytes == 6_234_881)
-        #expect(asset.downloadURL.hasSuffix("/ClaudeUsage-0.87.0.zip"))
-    }
-
-    @Test("the command line package on a release is never the app's update")
-    func commandLinePackageIsNotAnUpdate() throws {
-        let archive = "agent-usage-1.0.0-macos.tar.gz"
-        let release = GitHubRelease(
+    private func release(carrying names: [String]) -> GitHubRelease {
+        GitHubRelease(
             tag: "v1.0.0", pageURL: "https://example.com/r", publishedAt: nil,
-            assets: [.init(name: archive, downloadURL: "https://example.com/\(archive)", bytes: 1)])
-        #expect(release.updateAsset == nil)
+            assets: names.map { .init(name: $0, downloadURL: "https://example.com/\($0)", bytes: 1) })
     }
 
-    @Test("a release without the versioned name falls back to any zip")
-    func assetFallback() throws {
-        let json = """
-            {"tag_name": "v1.0.0", "html_url": "https://example.com/r",
-             "assets": [
-               {"name": "notes.txt", "browser_download_url": "https://example.com/n", "size": 1},
-               {"name": "app.zip", "browser_download_url": "https://example.com/z", "size": 2}]}
-            """
-        let release = try GitHubRelease.decode(from: Data(json.utf8))
-        #expect(release.updateAsset?.name == "app.zip")
+    @Test("the update asset is this version's disk image, whatever sits beside it")
+    func assetSelection() {
+        let release = self.release(carrying: [
+            "agent-usage-1.0.0-macos.tar.gz", "SHA256SUMS.txt", "AgentUsage-1.0.0.dmg",
+        ])
+        #expect(release.updateAsset?.name == "AgentUsage-1.0.0.dmg")
+    }
+
+    @Test(
+        "nothing else on a release is ever taken for the app",
+        arguments: [
+            "agent-usage-1.0.0-macos.tar.gz", "AgentUsage-1.0.0.zip", "app.zip",
+            "AgentUsage-0.9.0.dmg", "Other-1.0.0.dmg",
+        ])
+    func notAnUpdate(name: String) {
+        #expect(release(carrying: [name]).updateAsset == nil)
+    }
+
+    @Test("a release without the app offers nothing to install")
+    func noAsset() throws {
+        // A real one from the days a release carried a zip: no longer read.
+        #expect(try GitHubRelease.decode(from: Self.fixtureData()).updateAsset == nil)
 
         let bare = try GitHubRelease.decode(
             from: Data(#"{"tag_name": "v1.0.0", "html_url": "https://example.com/r"}"#.utf8))
@@ -80,9 +79,14 @@ struct UpdateFeedTests {
         let behind = UpdateChecker.card(from: release, currentVersion: "0.86.1", checkedAt: now)
         #expect(behind.updateAvailable)
         #expect(behind.latestVersion == "0.87.0")
-        #expect(behind.assetName == "ClaudeUsage-0.87.0.zip")
-        #expect(behind.assetURL?.hasSuffix(".zip") == true)
+        #expect(behind.assetURL == nil)
         #expect(behind.checkedAt == now)
+
+        let withApp = UpdateChecker.card(
+            from: self.release(carrying: ["AgentUsage-1.0.0.dmg"]), currentVersion: "0.86.1",
+            checkedAt: now)
+        #expect(withApp.assetName == "AgentUsage-1.0.0.dmg")
+        #expect(withApp.assetURL == "https://example.com/AgentUsage-1.0.0.dmg")
 
         // Equal and ahead both stay quiet — a dev build past the release
         // must not be offered a downgrade.
@@ -210,6 +214,40 @@ struct DistributionChannelTests {
             == UpdateFeed.latestURL(repository: AppIdentity.repository))
     }
 
+    @Test("a copy Homebrew placed is Homebrew's to update — by its link, not by its folder")
+    func homebrewFlavor() throws {
+        let root = try makeTree()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appending(path: "Applications/AgentUsage.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let prefix = root.appending(path: "homebrew")
+        let version = prefix.appending(path: "Caskroom/\(HomebrewCask.token)/1.0.0")
+        try FileManager.default.createDirectory(at: version, withIntermediateDirectories: true)
+        let record = version.appending(path: "AgentUsage.app")
+        func flavor() -> GitHubChannel.Flavor? {
+            (Distribution.channel(for: app, homebrewPrefixes: [prefix.path]) as? GitHubChannel)?.flavor
+        }
+
+        // Mid-upgrade Homebrew parks the old app itself there: not a link.
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: true)
+        #expect(flavor() == .releaseInstall)
+        try FileManager.default.removeItem(at: record)
+
+        try FileManager.default.createSymbolicLink(at: record, withDestinationURL: app)
+        #expect(flavor() == .homebrewCask)
+
+        // The person has another copy than the one Homebrew placed.
+        try FileManager.default.removeItem(at: record)
+        try FileManager.default.createSymbolicLink(
+            at: record, withDestinationURL: root.appending(path: "Elsewhere/AgentUsage.app"))
+        #expect(flavor() == .releaseInstall)
+
+        let channel = GitHubChannel(flavor: .homebrewCask)
+        #expect(!channel.canSelfInstall)
+        #expect(channel.updateFeedURL != nil)
+        #expect(channel.manualUpdateHint?.contains(HomebrewCask.upgradeCommand) == true)
+    }
+
     private func offer(asset: String?) -> AppUpdateCard {
         AppUpdateCard(
             latestVersion: "9.9.9", url: "\(AppIdentity.releasesPage)/tag/v9.9.9",
@@ -217,22 +255,17 @@ struct DistributionChannelTests {
             checkedAt: Date(), updateAvailable: true)
     }
 
-    @Test("a source-only release tells a standalone install to rebuild — there is nothing to download")
-    func sourceOnlyHint() {
-        let standalone = GitHubChannel(flavor: .releaseInstall)
-        let hint = standalone.manualUpdateHint(for: offer(asset: nil))
-        #expect(hint?.contains("v9.9.9") == true)
-        #expect(hint?.contains("rebuild") == true)
-        // A release that does carry an asset is the one-click path: no hint.
-        #expect(standalone.manualUpdateHint(for: offer(asset: "https://github.com/x.zip")) == nil)
-    }
-
-    @Test("a checkout keeps its own pull-and-rebuild hint whatever the release carries")
-    func checkoutHintUnchanged() {
-        let checkout = GitHubChannel(flavor: .sourceCheckout(root: URL(filePath: "/nonexistent")))
-        #expect(checkout.manualUpdateHint(for: offer(asset: nil)) == checkout.manualUpdateHint)
-        #expect(checkout.manualUpdateHint(for: offer(asset: "https://github.com/x.zip"))
-            == checkout.manualUpdateHint)
+    @Test(
+        "a release without the app is offered only to a copy that can build it",
+        arguments: [
+            (GitHubChannel.Flavor.releaseInstall, false),
+            (.homebrewCask, false),
+            (.sourceCheckout(root: URL(filePath: "/nonexistent")), true),
+        ])
+    func offers(flavor: GitHubChannel.Flavor, withoutTheApp: Bool) {
+        let channel = GitHubChannel(flavor: flavor)
+        #expect(channel.offers(offer(asset: "https://github.com/AgentUsage-9.9.9.dmg")))
+        #expect(channel.offers(offer(asset: nil)) == withoutTheApp)
     }
 
     @Test("bare executables belong to no channel at all")

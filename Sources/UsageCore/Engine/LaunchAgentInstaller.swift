@@ -42,11 +42,14 @@ public enum LaunchAgentInstaller {
     public enum InstallError: Error, CustomStringConvertible {
         case plistWrite(String)
         case bootstrap(String)
+        /// The binary sits where it can't stay (`BundleLocation`).
+        case temporaryLocation
 
         public var description: String {
             switch self {
             case .plistWrite(let detail): "cannot write launch agent plist: \(detail)"
             case .bootstrap(let detail): "launchctl bootstrap failed: \(detail)"
+            case .temporaryLocation: EnsureOutcome.temporaryLocation.description
             }
         }
     }
@@ -74,6 +77,7 @@ public enum LaunchAgentInstaller {
         binary: URL, runner: CommandRunner = launchctl,
         sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     ) throws {
+        guard !BundleLocation.isTemporary(binary) else { throw InstallError.temporaryLocation }
         let data: Data
         do {
             data = try plistData(binary: binary)
@@ -216,6 +220,9 @@ public enum LaunchAgentInstaller {
         case disabled
         /// No usaged binary could be located to point launchd at.
         case binaryNotFound
+        /// The caller's binary is on a disk image or a path macOS made up for
+        /// one launch: registered, it would point launchd at nothing.
+        case temporaryLocation
         /// Fresh registration (or repair/repoint) written and bootstrapped.
         case installed(String)
         /// Plist was fine but the agent wasn't loaded — bootstrapped it.
@@ -234,6 +241,7 @@ public enum LaunchAgentInstaller {
             switch self {
             case .disabled: "auto-install disabled (daemonAutoInstall=false)"
             case .binaryNotFound: "no usaged binary found — reinstall Agent Usage"
+            case .temporaryLocation: "opened from a disk image or Downloads — move Agent Usage to Applications first"
             case .installed(let path): "installed → \(path)"
             case .started: "started (was installed but not loaded)"
             case .upgraded: "restarted into the current build"
@@ -344,6 +352,11 @@ public enum LaunchAgentInstaller {
         runner: CommandRunner = launchctl
     ) -> EnsureOutcome {
         let resolved = binary ?? embeddedBinary()
+        // Before anything is asked of launchd: this copy may neither claim the
+        // agent nor heal it. (The opt-out still answers first.)
+        if let resolved, autoInstallAllowed(defaults: defaults), BundleLocation.isTemporary(resolved) {
+            return .temporaryLocation
+        }
         let target = installedTarget()
         let targetExists = target.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         let published = publishedIdentity(bundleID: bundleID)
@@ -420,7 +433,10 @@ public enum LaunchAgentInstaller {
         else { return nil }
         for app in apps {
             let url = app.appending(path: "Contents/MacOS/usaged")
-            if FileManager.default.fileExists(atPath: url.path) { return url }
+            // A mounted disk image's copy is known to LaunchServices too.
+            if FileManager.default.fileExists(atPath: url.path), !BundleLocation.isTemporary(url) {
+                return url
+            }
         }
         return nil
     }
@@ -429,8 +445,13 @@ public enum LaunchAgentInstaller {
 
     /// What launchd is told to run, and how. `ProcessType` is the priority
     /// class (launchd.plist(5)); see `processType`.
+    ///
+    /// An installed app's engine also names the app (`AssociatedBundleIdentifiers`,
+    /// which launchd.plist(5) asks of an app that installs its own plist), so
+    /// System Settings → Login Items can list it as Agent Usage rather than
+    /// under whoever signed it. Not a checkout's: its plist stays as it was.
     public static func plistDictionary(binary: URL) -> [String: Any] {
-        [
+        var plist: [String: Any] = [
             "Label": label,
             "ProgramArguments": [binary.path],
             "RunAtLoad": true,
@@ -438,6 +459,10 @@ public enum LaunchAgentInstaller {
             "ThrottleInterval": 10,
             "ProcessType": processType,
         ]
+        if BundleLocation.installedApp(of: binary) != nil {
+            plist["AssociatedBundleIdentifiers"] = [AppIdentity.bundleID]
+        }
+        return plist
     }
 
     /// Interactive, since 2026-11-21 (measured; docs/DAEMON.md "Priority").

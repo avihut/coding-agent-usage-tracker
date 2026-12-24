@@ -114,12 +114,12 @@ public struct GitHubRelease: Sendable, Equatable {
         tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
     }
 
-    /// The zip the one-click flow downloads: the versioned name our dist
-    /// pipeline publishes when present, else any zip, else nothing (the UI
-    /// then links the release page instead).
+    /// The disk image the one-click flow downloads, by its exact name
+    /// (package-app.sh writes it), else nothing — the UI then says so. Never
+    /// "any archive": through 0.103.0 any .zip on a release was taken for the
+    /// app, which is why no release may ever carry one.
     public var updateAsset: Asset? {
-        assets.first { $0.name == "AgentUsage-\(version).zip" }
-            ?? assets.first { $0.name.hasSuffix(".zip") }
+        assets.first { $0.name == "AgentUsage-\(version).dmg" }
     }
 
     public static func decode(from data: Data) throws -> GitHubRelease {

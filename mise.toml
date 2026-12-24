@@ -44,7 +44,7 @@ run = [
 ]
 
 [tasks.dist]
-description = "Build a universal, signed, zipped app to carry to another Mac of your own (the app is never published)"
+description = "Build a universal, signed, zipped app to carry to another Mac of your own (never published; what is, is package-app's image)"
 run = "scripts/dist.sh"
 
 [tasks.package]
@@ -55,8 +55,24 @@ run = "scripts/package-cli.sh"
 description = "Install the built package with Homebrew, upgrade and uninstall it (CI only: it replaces the running engine)"
 run = "scripts/test-package.sh"
 
+[tasks.package-app]
+description = "Build the app's disk image + Homebrew cask into dist/: signed with a Developer ID, notarized by Apple (--unnotarized: ad-hoc, nothing leaves the machine) — publishes nothing"
+run = "scripts/package-app.sh"
+
+[tasks.verify-app]
+description = "Check that a built disk image is fit to publish (args: dmg [--notarized])"
+run = "scripts/verify-app.sh"
+
+[tasks.test-app-package]
+description = "Install the app's image with Homebrew and by hand, upgrade, update and uninstall it (CI only: it replaces the running app and engine)"
+run = "scripts/test-app-package.sh"
+
+[tasks.notary-login]
+description = "Once per Mac: save the Apple notary login in the keychain, for package-app and publish (asks; run it yourself)"
+run = "scripts/notary-login.sh"
+
 [tasks.publish]
-description = "Publish the current tagged version as a GitHub release — the tag's notes; release.yml then builds and attaches the command line package"
+description = "Publish the current tagged version: build, sign and notarize the app here, then the GitHub release; release.yml adds the command line package and the Homebrew tap (--rehearse: nothing on GitHub; --without-app)"
 run = "scripts/publish.sh"
 
 [tasks.app]

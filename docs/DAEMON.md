@@ -102,16 +102,29 @@ engine runs, and the app's launch claims it as it claims any other.
   `mise run daemon -- install` would register a debug build.
 - THE ENGINE FOLLOWS ITS PACKAGE (`InstallWatch`), because Homebrew runs
   nothing of ours on upgrade or uninstall, and `ensure` rightly leaves a live
-  engine alone. Once a minute it looks at its registered path: another
-  build, seen twice → it exits and launchd starts the new one; nothing there
-  five times running → it removes its own launch agent. The opt-out isn't
-  touched, so installing again works like the first time. An engine inside an
-  app bundle never does this — the app's launch converges it — nor does one
-  launchd wasn't told to run. If the Mac restarts between `brew uninstall` and
-  the fifth look, the agent is left pointing at nothing;
-  `agent-usage daemon uninstall` first is the clean way out, and what the
-  formula's caveats say. `installWatchSeconds` in the app's defaults domain
-  shortens the look for a drill.
+  engine alone. Once a minute it looks at its registered path: another build,
+  seen twice → it exits and launchd starts the new one; nothing there five
+  times running → it removes its own launch agent. The opt-out isn't touched,
+  so installing again works like the first time. An INSTALLED app's engine
+  does the same (2026-12-24, with the app's cask), and so does the app itself:
+  it reopens into the new build, and quits when its bundle is gone — unless the
+  very same build is installed somewhere else, which is the app having been
+  moved: then it reopens from there. An older copy is never opened. Never one
+  built in a git checkout, whose bundle `mise run bundle` replaces without
+  meaning to restart anything, nor one launchd wasn't told to run. If the Mac
+  restarts between `brew uninstall` and the fifth look, the agent is left
+  pointing at nothing; `agent-usage daemon uninstall` first is the clean way
+  out, and what the formula's caveats say — to people without the app only,
+  because that verb's opt-out is shared and would switch the app's engine off
+  too. `installWatchSeconds` in the app's defaults domain shortens the look
+  for a drill.
+- NOTHING IS REGISTERED FROM A PLACE THAT GOES AWAY (`BundleLocation`): opened
+  from its disk image, or from Downloads, where macOS runs it at a made-up
+  read-only path, the app hosts the engine itself, claims and heals no agent,
+  offers no update, and its panel says to move it to Applications.
+- AN INSTALLED APP'S PLIST NAMES THE APP (`AssociatedBundleIdentifiers`), so
+  System Settings can list the engine under Agent Usage. A checkout's plist is
+  what it always was.
 - SETTINGS live in the app's domain whichever tool asks (`AppDefaults`). A
   bare binary's `.standard` is a domain named after the process: through
   0.103.0 `usage-cli daemon uninstall` run outside the bundle saved its

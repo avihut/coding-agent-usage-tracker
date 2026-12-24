@@ -1,4 +1,5 @@
 import Foundation
+import MachO
 import Testing
 @testable import UsageCore
 
@@ -133,12 +134,62 @@ import Testing
         #expect(watch.note(.missing) == .retire)
     }
 
-    @Test func onlyAPackagedEngineLaunchdRunsIsWatched() {
+    @Test func onlyAnInstalledEngineLaunchdRunsIsWatched() throws {
         let packaged = URL(fileURLWithPath: "/opt/homebrew/opt/agent-usage/libexec/usaged")
         let app = URL(fileURLWithPath: "/Applications/AgentUsage.app/Contents/MacOS/usaged")
         #expect(InstallWatch.watched(own: packaged, registered: packaged) == packaged)
-        #expect(InstallWatch.watched(own: app, registered: app) == nil)
+        #expect(InstallWatch.watched(own: app, registered: app) == app)
         #expect(InstallWatch.watched(own: packaged, registered: app) == nil)
         #expect(InstallWatch.watched(own: packaged, registered: nil) == nil)
+        #expect(InstallWatch.watched(own: app, registered: nil) == nil)
+
+        // A checkout's build is replaced by every `mise run bundle`.
+        let repo = FileManager.default.temporaryDirectory.appending(path: "watch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try FileManager.default.createDirectory(
+            at: repo.appending(path: ".git"), withIntermediateDirectories: true)
+        let built = repo.appending(path: "AgentUsage.app/Contents/MacOS/usaged")
+        #expect(InstallWatch.watched(own: built, registered: built) == nil)
+    }
+
+    /// The least a file needs to name its build: a 64-bit header and `LC_UUID`.
+    private static func program(build: UInt8) -> Data {
+        let header: [UInt32] = [MH_MAGIC_64, UInt32(CPU_TYPE_ARM64), 0, UInt32(MH_EXECUTE), 1, 24, 0, 0]
+        let command: [UInt32] = [UInt32(LC_UUID), 24]
+        return (header + command).reduce(into: Data()) { data, word in
+            withUnsafeBytes(of: word) { data.append(contentsOf: $0) }
+        } + Data(repeating: build, count: 16)
+    }
+
+    /// The app disappeared: only the very same build, installed somewhere
+    /// else, is the app having been moved.
+    @Test func onlyTheSameBuildElsewhereIsAMove() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "moved-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func app(_ folder: String, build: UInt8?) throws -> URL {
+            let app = root.appending(path: "\(folder)/AgentUsage.app")
+            let programs = app.appending(path: "Contents/MacOS")
+            try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
+            if let build {
+                try Self.program(build: build).write(to: programs.appending(path: "AgentUsage"))
+            }
+            return app
+        }
+        let home = root.appending(path: "Applications/AgentUsage.app")
+        let binary = home.appending(path: "Contents/MacOS/AgentUsage")
+        let kept = try app("Old", build: 1)
+        let hollow = try app("Hollow", build: nil)
+        let trashed = try app(".Trash", build: 2)
+        let watch = InstallWatch(running: BuildIdentity.of(
+            binary: trashed.appending(path: "Contents/MacOS/AgentUsage")))
+        #expect(watch.movedApp(from: binary, among: []) == nil)
+        #expect(watch.movedApp(from: binary, among: [home, kept, hollow, trashed]) == nil)
+
+        let moved = try app("Elsewhere", build: 2)
+        #expect(watch.movedApp(from: binary, among: [home, kept, hollow, trashed, moved]) == moved)
+        // Itself is not somewhere else, and an unknown build matches nothing.
+        #expect(watch.movedApp(
+            from: moved.appending(path: "Contents/MacOS/AgentUsage"), among: [moved]) == nil)
+        #expect(InstallWatch(running: nil).movedApp(from: binary, among: [hollow, moved]) == nil)
     }
 }

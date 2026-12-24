@@ -135,6 +135,8 @@ struct UsagePanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    // About the app, so above everything that is an account's.
+                    if MoveToApplicationsNotice.isNeeded { MoveToApplicationsNotice() }
                     VStack(alignment: .leading, spacing: 12) {
                         AccountStrip(
                             registry: registry, form: accountForm,
@@ -728,9 +730,8 @@ struct UsagePanelView: View {
                         }
                         .disabled(AppUpdater.shared.isBusy)
                     } else {
-                        // A checkout build can't swap itself, and a
-                        // source-only release has nothing to swap in; the
-                        // Settings card carries the how.
+                        // Homebrew's copy and a checkout's aren't the app's
+                        // to swap; the Settings card carries the how.
                         Button("Version \(update.latestVersion) available…") {
                             onOpenSettings(nil)
                         }
@@ -760,11 +761,12 @@ struct UsagePanelView: View {
     }
 
     /// The update chip's card, or nil while there is nothing to whisper
-    /// about: no card, nothing newer, a version the user skipped, or a
+    /// about: no card, nothing newer, a release this copy can't have (one
+    /// without the app), a version the user skipped, or a
     /// release this build already IS (the daemon lags one relaunch behind
     /// right after an update, and its card must not re-offer it).
     private var visibleUpdate: AppUpdateCard? {
-        guard let card = store.appUpdate, card.updateAvailable,
+        guard let card = store.appUpdate, card.updateAvailable, store.offers(card),
               card.latestVersion != AppIdentity.version,
               card.latestVersion != skippedUpdateVersion
         else { return nil }
@@ -775,7 +777,7 @@ struct UsagePanelView: View {
     /// the version label it would change. On a self-installing channel one
     /// click runs the whole install — spinner while it runs, amber with the
     /// reason on hover after a failure, clicking again retries. On a
-    /// channel that only informs (a source checkout) the same arrow opens
+    /// channel that only informs (Homebrew, a source checkout) the same arrow opens
     /// Settings, where the card says how updating works here.
     @ViewBuilder private var updateControl: some View {
         if let update = visibleUpdate {
@@ -790,7 +792,7 @@ struct UsagePanelView: View {
                         .foregroundStyle(store.style.accentColor)
                 }
                 .buttonStyle(.borderless)
-                .help("Version \(update.latestVersion) is available — this build updates from its checkout; click for how")
+                .help("Version \(update.latestVersion) is available — click for how to update")
             }
         }
     }

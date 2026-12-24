@@ -311,8 +311,14 @@ final class UsageStore {
         return Distribution.allowsSelfInstall(bundleURL: Bundle.main.bundleURL)
     }
 
+    /// Whether this copy can move to `release` at all, by whatever way it
+    /// updates — what decides if the release is announced.
+    func offers(_ release: AppUpdateCard) -> Bool {
+        distribution?.offers(release) ?? (release.assetURL != nil)
+    }
+
     /// Whether THIS release may be one-click installed: the install's word
-    /// above, and an asset to install — a source-only release has none, and
+    /// above, and an asset to install — a release without the app has none, and
     /// offering "Update to X…" for it would promise a swap that can't happen.
     func canSelfInstall(_ release: AppUpdateCard) -> Bool {
         updateCanSelfInstall && release.assetURL != nil
