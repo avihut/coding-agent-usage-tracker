@@ -41,7 +41,7 @@ struct GeminiProviderTests {
     func pacificReset() throws {
         let captured = try #require(
             FlexibleISO8601.date(from: "2026-08-15T10:00:00.000Z"))
-        let reset = try #require(GeminiMeterBuilder.nextPacificMidnight(after: captured))
+        let reset = try #require(GeminiQuotaDay.containing(captured)?.end)
         // 10:00Z on Aug 15 is 03:00 PDT; the next midnight PDT is
         // Aug 16 00:00 PDT = Aug 16 07:00Z.
         #expect(reset == FlexibleISO8601.date(from: "2026-08-16T07:00:00.000Z"))
@@ -132,7 +132,7 @@ struct GeminiProviderTests {
 
 /// A temp `~/.gemini/tmp`-shaped tree: one project hash with a prompt log
 /// and chat session headers.
-private struct GeminiFixture {
+struct GeminiFixture {
     let root: URL
     private let project: URL
 
@@ -153,6 +153,11 @@ private struct GeminiFixture {
         }
         let json = "[\(records.joined(separator: ","))]"
         try Data(json.utf8).write(to: project.appending(path: "logs.json"))
+    }
+
+    func writeLog(prompts: [Date]) throws {
+        let formatter = ISO8601DateFormatter()
+        try writeLog(entries: prompts.map { (formatter.string(from: $0), "user") })
     }
 
     func writeSession(name: String, startTime: String) throws {
