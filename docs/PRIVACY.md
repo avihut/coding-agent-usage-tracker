@@ -266,7 +266,7 @@ app keeps numbers:
 
 - **For good, per day and model:** the count of messages and prompts, and the
   tokens of each kind (input, output, cache reads and writes).
-- **For at most 56 days, per minute and model:** the tokens of each kind,
+- **For 56 days, per minute and model:** the tokens of each kind,
   which past limit windows are drawn from. A minute stops counting when it
   is 56 days old. Once a day, while the app or its daemon runs, such minutes
   are deleted from the disk, for every account it meters, in use or not. So
