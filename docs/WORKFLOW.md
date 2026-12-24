@@ -15,7 +15,7 @@ showing work.
 ```sh
 mise run app    # build + bundle + sign + launch the menu bar app
 mise run test   # unit tests
-mise run cli    # build + sign + run the CLI debug tool (prints raw JSON)
+mise run cli    # build + sign usage-cli, run its debug fetch (prints raw JSON)
 mise run bundle # assemble + sign the .app without launching it
 ```
 
@@ -251,7 +251,8 @@ lists the full catalog, including the AX verification pair
   is how a branch cut under the OLD ritual still lands correctly.
   IT NEVER PUSHES. Reading the release and then (1) `git push origin main
   vX.Y.Z`; (2) `mise run publish` — the GitHub release from the tag's notes,
-  NO binary (see Distribution); installs see it on their next 6h check and
+  which starts release.yml: the command line package (see Distribution);
+  installs of the app see it on their next 6h check and
   say "pull and rebuild" — stay a human step, and `release-check`
   (pre-push) is the backstop if the hook ever leaves a release half made
   (post-merge warns, never rolls back). Tags and commits GPG-sign by config,
@@ -310,7 +311,30 @@ notes alone).
 
 ## Distribution and self-update
 
-- RELEASES CARRY NO BINARY (2026-09-20, maintainer's decision: without a
+- THE COMMAND LINE PACKAGE IS THE ONE BINARY PUBLISHED (2026-12-24,
+  maintainer's decision; amends the entry below, which still holds for the
+  app). `brew install avihut/tap/agent-usage` installs `agent-usage` (the
+  usage-cli binary; `usage-cli` stays as a second name), `usage-tui` and
+  `usaged`, universal. WHY IT NEEDS NO DEVELOPER ID: Gatekeeper judges
+  quarantined files, and Homebrew quarantines casks, not formulae — so
+  ad-hoc signatures run. The same archive downloaded with a browser is
+  quarantined and refused; Homebrew is the one supported way in.
+  THE STEPS: `mise run publish` creates the release → release.yml checks the
+  tag against AppIdentity, runs `mise run package`, attests the archive,
+  attaches it, then writes `Formula/agent-usage.rb` to avihut/homebrew-tap
+  with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token: that
+  repository, Contents read and write, nothing else). Re-run a failed job
+  from the Actions page; every step can run twice. Started by hand the
+  workflow builds and publishes nothing.
+  THE ARCHIVE IS NEVER A .zip: `GitHubRelease.updateAsset` falls back to any
+  zip on the release, so every standalone app would offer the command line
+  tools as its own next version (`UpdateFeedTests` holds it).
+  TESTED ON A CLEAN MAC in CI's `package` job (`mise run test-package`):
+  install, engine, upgrade, uninstall, opt-out. That script refuses to run
+  anywhere else, because it registers the real launch agent.
+  THE DASHBOARD'S VERSION comes from AppIdentity.swift through
+  `tui/build.rs`, so nothing has to bump the crate (#11).
+- RELEASES CARRY NO APP (2026-09-20, maintainer's decision: without a
   paid Developer ID and notarization, "download it, compile it with your own
   ID, and run it"). An Apple Development signature is one Gatekeeper REJECTS
   on any other Mac (`spctl -a` on the v0.100.1 zip: rejected), so the 31
@@ -351,7 +375,7 @@ notes alone).
   `updateFeedURL` override forces install-mode through both — the drill's
   staged bundle sits inside the checkout by construction.
 - The engine's `UpdateChecker` (UsageCore/Update/) polls
-  `api.github.com/repos/avihut/coding-agent-usage-tracker/releases/latest`
+  `api.github.com/repos/avihut/agent-usage/releases/latest`
   every 6h (conditional GET, honest UA — GitHub refuses UA-less requests)
   and publishes `LiveState.appUpdate`. It runs whenever the install's
   channel declares a feed — both GitHub flavors, so the dev worktree now
@@ -386,7 +410,7 @@ notes alone).
 
 ## Carrying a build to another Mac of your own
 
-Releases carry no binary, so there is nothing to download: the ordinary
+Releases carry no app, so there is nothing to download: the ordinary
 route on any Mac is the [README's install](../README.md#install) — clone,
 `mise run app`, signed with that machine's own identity — which sidesteps
 Gatekeeper entirely. `mise run dist` is the private alternative for a Mac
@@ -495,7 +519,7 @@ newer version is tagged, and the way to get it is another `mise run dist`.
   their `ClaudeUsage-<version>.zip` asset names — they are records of real
   releases, not names of this app. `SignerPin` will refuse a one-click
   update ACROSS the rename (the designated requirement names the old
-  identifier) — moot while releases carry no binary, and correct anyway.
+  identifier) — moot while releases carry no app, and correct anyway.
 - OPEN SOURCE (2026-09-20, after the first outside PR): MIT `LICENSE`,
   `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting),
   Dependabot with a 7-day cooldown. WORKFLOWS are hardened on purpose —

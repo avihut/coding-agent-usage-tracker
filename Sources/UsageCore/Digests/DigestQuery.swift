@@ -152,7 +152,7 @@ public enum DigestQuery {
         profiles: [Profile] = [], homes: [ProfileSelector.Homes] = []
     ) -> QueryOutput {
         guard let noun = arguments.first else {
-            return badQuery("no noun given — usage-cli <noun> [selector] [field] [flags]")
+            return badQuery("no noun given — \(CommandName.current) <noun> [selector] [field] [flags]")
         }
         guard nouns.contains(noun) else {
             return badQuery("unknown noun '\(noun)'")

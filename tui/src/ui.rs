@@ -1234,7 +1234,7 @@ fn header<'a>(
             }
             Freshness::EngineOffline => {
                 status.push(Span::styled(
-                    "engine offline — start: usage-cli daemon start",
+                    "engine offline — start: agent-usage daemon install",
                     style(CRITICAL),
                 ));
                 return status;
@@ -2467,7 +2467,7 @@ fn render_offline(frame: &mut Frame, area: Rect, app: &App, busy: bool) {
         )
     } else {
         format!(
-            "no live-state digest at\n{}\n\nlaunch the menu bar app, or: usage-cli daemon start",
+            "no live-state digest at\n{}\n\nopen the menu bar app, or run: agent-usage daemon install",
             app.digest_path.display()
         )
     };
@@ -3179,10 +3179,10 @@ mod tests {
         let now = OffsetDateTime::now_utc();
         let busy = rendered(&mut app, now, 80, 12);
         assert!(busy.contains("engine busy — starting…"), "{busy}");
-        assert!(!busy.contains("launch the menu bar app"), "{busy}");
+        assert!(!busy.contains("open the menu bar app"), "{busy}");
         holder.unlock().unwrap();
         let offline = rendered(&mut app, now, 80, 12);
-        assert!(offline.contains("launch the menu bar app"), "{offline}");
+        assert!(offline.contains("open the menu bar app"), "{offline}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

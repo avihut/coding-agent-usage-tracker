@@ -81,16 +81,22 @@ destination.
 
 ### Fourth network destination: this app's own releases
 
-Every install checks this repository's newest GitHub release every six hours —
+The app, or the engine it carries, checks this repository's newest GitHub
+release every six hours —
 one anonymous conditional GET of
-`api.github.com/repos/avihut/coding-agent-usage-tracker/releases/latest` on a
+`api.github.com/repos/avihut/agent-usage/releases/latest` on a
 cookie-less session, nothing identifying beyond the public repo path. When a
 newer version exists, a small accent arrow appears beside the version label
 in the panel footer, and Settings → General says how to get it: `git pull`
 and a rebuild. Settings → General governs the check: check now, automatic
 checks off, or skip a version.
 
-Releases carry no binary (2026-09-20 — see the [README](../README.md#install)),
+The command line package never makes this request (2026-12-24): Homebrew
+installed it and `brew upgrade` updates it, so its engine has no feed to read.
+Installing and upgrading are Homebrew's own requests, to GitHub, on your
+command.
+
+Releases carry no app (2026-09-20 — see the [README](../README.md#install)),
 so that is the whole story today. The one-click path is still in the code and
 dormant: for an app living outside a git checkout, a release that DID carry a
 zip would be downloaded on a click (from `github.com`, redirecting to GitHub's

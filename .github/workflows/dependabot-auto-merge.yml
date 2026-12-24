@@ -50,7 +50,7 @@ jobs:
     # Dependabot-opened PR that Dependabot itself (re)pushes, both are
     # dependabot[bot]. All four conditions are GitHub-controlled values.
     if: >-
-      github.repository == 'avihut/coding-agent-usage-tracker' &&
+      github.repository_owner == 'avihut' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.actor == 'dependabot[bot]' &&
       github.event.pull_request.base.ref == 'main'

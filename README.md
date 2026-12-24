@@ -1,10 +1,10 @@
 # Agent Usage
 
-[![CI](https://github.com/avihut/coding-agent-usage-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/avihut/coding-agent-usage-tracker/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/tag/avihut/coding-agent-usage-tracker?label=release&sort=semver)](https://github.com/avihut/coding-agent-usage-tracker/releases)
+[![CI](https://github.com/avihut/agent-usage/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/avihut/agent-usage/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/tag/avihut/agent-usage?label=release&sort=semver)](https://github.com/avihut/agent-usage/releases)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-blue)
 ![Swift 6](https://img.shields.io/badge/Swift-6-orange)
-[![License: MIT](https://img.shields.io/github/license/avihut/coding-agent-usage-tracker)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/avihut/agent-usage)](LICENSE)
 
 How much of your coding agents' plan limits you have used, and when you will
 run out — in the macOS menu bar, in a terminal dashboard, and from a script.
@@ -24,35 +24,47 @@ the Claude app's Settings → Usage), with Codex and Antigravity CLI beside it
   hit it, each agent drawn the way you choose (digits, bars, rings, a dot); a
   panel with reset times, run-out forecasts, a usage heatmap and a per-model
   token and cost breakdown. Several accounts, one meter each.
-- **`usage-tui`** — the same dashboard in a terminal pane, down to a one-line
-  strip, plus `usage-tui --status` for the tmux status bar.
-- **`usage-cli`** — every number as text or JSON, for status lines and scripts.
+- **`agent-usage`** — the same dashboard in a terminal pane, down to a one-line
+  strip, plus `agent-usage tui --status` for the tmux status bar.
+- **`agent-usage limits`**, `cost`, `sessions`… — every number as text or JSON,
+  for status lines and scripts.
 
-![usage-tui: limits, today's activity, per-model cost and the usage heatmap](docs/media/tui.gif)
+![The terminal dashboard: limits, today's activity, per-model cost and the usage heatmap](docs/media/tui.gif)
 
-![usage-cli: limits, models, sessions and a status-line segment](docs/media/cli.gif)
+![The command line: limits, models, sessions and a status-line segment](docs/media/cli.gif)
 
 Everything pictured is synthetic data (`mise run media` re-makes it all).
 
 ## Install
 
-There is no download: the app you run is one your own Mac built and signed.
-You need macOS 15+, Xcode (Swift 6) and [mise](https://mise.jdx.dev) — and no
-Apple developer account.
+macOS 15 or later. Sign in to Claude Code first: Agent Usage finds that sign-in
+on its own and never asks for a password or a Keychain approval.
+
+**In the terminal** — the dashboard, the commands and the background engine:
 
 ```sh
-git clone https://github.com/avihut/coding-agent-usage-tracker.git
-cd coding-agent-usage-tracker
-mise trust && mise run setup   # pinned tools, the TUI's crates, the git hooks
-mise run app                   # build, sign and launch the menu bar app
-mise run tui                   # the terminal dashboard
+brew install avihut/tap/agent-usage
+agent-usage
 ```
 
-Sign in to Claude Code first; the app finds that sign-in on its own and never
-asks for a password or a Keychain approval. To update, `git pull` and
-`mise run app` again — the app tells you when a new version is tagged.
-[Signing](docs/WORKFLOW.md#signing) covers the free certificate that makes
-rebuilds quieter.
+The first run sets up the engine, a launch agent that keeps the numbers
+current. `brew upgrade` updates everything. To remove it, run
+`agent-usage daemon uninstall`, then `brew uninstall agent-usage`.
+
+**In the menu bar** — the app has no download yet; your own Mac builds and signs
+it. That takes Xcode (Swift 6) and [mise](https://mise.jdx.dev), and no Apple
+developer account:
+
+```sh
+git clone https://github.com/avihut/agent-usage.git
+cd agent-usage
+mise trust && mise run setup   # pinned tools, the TUI's crates, the git hooks
+mise run app                   # build, sign and launch the menu bar app
+```
+
+To update, `git pull` and `mise run app` again — the app tells you when a new
+version is tagged. [Signing](docs/WORKFLOW.md#signing) covers the free
+certificate that makes rebuilds quieter.
 
 ## Privacy
 

@@ -14,8 +14,9 @@
 #     read-only token and no secrets, and there are no secrets here to reach.
 #   - every action pinned to a full commit SHA (the repo setting requires it).
 #   - nothing from the event is interpolated into a shell line.
-# This workflow builds and tests. It never signs, bundles or publishes —
-# releases carry no binary (README → Install).
+# This workflow builds and tests; it publishes nothing. The `package` job
+# builds the command line package a release would ship and installs it on its
+# own clean Mac — release.yml is what publishes one.
 name: CI
 
 on:
@@ -100,6 +101,26 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: mise run digest-freeze-tui -- "origin/$BASE_REF"
 
+  package:
+    name: "Command line package: build + Homebrew install"
+    # Not a half of `mise run gate`: a universal release build is too slow for
+    # a local gate, and the install test registers the real launch agent, so it
+    # only ever runs on a machine that is thrown away.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: mise run package
+        run: mise run package
+
+      - name: mise run test-package
+        run: mise run test-package
+
   # The one required status check. Fans in every job above and fails if any
   # of them failed or was cancelled. `if: always()` is load-bearing — with
   # `!cancelled()` a cancelled run would leave this job skipped, and a skipped
@@ -111,6 +132,7 @@ jobs:
       - lint
       - swift
       - tui
+      - package
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

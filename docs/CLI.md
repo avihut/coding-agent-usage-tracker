@@ -1,4 +1,14 @@
-# usage-cli
+# agent-usage (usage-cli)
+
+`agent-usage` is the command; `usage-cli`, its name through 0.103.0, is the
+same binary under its old name, and the one these notes use. Everything
+below works under both, and each prints the name it was called by.
+
+With nothing after it, in a terminal, it opens the dashboard (`agent-usage tui
+…` passes arguments on to `usage-tui`); anywhere else it prints the usage text
+and exits 19. The debug fetch that the bare command was through 0.103.0 is
+`usage-cli fetch` (`mise run cli`): the only mode that reads a credential or
+makes a request, so it never runs by accident.
 
 The scriptable face. Everything here is answered from the digest or, for
 the deep verbs, from artifacts on disk — never from the network, never
@@ -41,8 +51,8 @@ Mac its view IS that account's, so 28 applies there too.
   to a field, exit 19). ROUTING: CLI modes are argv[1] ONLY — a flag
   VALUE spelled "state" must never hijack — and everything else past
   argv[0] goes to DigestQuery, so an unknown noun exits 19 and NEVER
-  falls through to the credentialed bare fetch (which survives only as
-  the zero-argument debug invocation). That routing gate lives in the
+  falls through to the credentialed fetch (which answers only to its own
+  name, `fetch`, since 2026-12-24). That routing gate lives in the
   executable target where no unit test reaches — re-verify live after
   touching main(). Numbers: every
   float on stdout routes through JSONEncoder — NSNumber.stringValue and

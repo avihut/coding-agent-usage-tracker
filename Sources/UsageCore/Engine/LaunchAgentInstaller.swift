@@ -3,7 +3,7 @@ import Foundation
 
 /// The one sanctioned launch-agent registration (spec §10): writes and
 /// bootstraps `io.github.avihut.usaged`, pointing launchd at the usaged binary
-/// embedded in AgentUsage.app.
+/// embedded in AgentUsage.app, or at the command line package's.
 ///
 /// Since the 2026-08-16 re-amendment, installation is automatic for
 /// convenience: the app converges the agent at launch and the TUI asks
@@ -121,11 +121,13 @@ public enum LaunchAgentInstaller {
         return result
     }
 
-    /// Boots the agent out and removes the plist. Flag handling is the
+    /// Removes the plist and boots the agent out — in that order, because an
+    /// engine whose package was uninstalled (`InstallWatch`) removes itself:
+    /// the bootout ends the process that asked for it. Flag handling is the
     /// caller's: user-initiated paths also set the sticky opt-out.
     public static func uninstall(runner: CommandRunner = launchctl) {
-        _ = runner(["bootout", "gui/\(getuid())/\(label)"])
         try? FileManager.default.removeItem(at: plistURL)
+        _ = runner(["bootout", "gui/\(getuid())/\(label)"])
     }
 
     /// The agent under the label it carried through 0.101.0. Booted out and
@@ -231,7 +233,7 @@ public enum LaunchAgentInstaller {
         public var description: String {
             switch self {
             case .disabled: "auto-install disabled (daemonAutoInstall=false)"
-            case .binaryNotFound: "no usaged binary found — is AgentUsage.app installed?"
+            case .binaryNotFound: "no usaged binary found — reinstall Agent Usage"
             case .installed(let path): "installed → \(path)"
             case .started: "started (was installed but not loaded)"
             case .upgraded: "restarted into the current build"
@@ -394,6 +396,16 @@ public enum LaunchAgentInstaller {
     }
 
     // MARK: - Locating the binary
+
+    /// The engine a hand-typed `daemon install` registers: the app named by
+    /// `--app`, else the one installed beside the command itself (its package
+    /// or its app bundle), else whatever app LaunchServices knows.
+    public static func engineBinary(
+        appOverride: String? = nil, sibling: URL? = InstalledBinary.sibling("usaged")
+    ) -> URL? {
+        if appOverride != nil { return embeddedBinary(appOverride: appOverride) }
+        return sibling ?? embeddedBinary()
+    }
 
     /// The embedded engine binary inside the installed app. LaunchServices
     /// knows where the app lives; `appOverride` serves unregistered copies.

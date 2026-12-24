@@ -29,10 +29,19 @@ vulnerability — for example:
 
 ## Supported versions
 
-Only the newest tagged version. There are no binaries to patch — every
-install is built from source, so the fix is a new tag and a rebuild.
+Only the newest tagged version: the fix is a new release, which reaches the
+command line package through `brew upgrade` and the app through a rebuild.
 
-## Releases are source only
+## What this project publishes
 
-This repository publishes no binaries (README → Install). Anything offering a
-prebuilt "Agent Usage" / "AgentUsage" download is not from this project.
+One binary: the command line package, `agent-usage-<version>-macos.tar.gz` on
+this repository's releases, installed by `brew install avihut/tap/agent-usage`
+(README → Install). GitHub Actions builds it from the released tag and attests
+to it, so you can check that an archive came from here:
+
+```sh
+gh attestation verify agent-usage-<version>-macos.tar.gz --repo avihut/agent-usage
+```
+
+The menu bar app is source only. Anything offering a prebuilt "AgentUsage.app"
+is not from this project.

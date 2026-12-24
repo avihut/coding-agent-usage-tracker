@@ -36,6 +36,15 @@ struct UpdateFeedTests {
         #expect(asset.downloadURL.hasSuffix("/ClaudeUsage-0.87.0.zip"))
     }
 
+    @Test("the command line package on a release is never the app's update")
+    func commandLinePackageIsNotAnUpdate() throws {
+        let archive = "agent-usage-1.0.0-macos.tar.gz"
+        let release = GitHubRelease(
+            tag: "v1.0.0", pageURL: "https://example.com/r", publishedAt: nil,
+            assets: [.init(name: archive, downloadURL: "https://example.com/\(archive)", bytes: 1)])
+        #expect(release.updateAsset == nil)
+    }
+
     @Test("a release without the versioned name falls back to any zip")
     func assetFallback() throws {
         let json = """

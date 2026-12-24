@@ -28,19 +28,8 @@ public enum DeepQuery {
     /// `UsageCLI.runSessions`/`.runSyncDigest`, which had this exact
     /// three-way fallback duplicated verbatim — both now call this.
     public static func resolveProviderID(flag: String?) -> String {
-        let stored = UserDefaults.standard.string(forKey: HarnessResolution.selectionKey)
+        let stored = AppDefaults.open().string(forKey: HarnessResolution.selectionKey)
         return flag ?? (stored == "auto" ? nil : stored) ?? "claude"
-    }
-
-    /// The app's own defaults domain — where the profile list lives. A bare
-    /// CLI's `.standard` is its OWN domain (the process name's), so the
-    /// suite is opened explicitly, exactly as usaged does; embedded in the
-    /// app bundle, `.standard` already IS that domain and the suite call
-    /// would return nil.
-    static func appDefaults() -> UserDefaults {
-        let bundleID = AppIdentity.bundleID
-        if Bundle.main.bundleIdentifier == bundleID { return .standard }
-        return UserDefaults(suiteName: bundleID) ?? .standard
     }
 
     /// The enrolled profiles for a provider as the app and the daemon see
@@ -50,14 +39,14 @@ public enum DeepQuery {
     public static func storedProfiles(providerID: String, now: Date) -> [Profile] {
         guard let provider = HarnessResolution.standardProviders().first(where: { $0.id == providerID })
         else { return [] }
-        return ProfileStore.resolved(ProfileStore.load(from: appDefaults()), provider: provider, now: now)
+        return ProfileStore.resolved(ProfileStore.load(from: AppDefaults.open()), provider: provider, now: now)
     }
 
     /// Every harness's accounts, in the build's standard order — what the
     /// selector matches a key, a name or a path against now that several
     /// harnesses are metered at once.
     public static func storedProfiles(now: Date) -> [Profile] {
-        let stored = ProfileStore.load(from: appDefaults())
+        let stored = ProfileStore.load(from: AppDefaults.open())
         return HarnessResolution.standardProviders().flatMap {
             ProfileStore.resolved(stored, provider: $0, now: now)
         }

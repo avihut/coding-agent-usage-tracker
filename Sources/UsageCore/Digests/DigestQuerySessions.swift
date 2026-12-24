@@ -269,7 +269,7 @@ extension DigestQuery {
     ) -> QueryOutput {
         var positionals = parsed.positionals
         guard !positionals.isEmpty else {
-            return badQuery("transcript needs a path — usage-cli transcript <path/to/session.jsonl> [field]")
+            return badQuery("transcript needs a path — \(CommandName.current) transcript <path/to/session.jsonl> [field]")
         }
         let path = positionals.removeFirst()
         guard positionals.count <= 1 else { return badQuery("too many arguments") }

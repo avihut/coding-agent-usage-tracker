@@ -84,6 +84,41 @@ became an embeddable core engine with thin faces in front of it.
   (history.json, window-ledger.json) read-only — the `usage-cli
   persistCache: false` precedent.
 
+## The command line package (2026-12-24)
+
+`brew install avihut/tap/agent-usage` puts `agent-usage`, `usage-cli`,
+`usage-tui` and `usaged` in one directory, `<prefix>/opt/agent-usage/libexec`,
+and links all but the engine into `<prefix>/bin`. Same label, same storage,
+same lease and same digest as the app's engine: on a Mac with both, one
+engine runs, and the app's launch claims it as it claims any other.
+
+- WHAT LAUNCHD IS POINTED AT is the `opt` path (`InstalledBinary.stable`),
+  never `Cellar/agent-usage/<version>/…`, which `brew upgrade` deletes. And
+  never `argv[0]`: through 0.103.0 `usaged install` typed from `PATH`
+  registered "usaged" in whatever folder the person was standing in.
+- EACH TOOL FINDS THE OTHERS BESIDE ITSELF, symlinks resolved: the dashboard
+  its engine, `daemon install` its engine, `agent-usage` its dashboard. A
+  SwiftPM `.build` directory doesn't count (`InstalledBinary.sibling`), or
+  `mise run daemon -- install` would register a debug build.
+- THE ENGINE FOLLOWS ITS PACKAGE (`InstallWatch`), because Homebrew runs
+  nothing of ours on upgrade or uninstall, and `ensure` rightly leaves a live
+  engine alone. Once a minute it looks at its registered path: another
+  build, seen twice → it exits and launchd starts the new one; nothing there
+  five times running → it removes its own launch agent. The opt-out isn't
+  touched, so installing again works like the first time. An engine inside an
+  app bundle never does this — the app's launch converges it — nor does one
+  launchd wasn't told to run. If the Mac restarts between `brew uninstall` and
+  the fifth look, the agent is left pointing at nothing;
+  `agent-usage daemon uninstall` first is the clean way out, and what the
+  formula's caveats say. `installWatchSeconds` in the app's defaults domain
+  shortens the look for a drill.
+- SETTINGS live in the app's domain whichever tool asks (`AppDefaults`). A
+  bare binary's `.standard` is a domain named after the process: through
+  0.103.0 `usage-cli daemon uninstall` run outside the bundle saved its
+  opt-out where no engine reads it.
+- NO UPDATE CARD: outside an app bundle `Distribution.channel` is nil, so
+  this engine never asks for the newest release. `brew upgrade` is the way.
+
 ## The digest (`live-state.json`)
 
 Path: `~/Library/Application Support/io.github.avihut.AgentUsage/live-state.json`
