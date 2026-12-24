@@ -475,7 +475,7 @@ extension EngineStatus {
             apiBudgetUsed: apiBudgetUsed, apiBudgetCeiling: apiBudgetCeiling,
             apiBudgetFraction: apiBudgetFraction, gateFloorSeconds: gateFloorSeconds,
             error: error, spend: spend, forecastProfile: forecastProfile,
-            asOf: asOf, asOfCaption: asOfCaption)
+            asOf: asOf, asOfCaption: asOfCaption, promoCredit: promoCredit)
     }
 
     /// An engine that is not running, described with the writer's own

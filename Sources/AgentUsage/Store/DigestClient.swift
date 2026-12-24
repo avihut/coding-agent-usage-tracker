@@ -378,7 +378,8 @@ final class DigestClient {
                         currency: $0.currency, exponent: $0.exponent)
                 },
                 fetchedAt: fetchedAt,
-                plan: plan)
+                plan: plan,
+                promoCredit: digest.engine.promoCredit?.credit)
             if digest.engine.stale {
                 state = .cached(snapshot, error: Self.error(digest.engine.error))
             } else {

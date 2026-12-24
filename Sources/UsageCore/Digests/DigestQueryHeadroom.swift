@@ -60,7 +60,7 @@ extension DigestQuery {
     /// over them. Elsewhere (scanned activity, the status feed's own
     /// `checked`, a list with a stamp per row) a data age means nothing, so
     /// the flag is unknown there rather than accepted and inert.
-    static let dataAgeNouns: Set<String> = ["status", "limits", "limit", "headroom", "spend", "prompt", "get"]
+    static let dataAgeNouns: Set<String> = ["status", "limits", "limit", "headroom", "spend", "credit", "prompt", "get"]
 
     /// Both freshness guards. Every duration parses before either is judged
     /// — a bad one is a bad query whatever the other would say — and

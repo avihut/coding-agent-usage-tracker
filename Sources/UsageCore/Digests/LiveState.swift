@@ -218,6 +218,9 @@ public struct EngineStatus: Codable, Sendable, Equatable {
     /// that predate the field — a fresh install with no profile at all
     /// still publishes one, carrying the full countdown.
     public let forecastProfile: ForecastProfile?
+    /// A promotional credit still running (2026-12-24, additive); absent when
+    /// there is none, when it is over, and from writers that predate it.
+    public let promoCredit: PromoCreditStatus?
 
     public init(
         providerID: String, serviceName: String, agentName: String, glyph: String,
@@ -229,7 +232,8 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         activeIntervalSeconds: TimeInterval, paceMultiplier: Int,
         apiBudgetUsed: Int?, apiBudgetCeiling: Int?, apiBudgetFraction: Double?,
         gateFloorSeconds: TimeInterval, error: ErrorStatus?, spend: SpendStatus?,
-        forecastProfile: ForecastProfile? = nil, asOf: Date? = nil, asOfCaption: String? = nil
+        forecastProfile: ForecastProfile? = nil, asOf: Date? = nil, asOfCaption: String? = nil,
+        promoCredit: PromoCreditStatus? = nil
     ) {
         self.providerID = providerID
         self.serviceName = serviceName
@@ -261,6 +265,7 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         self.error = error
         self.spend = spend
         self.forecastProfile = forecastProfile
+        self.promoCredit = promoCredit
     }
 }
 
@@ -862,6 +867,9 @@ public enum LiveStateBuilder {
             asOf: asOf,
             asOfCaption: asOf.map {
                 UsageFormatting.asOfText($0, now: now, calendar: calendar, locale: locale)
+            },
+            promoCredit: snapshot?.promoCredit.flatMap {
+                PromoCreditStatus($0, now: now, timeZone: calendar.timeZone, locale: locale)
             })
 
         let meters = (snapshot?.meters ?? []).map { meter in
