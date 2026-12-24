@@ -3,8 +3,8 @@ import UsageCore
 
 /// What an account has beside its limits, under its meters: the paid
 /// credits, a promotional credit still running, then the vendor's running
-/// promotions. Nothing at all, not even the divider, for an account with none. A new kind of extra is
-/// one more `row` here.
+/// promotions. Nothing at all, not even the divider, for an account with
+/// none. A new kind of extra is one more `row` here.
 struct CreditRows: View {
     let snapshot: Snapshot
     var promotions: [Promotion] = []

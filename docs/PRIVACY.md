@@ -123,6 +123,15 @@ adds no network destination. It is also deliberately NOT the Keychain — no
 new credential reads, so no consent prompts, ever. This amends spec §10
 (2026-08-25).
 
+`usage-cli transcript <path>` (2026-09-06, v0.95.0) reads exactly the
+transcript named on its command line plus the `<id>/subagents/**` files
+beside it — the same read-only parse the scanner runs over
+`~/.claude/projects` — so a session Claude Code wrote under another
+`CLAUDE_CONFIG_DIR` (which the daemon never indexes) can be priced too, by
+the same parser and the same rates. Nothing is cached and nothing leaves
+the machine; this extends the transcript-read amendment to a user-named
+path, not to any new tree the app walks on its own.
+
 ### The same file again: running promotions
 
 Anthropic sometimes runs an offer on a plan, such as "Up to 2x" usage over
@@ -140,19 +149,10 @@ who is signed in now also looks there.
 - **What is never read.** The offer also carries an id tied to your account.
   The app has no field for it, so it can't be stored, shown or logged. The
   offer's text and links are not shown or kept either.
-- **What it costs.** No other file read, no request, nothing written to the agent's
-  folder, and nothing sent anywhere.
+- **What it costs.** No other file read, no request, nothing written to the
+  agent's folder, and nothing sent anywhere.
 
 This amends spec §10 (2026-12-24, user-directed).
-
-`usage-cli transcript <path>` (2026-09-06, v0.95.0) reads exactly the
-transcript named on its command line plus the `<id>/subagents/**` files
-beside it — the same read-only parse the scanner runs over
-`~/.claude/projects` — so a session Claude Code wrote under another
-`CLAUDE_CONFIG_DIR` (which the daemon never indexes) can be priced too, by
-the same parser and the same rates. Nothing is cached and nothing leaves
-the machine; this extends the transcript-read amendment to a user-named
-path, not to any new tree the app walks on its own.
 
 ## Several agent homes: no new destination
 
