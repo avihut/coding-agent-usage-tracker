@@ -8,6 +8,10 @@ import UsageCore
 struct CreditRows: View {
     let snapshot: Snapshot
     var promotions: [Promotion] = []
+    /// False in the stacked form: nothing else there divides one account
+    /// from the next, so a rule above these rows hands them to the account
+    /// below.
+    var divided = true
     var now = Date()
 
     private var promo: PromoCredit? {
@@ -18,7 +22,7 @@ struct CreditRows: View {
         // An offer hides at its own end, not at the next refresh.
         let running = promotions.filter { $0.isRunning(at: now) }
         if snapshot.spendLine != nil || promo != nil || !running.isEmpty {
-            Divider()
+            if divided { Divider() }
             VStack(alignment: .leading, spacing: 4) {
                 if let spend = snapshot.spendLine {
                     row("Credits", spend.formatted)

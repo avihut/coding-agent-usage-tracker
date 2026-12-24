@@ -14,7 +14,8 @@ struct AccountStandingChip: View {
     var body: some View {
         Text(label)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(.white)
+            // White on the system orange is 2.2:1; black is 9:1 in both modes.
+            .foregroundStyle(blocking ? Color.white : Color.black)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(blocking ? Color.red : Color.orange, in: Capsule())

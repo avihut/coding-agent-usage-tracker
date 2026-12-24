@@ -576,7 +576,7 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
 
 - PER ACCOUNT: the stacked form gives every account its own error lines
   (`AccountErrorLines`) under its heading, with the label chip
-  (`AccountStandingChip`, white on red, or orange for a stale token)
+  (`AccountStandingChip`, white on red, or black on orange for a stale token)
   beside its name; the focused forms
   keep the focused account's at the top, where its meters follow. Never a
   shared banner over several accounts — that named nobody, and showed only
@@ -605,7 +605,9 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   paid credits, a promotional credit still running, then the vendor's running
   promotions ("Up to 2x usage · ends Jan 4, 02:00"). With none of
   them it draws nothing, the divider included. Stacked, each account's rows close its own
-  meter list. Picture it: `scripts/demo-digest.py --credit
+  meter list, WITHOUT the divider: nothing else divides stacked accounts, so
+  a rule there handed the offer to the account below (user-reported the day
+  it shipped). Picture it: `scripts/demo-digest.py --credit
   --promotion <file>`.
 
 ## The demo hatch
