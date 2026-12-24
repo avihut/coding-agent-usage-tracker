@@ -20,6 +20,12 @@ public struct Promotion: Codable, Sendable, Equatable {
         self.endsAt = endsAt
     }
 
+    /// The same to look at. The number is the forecast's business alone, so a
+    /// change in it is no reason to redraw or to say anything again.
+    func looksLike(_ other: Promotion) -> Bool {
+        label == other.label && startsAt == other.startsAt && endsAt == other.endsAt
+    }
+
     /// Judged when it is SHOWN, so an offer hides itself at its end with no
     /// refresh.
     public func isRunning(at now: Date) -> Bool { startsAt <= now && now < endsAt }
