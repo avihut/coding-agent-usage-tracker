@@ -273,17 +273,27 @@ heatmap day shrank with them. Now what a transcript counted stays.
   can be listed after the walk (`TranscriptPresence`). A missing or unreadable
   root, an unreadable folder or a walk cut short is no deletion: everything
   stands as last scanned, and with no root nothing is saved (minute rows
-  still expire). A root missing
-  for 30 days (by the cache's mtime) was removed, and its transcripts count
-  as gone — else their titles would stay in the cache for good.
+  still expire). A root missing for 30 days (by the cache's mtime) was
+  removed, and its transcripts count as gone — else their titles would stay
+  in the cache for good.
 - AN UNREADABLE FILE IS NOT AN EMPTY ONE. Claude's `parseFile` answers nil,
   and what was known stands; it used to be cached empty under today's stamp.
 - THE MINUTES (`token-history-minutes.json`) keep past limit windows whole
   for exactly as long as the timeline reaches: `timelineRetention`, one
-  constant. Every save drops expired rows, and a scan with nothing else to
-  save drops them at most once a day, so a row leaves the disk by day 57
-  while the meters run. Losing that file costs windows their curves, never a
-  total.
+  constant. Every save drops expired rows, and with nothing else to save
+  they are dropped at most once per UTC day. Losing that file costs windows
+  their curves, never a total.
+- EXPIRY NEEDS A TICK, because a scan otherwise only follows a write. An
+  engine's every refresh tick asks `ActivityScanThrottle.isNewDay` before the
+  backoff and the gate, so an account that is unfocused, signed out, backing
+  off or local gets one scan a day without a write. A DORMANT account has no
+  engine, and goes dormant long before 56 days: the host's reprobe drops its
+  expired rows (`MeteringHost.expireDormantHistories`). Both go by the UTC
+  day the store goes by; rolling 24-hour waits on each side would add up to
+  two days. So a row is off the disk by day 57 plus one tick (an hour, or two
+  at the slowest pace or in a backoff) while a host runs and the Mac is
+  awake. An account turned off, or of a harness with no folder on disk when
+  the host started (`HarnessPresence`), is not metered: nothing there changes.
 - A `cacheVersion` BUMP MUST STILL READ THE OLD SHAPE for transcripts that
   are gone, or whatever was deleted between the last scan of the old build
   and the first of the new one is lost. Codex reads v2 for this: v2 counts

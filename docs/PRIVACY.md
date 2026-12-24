@@ -259,17 +259,18 @@ anyone running it on an API key, and labelled as deprecated in Settings and
 
 ## What stays after a transcript is deleted
 
-(2026-12-24; amends spec §10.) Agents delete their old
-transcripts — Claude Code after 30 days by default — and the totals, costs
-and heatmap used to shrink with them. They no longer do. For each transcript
-that is gone, the app keeps numbers:
+(2026-12-24; amends spec §10.) Agents delete their old transcripts — Claude
+Code after 30 days by default — and the totals, costs and heatmap used to
+shrink with them. They no longer do. For each transcript that is gone, the
+app keeps numbers:
 
 - **For good, per day and model:** the count of messages and prompts, and the
   tokens of each kind (input, output, cache reads and writes).
 - **For at most 56 days, per minute and model:** the tokens of each kind,
-  which past limit windows are drawn from. A minute counts until it is 56
-  days old and is then deleted from the disk, within a day while the meters
-  are running, or the next time they run.
+  which past limit windows are drawn from. A minute stops counting when it
+  is 56 days old. Once a day, while the app or its daemon runs, such minutes
+  are deleted from the disk, for every account it meters, in use or not. So
+  they are gone about a day later at most, or when the app next runs.
 - **Hashes, for good:** one of the transcript's own file name, and one of
   each call it shared with another transcript (a resumed or forked session
   copies its history). They hold no text. Without the first, a transcript
@@ -279,7 +280,12 @@ that is gone, the app keeps numbers:
 **Not kept:** the title, any prompt text, the folder, the branch. They leave
 with the transcript, and its session leaves the Sessions list. If the whole
 transcripts folder is missing — an unmounted disk looks the same as a
-deletion — the app's cache stays as it was for up to 30 days before those go.
+deletion — the app's cache stays as it was for 30 days before those go.
+
+**An account it no longer meters** (turned off, removed without its data, or
+with no transcripts folder when the app started) is not touched at all: its
+minutes, and what the cache last held, stay until it is metered again or its
+data is deleted.
 
 **Where.** On this Mac only, never sent anywhere: in the account's folder
 under `~/Library/Application Support/io.github.avihut.AgentUsage/<agent>/<account>/`,
@@ -290,7 +296,7 @@ readable by you alone. `token-history.json` holds the days and the hashes,
 
 **How to delete it.** Delete every file there whose name begins with
 `token-history`. The app starts again from the transcripts that still exist.
-Removing an account in Settings together with its data deletes them too.
+Removing an account you added, together with its data, deletes them too.
 
 What was deleted before this shipped is gone; the app doesn't guess it back.
 

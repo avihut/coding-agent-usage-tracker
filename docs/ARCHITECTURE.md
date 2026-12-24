@@ -86,7 +86,8 @@ seam.
   as long as the write lasts, and gives way when the cache file is no longer
   the one the scan started from — another host has saved since. Losing that
   race costs nothing: the next scan starts from what is there. A new writer of
-  either file goes through `save`.
+  either file goes through `save`; `expire` only drops expired minute rows,
+  under the same lock.
 - A file from a newer build is never rewritten, so a field added to the
   history raises its version. Read-only scans compute the same totals and
   write none of these files.
