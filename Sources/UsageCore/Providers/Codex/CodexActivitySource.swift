@@ -30,31 +30,68 @@ public struct CodexActivitySource: LocalActivitySource {
     }
 
     private func scan(now: Date, persistCache: Bool) -> TranscriptScan {
-        var cache = loadCache()
-        var seen: Set<String> = []
+        let store = KeptTokenHistoryStore(cacheURL: cacheURL)
+        // Before the cache: a save gives way to one made after this point.
+        var opened = store.open(now: now)
+        let saved = savedCache()
+        let known = saved?.files ?? [:]
+        // An older version's records are never hits, only the last word on
+        // rollouts that are gone.
+        let isCurrent = saved?.version == Self.cacheVersion
+        var files: [String: FileRecord] = [:]
+        /// Records whose rollout no longer states them: deleted, or put back
+        /// as an older copy.
+        var gone: [String: FileRecord] = [:]
         for url in CodexRollouts.rolloutFiles(root: root) {
             let path = url.path
-            seen.insert(path)
+            let held = isCurrent ? known[path] : nil
             guard let values = try? url.resourceValues(
                 forKeys: [.contentModificationDateKey, .fileSizeKey])
             else { continue }
             let mtime = values.contentModificationDate ?? .distantPast
             let size = values.fileSize ?? 0
-            if let record = cache.files[path], record.mtime == mtime, record.size == size,
-               record.undecodable.map({ $0 == ZstdDecoder.revision }) ?? true {
+            if let held, held.mtime == mtime, held.size == size,
+               held.undecodable.map({ $0 == ZstdDecoder.revision }) ?? true {
+                files[path] = held
                 continue
             }
             // Nil — the file couldn't be read (gone between the walk and the
             // open, permissions, I/O) — caches nothing: the next scan retries,
             // and a record already held stands until then rather than the
-            // session vanishing for a scan. A file really gone leaves `seen`.
-            if let record = parse(url: url, mtime: mtime, size: size) {
-                cache.files[path] = record
+            // session vanishing for a scan.
+            guard let record = parse(url: url, mtime: mtime, size: size) else {
+                files[path] = held
+                continue
+            }
+            files[path] = record
+            if let held, kept(record).calls < kept(held).calls { gone[path] = held }
+        }
+        guard TranscriptPresence.canJudge(root: root, lastScan: opened.lastScan, now: now) else {
+            // No root, no verdict: everything stands as last scanned.
+            if persistCache { store.expire(opened, now: now) }
+            return aggregate(known, kept: opened.history, now: now)
+        }
+        for (path, record) in known where files[path] == nil {
+            if !isCurrent || TranscriptPresence.isGone(path) {
+                gone[path] = record
+            } else {
+                files[path] = record
             }
         }
-        cache.files = cache.files.filter { seen.contains($0.key) }
-        if persistCache { saveCache(cache) }
-        return aggregate(cache.files, now: now)
+        let cutoff = now.addingTimeInterval(-TranscriptScanner.timelineRetention)
+        for (path, record) in gone {
+            var last = kept(record)
+            last.slots.removeAll { $0.t < cutoff }
+            last.olderRule = !isCurrent
+            opened.history.absorb(last, key: Self.key(ofPath: path))
+        }
+        opened.history.dropCovered(by: returned(Self.onePerRollout(files), in: opened.history))
+
+        if persistCache,
+           let data = try? JSONEncoder().encode(CacheFile(version: Self.cacheVersion, files: files)) {
+            store.save(opened, cache: data, now: now)
+        }
+        return aggregate(files, kept: opened.history, now: now)
     }
 
     /// The previous complete scan as its cache saved it — no walk, no
@@ -64,17 +101,64 @@ public struct CodexActivitySource: LocalActivitySource {
         guard let asOf = (try? FileManager.default.attributesOfItem(atPath: cacheURL.path))?[
             .modificationDate] as? Date
         else { return nil }
-        let files = loadCache().files
-        guard !files.isEmpty else { return nil }
-        return CachedScan(scan: aggregate(files, now: now), asOf: asOf)
+        let kept = KeptTokenHistoryStore(cacheURL: cacheURL).open(now: now).history
+        guard let cache = savedCache(), cache.version == Self.cacheVersion,
+              !(cache.files.isEmpty && kept.records.isEmpty)
+        else { return nil }
+        return CachedScan(scan: aggregate(cache.files, kept: kept, now: now), asOf: asOf)
     }
 
-    private func aggregate(_ files: [String: FileRecord], now: Date) -> TranscriptScan {
+    // MARK: Kept history (docs/MEASUREMENT.md)
+
+    private static func key(ofPath path: String) -> UInt64 {
+        TranscriptScanner.stableHash(CodexRollouts.rolloutID(of: URL(fileURLWithPath: path)))
+    }
+
+    /// A rollout's numbers as the kept history states them. Its days are
+    /// midnights of the zone they were counted in; noon names the same day
+    /// in any zone within twelve hours of it.
+    private func kept(_ record: FileRecord) -> KeptTokenHistory.Record {
+        let formatter = KeptTokenHistory.dayFormatter(calendar)
+        var last = KeptTokenHistory.Record(slots: record.slots)
+        for day in record.days {
+            last.days[formatter.string(from: day.day.addingTimeInterval(12 * 3600)), default: .init()]
+                .add(.init(messages: day.messages, prompts: day.prompts, models: day.models))
+        }
+        return last
+    }
+
+    /// The live rollouts that have a record, by key.
+    private func returned(
+        _ rollouts: [String: FileRecord], in history: KeptTokenHistory
+    ) -> [UInt64: KeptTokenHistory.Record] {
+        guard !history.records.isEmpty else { return [:] }
+        var live: [UInt64: KeptTokenHistory.Record] = [:]
+        for (id, record) in rollouts {
+            let key = TranscriptScanner.stableHash(id)
+            if history.records[key] != nil { live[key] = kept(record) }
+        }
+        return live
+    }
+
+    private func aggregate(
+        _ files: [String: FileRecord], kept history: KeptTokenHistory, now: Date
+    ) -> TranscriptScan {
         let rollouts = Self.onePerRollout(files)
+        // What is kept of deleted rollouts sums like any other; it makes no
+        // session.
+        let remainders = history.remainders(live: returned(rollouts, in: history)).map { record in
+            (days: record.days.compactMap { label, day -> DayTally? in
+                KeptTokenHistory.date(of: label, calendar: calendar).map {
+                    DayTally(
+                        day: $0, tokens: day.models.values.reduce(0) { $0 + $1.total },
+                        messages: day.messages, prompts: day.prompts, models: day.models)
+                }
+            }, slots: record.slots)
+        }
         var byDay: [Date: DailyActivity] = [:]
         var slots: [SlotKey: TokenTally] = [:]
         let timelineCutoff = now.addingTimeInterval(-TranscriptScanner.timelineRetention)
-        for record in rollouts.values {
+        for record in rollouts.values.map({ (days: $0.days, slots: $0.slots) }) + remainders {
             for day in record.days {
                 var merged = byDay[day.day]
                     ?? DailyActivity(day: day.day, tokens: 0, messages: 0)
@@ -418,22 +502,15 @@ public struct CodexActivitySource: LocalActivitySource {
             session: meta.start == nil && meta.title == nil ? nil : meta)
     }
 
-    private func loadCache() -> CacheFile {
+    /// The versions whose records still say what a deleted rollout counted:
+    /// v2 differs from v3 only in counting restated usage twice.
+    private static let readableVersions = 2...cacheVersion
+
+    private func savedCache() -> CacheFile? {
         guard let data = try? Data(contentsOf: cacheURL),
               let cache = try? JSONDecoder().decode(CacheFile.self, from: data),
-              cache.version == Self.cacheVersion
-        else { return CacheFile(version: Self.cacheVersion, files: [:]) }
+              Self.readableVersions.contains(cache.version)
+        else { return nil }
         return cache
-    }
-
-    private func saveCache(_ cache: CacheFile) {
-        do {
-            try FileManager.default.createDirectory(
-                at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(cache)
-            try data.write(to: cacheURL, options: .atomic)
-        } catch {
-            // Best-effort, like every cache here: next scan just re-parses.
-        }
     }
 }
