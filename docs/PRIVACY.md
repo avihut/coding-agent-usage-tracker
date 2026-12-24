@@ -102,9 +102,11 @@ downloaded by hand then fetches the next one when you click, never on its own
 (from `github.com`, redirecting to GitHub's asset CDN), checks that it is
 intact, signed by whoever signed the copy you have, and the version you
 clicked, and swaps it in place. A copy Homebrew installed downloads nothing:
-`brew upgrade` is Homebrew's own request. A build sitting inside a git
-checkout swaps nothing either (distribution channels, 2026-08-23). This amends
-spec §10 (2026-08-23).
+`brew upgrade` is Homebrew's own request. The app knows it is one from
+Homebrew's record of it, a link under `/opt/homebrew/Caskroom/agent-usage-app`
+(`/usr/local` on Intel), and reads nothing else of Homebrew's. A build sitting
+inside a git checkout swaps nothing either (distribution channels,
+2026-08-23). This amends spec §10 (2026-08-23).
 
 Opening a downloaded app, macOS itself may ask Apple whether it was notarized
 or its certificate revoked. That is the system's request, made for every app.
