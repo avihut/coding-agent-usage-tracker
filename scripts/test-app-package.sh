@@ -31,8 +31,8 @@ installed=/Applications/AgentUsage.app
 engine=$installed/Contents/MacOS/usaged
 tap=avihut/app-test
 next=99.0.0
-# Seconds between two looks at the installed file. Not shorter: `unmark` has to
-# finish between an upgrade and the restart it causes.
+# Seconds between two looks at the installed file. Not shorter while Homebrew
+# upgrades: `unmark` has to finish before the restart the upgrade causes.
 looks=10
 # Whatever the variables say, never where somebody lives with the app.
 for trace in "$installed" "$plist" "$HOME/Applications/AgentUsage.app" "$(dirname "$digest")"; do
@@ -56,6 +56,11 @@ fail() {
     printf '✗ %s\n' "$1" >&2
     echo "launch agent: $(target || echo none); app: $(app_pid || echo none); engine: $(engine_pid || echo none)" >&2
     launchctl print "gui/$(id -u)/$label" 2>&1 | head -30 >&2 || true
+    if [ -e "$work/feed.log" ]; then
+        echo "the update feed was asked:" >&2
+        cat "$work/feed.log" >&2
+        echo "the engine says: $(plutil -extract appUpdate json -o - "$digest" 2>&1)" >&2
+    fi
     exit 1
 }
 # wait_for <seconds> <what> <command…>
@@ -199,6 +204,8 @@ brew install "$tap/agent-usage"
 agent-usage daemon install
 targets "$opt" || fail "asked to, the tools did not take the engine over"
 stop_app
+# No more upgrades by Homebrew, so no more need to look slowly. Read at launch.
+defaults write "$domain" installWatchSeconds -float 3
 open "$installed"
 wait_for 60 "opening the app takes the engine back" targets "$engine"
 
@@ -224,8 +231,10 @@ cat >"$work/feed/latest.json" <<JSON
  "assets": [{"name": "AgentUsage-$next.dmg", "size": 1,
              "browser_download_url": "http://localhost:$port/AgentUsage-$next.dmg"}]}
 JSON
-python3 -m http.server "$port" --bind localhost --directory "$work/feed" >/dev/null 2>&1 &
+python3 -m http.server "$port" --bind localhost --directory "$work/feed" >"$work/feed.log" 2>&1 &
 server=$!
+# The engine asks once, as it starts, and then not for six hours.
+wait_for 60 "the update feed answers" curl -fsS -o /dev/null "http://localhost:$port/latest.json"
 defaults write "$domain" updateFeedURL "http://localhost:$port/latest.json"
 open "$installed" --args --install-update
 wait_for 30 "the app runs" running
