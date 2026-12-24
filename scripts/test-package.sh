@@ -93,7 +93,8 @@ step "the opt-out holds"
 brew install "$tap/agent-usage"
 agent-usage daemon install
 agent-usage daemon uninstall
-gone || fail "daemon uninstall left the agent"
+# launchd answers a bootout before the engine has finished leaving.
+wait_for 30 "daemon uninstall takes the agent away" gone
 [ "$(defaults read "$domain" daemonAutoInstall)" = 0 ] || fail "the opt-out was not saved where the engine reads it"
 said=$("$opt" ensure 2>&1) || true
 grep -q "auto-install disabled" <<<"$said" || fail "ensure ignored the opt-out: $said"

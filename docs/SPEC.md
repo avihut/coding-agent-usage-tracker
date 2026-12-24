@@ -668,10 +668,11 @@ Non-negotiable; flag rather than work around:
     Homebrew package): the agent may run the package's engine instead of
     the app's, still under the one label and every rule here, and it is
     set up the same way — by `agent-usage daemon install`, or by the
-    dashboard finding no engine, under the same opt-out. That engine
-    follows its package: it restarts when another build is installed and
-    takes its own launch agent away when the package is gone
-    (docs/DAEMON.md, "The command line package").
+    dashboard finding no engine, under the same opt-out. A consequence of
+    packaging it, proposed with it rather than asked for: that engine
+    restarts when another build is installed, and takes its own launch
+    agent away when the package is gone (docs/DAEMON.md, "The command line
+    package").
   - Single-writer rule: whichever process holds `engine.lock` is the only
     writer of usage caches, history, ledgers, and the digest. Every other
     process — usage-cli, the TUI, the app in client mode — reads only

@@ -17,7 +17,8 @@ from a credential.
 **Read this before** adding a noun, a field or a flag.
 
 Exit codes are API: 0 ok (an absent VALUE is still 0), 11 non-claude
-provider, 13 no digest, 19 bad query, 20 selector matched nothing, 21
+provider, 13 no digest, 14 a program that should be installed beside this one
+isn't (the dashboard, or the engine for `daemon install`), 19 bad query, 20 selector matched nothing, 21
 stale under `--max-age` or `--max-data-age`, 22 `health --check` while an
 incident is open, 23 `notices --check` while anything is pending, and
 `headroom`'s answers: 24 at or over the cap, 25 a forecast fails
