@@ -92,14 +92,16 @@ public struct TranscriptScanner: Sendable {
     /// v6 (0.85.0): a streamed call now counts its LARGEST record rather than
     /// its first, and advisor sub-calls count at all — every token and cost
     /// figure persisted under v5 undercounts. Bumping this discards older
-    /// caches wholesale — one deliberate full reparse.
+    /// caches wholesale — one deliberate full reparse. THE NEXT BUMP must
+    /// still read v6 for transcripts that are gone (docs/MEASUREMENT.md
+    /// "Kept history"; Codex's scanner does this for its v2).
     private static let cacheVersion = 6
 
     /// Detail rows are bounded only defensively — the largest transcript on
     /// record yields ~1.4K rows; this cap exists for pathological files.
     static let detailRowCap = 20_000
 
-    private struct DayCount: Codable {
+    struct DayCount: Codable {
         var tokens: Int
         var messages: Int
         var models: [String: TokenTally] = [:]
@@ -131,7 +133,7 @@ public struct TranscriptScanner: Sendable {
         }
     }
 
-    private struct FileEntry: Codable {
+    struct FileEntry: Codable {
         let mtime: Double
         let size: Int
         let days: [String: DayCount]
@@ -459,9 +461,15 @@ public struct TranscriptScanner: Sendable {
     /// borrow the warm cache but must never race the app's writes.
     public func scan(now: Date = Date(), persistCache: Bool = true) -> TranscriptScan {
         let fileManager = FileManager.default
+        let store = KeptTokenHistoryStore(cacheURL: cacheURL)
+        // Before the cache: a save gives way to one made after this point.
+        var opened = store.open(now: now)
         let cache = loadCache()
         let cutoff = now.addingTimeInterval(-Self.timelineRetention)
         var files: [String: FileEntry] = [:]
+        /// Entries whose transcript no longer states them: deleted, or put
+        /// back as an older copy.
+        var gone: [String: FileEntry] = [:]
 
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         let enumerator = fileManager.enumerator(at: root, includingPropertiesForKeys: keys)
@@ -476,11 +484,20 @@ public struct TranscriptScanner: Sendable {
             if let cached = cache.files[path], cached.mtime == mtime, cached.size == size,
                !slotsTrimmed(cached, cutoff: cutoff) {
                 entry = cached
-            } else {
-                let parsed = parseFile(item, collectRows: false) ?? FileParse()
+            } else if let parsed = parseFile(item, collectRows: false) {
                 entry = FileEntry(
                     mtime: mtime, size: size, days: parsed.days, slots: parsed.slots,
                     session: parsed.session, calls: Self.encodeCalls(parsed.calls), excluded: 0)
+                if let cached = cache.files[path], Self.shrank(entry, from: cached) {
+                    gone[path] = cached
+                }
+            } else {
+                // Couldn't be read: what was known stands, under its old
+                // stamp, and the next scan tries again. Never an empty entry
+                // under today's stamp — a finished transcript would lose its
+                // calls for good.
+                files[path] = cache.files[path]
+                continue
             }
             // Every pass re-trims, so slots age out of unchanged files too —
             // and stamps the bound it trimmed to.
@@ -490,48 +507,70 @@ public struct TranscriptScanner: Sendable {
                 session: entry.session, calls: entry.calls, excluded: entry.excluded,
                 slotsFrom: cutoff.timeIntervalSince1970)
         }
+        guard TranscriptPresence.canJudge(root: root, lastScan: opened.lastScan, now: now) else {
+            // No root, no verdict: everything stands as last scanned.
+            if persistCache { store.expire(opened, now: now) }
+            return aggregate(files: trimmed(cache.files, to: cutoff), kept: opened.history)
+        }
+        for (path, entry) in cache.files where files[path] == nil {
+            if TranscriptPresence.isGone(path) { gone[path] = entry } else { files[path] = entry }
+        }
+        keep(gone, cached: cache.files, live: files, in: &opened.history, cutoff: cutoff)
 
-        // Second pass: one call can appear in several transcripts — echoed
-        // into every subagent forked from it, and copied forward when a
-        // session resumes. Exactly one file may count it, so ownership is
+        // Second pass: exactly one file may count a call, so ownership is
         // settled across the whole corpus and the losers reparse without it.
         // A file that owns everything it holds fingerprints to 0 and is
-        // untouched, which is all but a handful.
-        var owners: [UInt64: (rank: UInt32, path: String)] = [:]
-        for (path, entry) in files {
-            for call in Self.decodeCalls(entry.calls) {
-                guard let held = owners[call.hash] else {
-                    owners[call.hash] = (call.rank, path)
+        // untouched, which is all but a handful. A loser that can't be read
+        // again keeps what it counted, as a record — and since that decides
+        // who owns its calls, the rest settle once more.
+        while true {
+            let owners = Self.owners(of: files, beside: opened.history)
+            var corrections: [String: FileEntry] = [:]
+            var unreadable: [String] = []
+            for (path, entry) in files {
+                var disowned = Set<UInt64>()
+                for call in Self.decodeCalls(entry.calls) where owners[call.hash] != path {
+                    disowned.insert(call.hash)
+                }
+                let mark = Self.fingerprint(disowned)
+                guard mark != entry.excluded else { continue }
+                guard let parsed = parseFile(
+                    URL(fileURLWithPath: path), collectRows: false, excluding: disowned)
+                else {
+                    unreadable.append(path)
                     continue
                 }
-                if call.rank > held.rank || (call.rank == held.rank && path < held.path) {
-                    owners[call.hash] = (call.rank, path)
-                }
+                corrections[path] = FileEntry(
+                    mtime: entry.mtime, size: entry.size, days: parsed.days,
+                    slots: parsed.slots.filter { $0.t >= cutoff }, session: parsed.session,
+                    calls: Self.encodeCalls(parsed.calls), excluded: mark,
+                    slotsFrom: cutoff.timeIntervalSince1970)
             }
+            files.merge(corrections) { $1 }
+            if unreadable.isEmpty { break }
+            for path in unreadable { files[path] = nil }
+            keep(
+                cache.files.filter { unreadable.contains($0.key) }, cached: cache.files,
+                live: files, in: &opened.history, cutoff: cutoff)
         }
-        var corrections: [String: FileEntry] = [:]
-        for (path, entry) in files {
-            var disowned = Set<UInt64>()
-            for call in Self.decodeCalls(entry.calls) where owners[call.hash]?.path != path {
-                disowned.insert(call.hash)
-            }
-            let mark = Self.fingerprint(disowned)
-            guard mark != entry.excluded else { continue }
-            let parsed = parseFile(
-                URL(fileURLWithPath: path), collectRows: false, excluding: disowned) ?? FileParse()
-            corrections[path] = FileEntry(
-                mtime: entry.mtime, size: entry.size, days: parsed.days,
-                slots: parsed.slots.filter { $0.t >= cutoff }, session: parsed.session,
-                calls: Self.encodeCalls(parsed.calls), excluded: mark,
+        opened.history.dropCovered(by: Self.returned(files, in: opened.history))
+
+        if persistCache,
+           let data = try? JSONEncoder().encode(CacheFile(version: Self.cacheVersion, files: files)) {
+            store.save(opened, cache: data, now: now)
+        }
+
+        return aggregate(files: files, kept: opened.history)
+    }
+
+    private func trimmed(_ files: [String: FileEntry], to cutoff: Date) -> [String: FileEntry] {
+        files.mapValues { entry in
+            FileEntry(
+                mtime: entry.mtime, size: entry.size, days: entry.days,
+                slots: entry.slots.filter { $0.t >= cutoff },
+                session: entry.session, calls: entry.calls, excluded: entry.excluded,
                 slotsFrom: cutoff.timeIntervalSince1970)
         }
-        for (path, entry) in corrections { files[path] = entry }
-
-        if persistCache {
-            saveCache(CacheFile(version: Self.cacheVersion, files: files))
-        }
-
-        return aggregate(files: files)
     }
 
     /// The previous complete scan's result exactly as its cache saved it —
@@ -545,26 +584,29 @@ public struct TranscriptScanner: Sendable {
         guard let asOf = (try? FileManager.default.attributesOfItem(atPath: cacheURL.path))?[
             .modificationDate] as? Date
         else { return nil }
-        let cache = loadCache()
-        guard !cache.files.isEmpty else { return nil }
-        let cutoff = now.addingTimeInterval(-Self.timelineRetention)
-        var files: [String: FileEntry] = [:]
-        for (path, entry) in cache.files {
-            files[path] = FileEntry(
-                mtime: entry.mtime, size: entry.size, days: entry.days,
-                slots: entry.slots.filter { $0.t >= cutoff },
-                session: entry.session, calls: entry.calls, excluded: entry.excluded,
-                slotsFrom: cutoff.timeIntervalSince1970)
-        }
-        return CachedScan(scan: aggregate(files: files), asOf: asOf)
+        let kept = KeptTokenHistoryStore(cacheURL: cacheURL).open(now: now).history
+        guard let cache = savedCache(), !(cache.files.isEmpty && kept.records.isEmpty)
+        else { return nil }
+        let files = trimmed(cache.files, to: now.addingTimeInterval(-Self.timelineRetention))
+        return CachedScan(scan: aggregate(files: files, kept: kept), asOf: asOf)
     }
 
-    /// Per-file entries → the day totals, the minute timeline and the
-    /// sessions: the half of a scan that never touches the disk.
-    private func aggregate(files: [String: FileEntry]) -> TranscriptScan {
+    /// Per-file entries, and what is kept of deleted ones → the day totals,
+    /// the minute timeline and the sessions (live transcripts only): the
+    /// half of a scan that never touches the disk.
+    private func aggregate(
+        files: [String: FileEntry], kept: KeptTokenHistory
+    ) -> TranscriptScan {
         var totals: [String: DayCount] = [:]
         var slotTotals: [SlotKey: TokenTally] = [:]
-        for entry in files.values {
+        let remainders = kept.remainders(live: Self.returned(files, in: kept)).map { record in
+            (days: record.days.mapValues { day in
+                DayCount(
+                    tokens: day.models.values.reduce(0) { $0 + $1.total },
+                    messages: day.messages, models: day.models)
+            }, slots: record.slots)
+        }
+        for entry in files.values.map({ (days: $0.days, slots: $0.slots) }) + remainders {
             for (day, count) in entry.days {
                 var total = totals[day] ?? DayCount(tokens: 0, messages: 0)
                 total.tokens += count.tokens
@@ -935,18 +977,19 @@ public struct TranscriptScanner: Sendable {
     /// metadata/title/prompt rules must see every line BEFORE the usage
     /// keep-rule — `ai-title` records have no timestamp and user records no
     /// usage, so the guard that filters tally lines would eat them first.
-    /// Returns nil only on task cancellation (checked when collecting rows).
+    /// Returns nil on task cancellation (checked when collecting rows).
     ///
     /// `excluding` names calls another file owns — one call is echoed
     /// verbatim into every subagent transcript forked from it, and into a
     /// resumed session's copy of its history, so the same request id can
     /// legitimately appear in several files. Excluded calls are dropped from
     /// every tally and row but still listed in `calls`, which is what keeps
-    /// ownership recomputable without reparsing.
+    /// ownership recomputable without reparsing. Nil too when the file can't
+    /// be read: that is not an empty transcript.
     private func parseFile(
         _ url: URL, collectRows: Bool, excluding: Set<UInt64> = []
     ) -> FileParse? {
-        guard let data = try? Data(contentsOf: url) else { return FileParse() }
+        guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         let formatter = dayFormatter
         var result = FileParse()
@@ -1231,14 +1274,7 @@ public struct TranscriptScanner: Sendable {
             || trimmed.contains("<task-notification>")
     }
 
-    private var dayFormatter: DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }
+    private var dayFormatter: DateFormatter { KeptTokenHistory.dayFormatter(calendar) }
 
     /// A cache hit whose minute slots were trimmed under a SHORTER retention
     /// than today's: the bound it was last trimmed to (`slotsFrom`) lies
@@ -1261,21 +1297,15 @@ public struct TranscriptScanner: Sendable {
     }
 
     private func loadCache() -> CacheFile {
+        savedCache() ?? CacheFile(version: Self.cacheVersion, files: [:])
+    }
+
+    /// The cache on disk, when it is one this build can use.
+    private func savedCache() -> CacheFile? {
         guard let data = try? Data(contentsOf: cacheURL),
               let cache = try? JSONDecoder().decode(CacheFile.self, from: data),
               cache.version == Self.cacheVersion
-        else { return CacheFile(version: Self.cacheVersion, files: [:]) }
+        else { return nil }
         return cache
-    }
-
-    private func saveCache(_ cache: CacheFile) {
-        do {
-            try FileManager.default.createDirectory(
-                at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(cache)
-            try data.write(to: cacheURL, options: .atomic)
-        } catch {
-            // Cache is an optimization; scanning still works without it.
-        }
     }
 }
