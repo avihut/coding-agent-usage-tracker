@@ -490,11 +490,15 @@ heatmap day shrank with them. Now what a transcript counted stays.
     both sides of it, and a run-out lands after the end when it belongs there.
   - WHEN IT DOESN'T: no offer, a label without a plain number, a week not yet
     learned, no tokens, or none with a price. The forecast is then the very same
-    as without an offer (`ForecastBaselineTests` holds it to the last digit that
-    matters). Unknown is never taken for zero.
-  - WHAT ALWAYS HOLDS (`OfferPaceTests`): in a window that ends inside the offer
-    the forecast is never above the one without the share and never below the
-    one that believes the label. In one that crosses the end it lies between.
+    as without an offer (`ForecastBaselineTests` holds it to 8 decimals).
+    Unknown is never taken for zero. At a launch the meters can come before the
+    tokens: the first tokens to land make the forecast again, and the one made
+    without them doesn't count for the verdict's two in a row.
+  - WHAT HOLDS (`OfferPaceTests`; checked on thousands of random people too): in
+    a window that ends inside the offer the forecast is not above the one
+    without the share, nor below the one that believes the label, to a hundredth
+    of a point. In one that crosses the end it lies between them, give or take
+    half a point (2 at worst, 4 where two offers meet in one window).
   The number comes off the label in the provider's own file
   (`ClaudePromotions.multiplier`); the engine only ever sees the number.
   WHAT IS STILL OFF, measured on simulated people:
