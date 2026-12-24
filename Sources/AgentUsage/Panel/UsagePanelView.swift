@@ -651,14 +651,7 @@ struct UsagePanelView: View {
             if snapshot.meters.isEmpty {
                 Text("No limits reported").font(.callout).foregroundStyle(.secondary)
             }
-            if let spend = snapshot.spendLine {
-                Divider()
-                HStack {
-                    Text("Credits").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text(spend.formatted).font(.caption.monospacedDigit())
-                }
-            }
+            CreditRows(snapshot: snapshot)
         case .unavailable:
             EmptyView() // the account's error lines already say why
         }

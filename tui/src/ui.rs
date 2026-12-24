@@ -18,6 +18,7 @@ pub use consumption::{cost_rollup, model_columns, model_row};
 use consumption::{models, today};
 
 mod consumption;
+mod extras;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -602,14 +603,29 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
 /// must never cost the pane a section it would otherwise show (MODELS
 /// itself, or the activity chart below it): every MODELS size from the full
 /// outline down to its agent rows alone is tried, and the largest that
-/// lands the most sections wins (docs/TUI.md, the degrade).
+/// lands the most sections wins (docs/TUI.md, the degrade). The optional
+/// lines under the meters go first, and only for a section they'd cost.
 fn dashboard_plan(area: Rect, digest: &LiveState, data: &Dash) -> Plan {
+    let whole = dashboard_plan_with(area, digest, data, data.meter_rows);
+    if data.optional_meter_rows == 0 {
+        return whole;
+    }
+    let lean = data.meter_rows - data.optional_meter_rows;
+    let lean = dashboard_plan_with(area, digest, data, lean);
+    if layout::landed(&lean) > layout::landed(&whole) {
+        lean
+    } else {
+        whole
+    }
+}
+
+fn dashboard_plan_with(area: Rect, digest: &LiveState, data: &Dash, meter_rows: u16) -> Plan {
     let plan_with = |model_rows: u16| {
         layout::plan_with_status(
             area,
             status_rungs(digest.service_status.as_ref()),
             notice_rows(digest.notices.as_ref()),
-            data.meter_rows,
+            meter_rows,
             model_rows,
             data.activity_rows,
         )
@@ -704,6 +720,8 @@ struct Dash {
     /// engine. Set only under the 7D bars, where the app prints it.
     activation_note: Option<String>,
     meter_rows: u16,
+    /// How many of those the pane may leave out (`extras::optional`).
+    optional_meter_rows: u16,
     model_rows: u16,
     /// MODELS at its smallest useful size — what the plan falls back to
     /// before the section would drop.
@@ -802,9 +820,9 @@ impl Dash {
             outlined,
             weeks,
             activation_note,
-            // The credits line rides inside the meters section when the
-            // provider sent one.
-            meter_rows: digest.meters.len() as u16 + u16::from(digest.engine.spend.is_some()) + 1,
+            // The credit lines ride inside the meters section.
+            meter_rows: digest.meters.len() as u16 + extras::count(digest, now) + 1,
+            optional_meter_rows: extras::optional(digest, now),
             activity_rows,
         }
     }
@@ -875,11 +893,9 @@ fn render_dashboard(
         }
     }
     if let Some(rect) = plan.meters {
-        frame.render_widget(meters(digest, freshness, rect), rect);
-        // The credits line (when spend rides along) takes the last row and
-        // is not a meter — no hit region for it.
-        let hit_rows = ((rect.height.max(1) - 1) as usize)
-            .saturating_sub(usize::from(digest.engine.spend.is_some()));
+        frame.render_widget(meters(digest, freshness, rect, now), rect);
+        // The credit lines follow the meters and take no hit region.
+        let hit_rows = (rect.height.max(1) - 1) as usize;
         for (index, _) in digest.meters.iter().take(hit_rows).enumerate() {
             app.hits.add(
                 Rect::new(rect.x, rect.y + 1 + index as u16, rect.width, 1),
@@ -1292,7 +1308,12 @@ fn header<'a>(
     )
 }
 
-fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragraph<'a> {
+fn meters<'a>(
+    digest: &'a LiveState,
+    freshness: Freshness,
+    rect: Rect,
+    now: OffsetDateTime,
+) -> Paragraph<'a> {
     // An account whose sign-in or plan lapsed says so on the title. One that
     // can't be used at all (no sign-in, a refused plan) keeps its bars at
     // their last level in the spent-limit red — exhausted, never greyed
@@ -1328,11 +1349,7 @@ fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragr
             Freshness::Stale | Freshness::Old | Freshness::EngineOffline
         ) || digest.engine.as_of.is_some());
     let rows = (rect.height.max(1) - 1) as usize;
-    let spend = digest.engine.spend.as_ref();
-    let visible = &digest.meters[..digest
-        .meters
-        .len()
-        .min(rows.saturating_sub(usize::from(spend.is_some())))];
+    let visible = &digest.meters[..digest.meters.len().min(rows)];
 
     // One track width for the whole section, stretched into whatever the
     // longest caption leaves free — the app's full-width capsule,
@@ -1417,36 +1434,13 @@ fn meters<'a>(digest: &'a LiveState, freshness: Freshness, rect: Rect) -> Paragr
         }
         lines.push(Line::from(spans));
     }
-    if let Some(spend) = spend
-        && lines.len() <= rows
-    {
-        lines.push(Line::from(vec![
-            Span::styled(format!("{:<15}", "credits"), style(DIM)),
-            Span::styled(spend_text(spend), Style::new()),
-        ]));
-    }
+    let room = rows - visible.len();
+    lines.extend(
+        extras::lines(digest, now, rect.width)
+            .into_iter()
+            .take(room),
+    );
     Paragraph::new(lines)
-}
-
-/// SpendLine.formatted, ported: "$0.00 of $50.00" — minor units scaled by
-/// the currency's exponent, "$" only for USD.
-fn spend_text(spend: &crate::digest::SpendStatus) -> String {
-    let amount = |minor: i64| -> String {
-        let symbol = if spend.currency == "USD" {
-            "$".to_owned()
-        } else {
-            format!("{} ", spend.currency)
-        };
-        let scaled = minor as f64 / 10f64.powi(spend.exponent);
-        format!(
-            "{symbol}{scaled:.precision$}",
-            precision = spend.exponent.max(0) as usize
-        )
-    };
-    match spend.limit_minor {
-        Some(limit) => format!("{} of {}", amount(spend.used_minor), amount(limit)),
-        None => amount(spend.used_minor),
-    }
 }
 
 /// While the writer's first scan hasn't landed, the top level's empty

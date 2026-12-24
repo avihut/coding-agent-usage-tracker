@@ -638,6 +638,26 @@ pub struct EngineStatus {
     /// still publishes one carrying the full countdown.
     #[serde(default)]
     pub forecast_profile: Option<ForecastProfile>,
+    /// A promotional credit still running; absent when there is none and
+    /// from writers that predate it (2026-12-24).
+    #[serde(default)]
+    pub promo_credit: Option<PromoCreditStatus>,
+}
+
+/// Mirror of PromoCreditStatus — the writer's words; printed, never
+/// re-derived.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromoCreditStatus {
+    #[serde(with = "time::serde::rfc3339::option", default)]
+    pub ends_at: Option<OffsetDateTime>,
+    /// "$75.00 of $100 left"
+    pub caption: String,
+    /// "$75.00 left"
+    pub short_caption: String,
+    /// "ends Jan 9"
+    #[serde(default)]
+    pub ends_caption: Option<String>,
 }
 
 /// Mirror of ForecastProfile — the maturity of the weekly rhythm behind
