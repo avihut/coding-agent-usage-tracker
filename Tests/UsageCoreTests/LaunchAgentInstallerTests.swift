@@ -26,6 +26,38 @@ struct LaunchAgentInstallerTests {
         #expect(plist["ProcessType"] as? String == "Interactive")
     }
 
+    @Test func onlyAnInstalledAppsPlistNamesTheApp() throws {
+        let key = "AssociatedBundleIdentifiers"
+        #expect(LaunchAgentInstaller.plistDictionary(binary: binary)[key] as? [String] == [AppIdentity.bundleID])
+
+        let package = URL(fileURLWithPath: "/opt/homebrew/opt/agent-usage/libexec/usaged")
+        #expect(LaunchAgentInstaller.plistDictionary(binary: package)[key] == nil)
+
+        let repo = FileManager.default.temporaryDirectory.appending(path: "plist-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try FileManager.default.createDirectory(
+            at: repo.appending(path: ".git"), withIntermediateDirectories: true)
+        let built = repo.appending(path: "AgentUsage.app/Contents/MacOS/usaged")
+        #expect(LaunchAgentInstaller.plistDictionary(binary: built)[key] == nil)
+    }
+
+    @Test func aCopyThatCantStayRegistersNothing() throws {
+        let suite = "installer-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let translocated = URL(fileURLWithPath:
+            "/private/var/folders/x/T/AppTranslocation/1/d/AgentUsage.app/Contents/MacOS/usaged")
+        let asked: LaunchAgentInstaller.CommandRunner = { arguments in
+            Issue.record("launchctl was asked: \(arguments)")
+            return (1, "")
+        }
+        #expect(LaunchAgentInstaller.ensure(
+            binary: translocated, defaults: defaults, intent: .claim, runner: asked) == .temporaryLocation)
+        #expect(throws: LaunchAgentInstaller.InstallError.self) {
+            try LaunchAgentInstaller.install(binary: translocated, runner: asked)
+        }
+    }
+
     // MARK: - Plist currency (the migration of existing installs)
 
     @Test func samePlistInAnotherEncodingIsCurrent() throws {

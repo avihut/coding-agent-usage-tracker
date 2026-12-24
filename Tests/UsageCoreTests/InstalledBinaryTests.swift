@@ -133,12 +133,21 @@ import Testing
         #expect(watch.note(.missing) == .retire)
     }
 
-    @Test func onlyAPackagedEngineLaunchdRunsIsWatched() {
+    @Test func onlyAnInstalledEngineLaunchdRunsIsWatched() throws {
         let packaged = URL(fileURLWithPath: "/opt/homebrew/opt/agent-usage/libexec/usaged")
         let app = URL(fileURLWithPath: "/Applications/AgentUsage.app/Contents/MacOS/usaged")
         #expect(InstallWatch.watched(own: packaged, registered: packaged) == packaged)
-        #expect(InstallWatch.watched(own: app, registered: app) == nil)
+        #expect(InstallWatch.watched(own: app, registered: app) == app)
         #expect(InstallWatch.watched(own: packaged, registered: app) == nil)
         #expect(InstallWatch.watched(own: packaged, registered: nil) == nil)
+        #expect(InstallWatch.watched(own: app, registered: nil) == nil)
+
+        // A checkout's build is replaced by every `mise run bundle`.
+        let repo = FileManager.default.temporaryDirectory.appending(path: "watch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try FileManager.default.createDirectory(
+            at: repo.appending(path: ".git"), withIntermediateDirectories: true)
+        let built = repo.appending(path: "AgentUsage.app/Contents/MacOS/usaged")
+        #expect(InstallWatch.watched(own: built, registered: built) == nil)
     }
 }

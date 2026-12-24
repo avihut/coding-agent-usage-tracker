@@ -230,16 +230,15 @@ final class DaemonHost {
         leaseTimer = retry
     }
 
-    /// A packaged engine follows its package: a new build on disk means exit
-    /// and let launchd's KeepAlive start it; a package that is gone takes the
-    /// launch agent with it, leaving the opt-out alone (reinstalling should
-    /// work as the first install did).
+    /// An installed engine follows its package or its app: a new build on disk
+    /// means exit and let launchd's KeepAlive start it; one that is gone takes
+    /// the launch agent with it, leaving the opt-out alone (reinstalling
+    /// should work as the first install did).
     private func watchInstall() {
         guard !isolated, let binary = InstallWatch.watched(
             own: InstalledBinary.current(), registered: LaunchAgentInstaller.installedTarget())
         else { return }
-        let override = defaults.double(forKey: InstallWatch.intervalOverrideKey)
-        let interval = override > 0 ? override : InstallWatch.interval
+        let interval = InstallWatch.interval(defaults: defaults)
         let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
             Task { @MainActor in
                 switch self.installWatch.note(InstallWatch.look(at: binary)) {

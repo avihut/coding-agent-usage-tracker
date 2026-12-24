@@ -1,10 +1,14 @@
 import Foundation
 
-/// What a PACKAGED engine does when its own file changes under it. Inside the
-/// app, every launch converges the agent (`EnsureIntent.claim`); a package has
-/// no such moment: `brew upgrade` swaps the binary and `brew uninstall`
-/// deletes it without running anything of ours, and a face's `ensure` leaves
-/// a live engine alone. So the engine looks for itself.
+/// What an INSTALLED program does when its own file changes under it. Whoever
+/// swaps or deletes it runs nothing of ours: `brew upgrade`, `brew uninstall`,
+/// a person dragging the app to the Trash. And a face's `ensure` leaves a live
+/// engine alone. So the program looks for itself — the engine, the command
+/// line package's or the app's, and the app.
+///
+/// Never a checkout's own build: `mise run bundle` replaces that bundle
+/// without meaning to restart anything, and `mise run app` converges the agent
+/// by launching (`EnsureIntent.claim`).
 ///
 /// Pure: the owner supplies each look, and acts on the verdict.
 public struct InstallWatch: Sendable {
@@ -17,9 +21,11 @@ public struct InstallWatch: Sendable {
 
     public enum Verdict: Equatable, Sendable {
         case stay
-        /// Another build is installed: exit, and launchd starts it.
+        /// Another build is installed: make way for it. An engine exits, and
+        /// launchd starts the new one; the app opens the new one itself.
         case restart
-        /// The package is gone: take the launch agent away too.
+        /// It was uninstalled: an engine takes its launch agent away too, the
+        /// app quits.
         case retire
     }
 
@@ -63,13 +69,25 @@ public struct InstallWatch: Sendable {
             ? .build(BuildIdentity.of(binary: binary)) : .missing
     }
 
-    /// The path to watch, or nil when this engine isn't a package's: one in
-    /// an app bundle belongs to the app, and one launchd wasn't told to run
-    /// (a terminal, `run-isolated`) must not touch the agent.
+    /// The path an engine watches, or nil: one launchd wasn't told to run (a
+    /// terminal, `run-isolated`) must not touch the agent, and one in an app
+    /// bundle watches only when that app is installed (`watchedApp`).
     public static func watched(own: URL?, registered: URL?) -> URL? {
-        guard let own, let registered, own.path == registered.path,
-              !own.pathComponents.contains(where: { $0.hasSuffix(".app") })
-        else { return nil }
-        return own
+        guard let own, let registered, own.path == registered.path else { return nil }
+        guard BundleLocation.enclosingApp(of: own) != nil else { return own }
+        return watchedApp(executable: own)
+    }
+
+    /// The path the app itself watches: its executable, when it is installed —
+    /// not a checkout's build, not opened from a disk image.
+    public static func watchedApp(executable: URL?) -> URL? {
+        guard let executable, BundleLocation.installedApp(of: executable) != nil else { return nil }
+        return executable
+    }
+
+    /// Seconds between looks, the drill's override included.
+    public static func interval(defaults: UserDefaults) -> TimeInterval {
+        let override = defaults.double(forKey: intervalOverrideKey)
+        return override > 0 ? override : interval
     }
 }
