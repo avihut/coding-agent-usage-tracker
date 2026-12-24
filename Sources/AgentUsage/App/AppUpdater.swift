@@ -57,12 +57,30 @@ final class AppUpdater {
         }
     }
 
+    /// `--install-update`: clicks the button once an update is offered, so
+    /// scripts/test-app-package.sh can drive the whole pipeline on a CI
+    /// machine. Deaf without the drill's own feed override — a launch flag
+    /// alone must never install anything (spec §10: only a click does).
+    func installWhenOffered(from store: UsageStore) {
+        guard CommandLine.arguments.contains("--install-update"),
+              UserDefaults.standard.string(forKey: UpdateChecker.feedOverrideKey) != nil
+        else { return }
+        Task {
+            for _ in 0..<120 {
+                if let card = store.appUpdate, card.updateAvailable, store.canSelfInstall(card) {
+                    return install(card)
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
     /// The one entry point. Runs the download → verify → swap → relaunch
     /// pipeline; any thrown step lands in `.failed` with the app untouched.
     func install(_ card: AppUpdateCard) {
         guard !isBusy else { return }
         // Belt under the UI's suspenders: an install whose channel forbids
-        // the swap (a source checkout) must never run the pipeline, no
+        // the swap (a source checkout, Homebrew's) must never run the pipeline, no
         // matter what card reached a click — the release page is the honest
         // response. `Distribution` lifts this for the drill's feed override
         // exactly as the override lifts the engine's checker gate.
@@ -115,12 +133,12 @@ final class AppUpdater {
         var message: String {
             switch self {
             case .download: "The download failed. Check the connection and try again."
-            case .unpack: "The downloaded archive could not be unpacked."
+            case .unpack: "The downloaded disk image could not be opened."
             case .verification: "The download failed its signature check and was discarded."
             case .signer:
-                "The download isn't signed by whoever signed this app, so it was discarded. Rebuild from source instead."
+                "This copy was signed by someone else — whoever built it — so the download was discarded. Install the released app by hand, or rebuild this one."
             case .versionMismatch(let found):
-                "The archive contains \(found ?? "an unknown version"), not the announced release."
+                "The disk image contains \(found ?? "an unknown version"), not the announced release."
             case .notWritable(let path): "This app's location isn't writable (\(path))."
             case .swap: "Swapping the app bundle failed; the installed version is unchanged."
             }
@@ -130,7 +148,7 @@ final class AppUpdater {
     // MARK: - Pipeline (nonisolated: everything below is file and process
     // work that must not block the MainActor)
 
-    /// Downloads the asset, unpacks it, verifies signature and version, and
+    /// Downloads the disk image, copies the app out of it, verifies signature and version, and
     /// returns a staged bundle SITTING BESIDE the installed one — same
     /// volume, so the final swap is two renames.
     nonisolated private static func downloadAndStage(
@@ -154,13 +172,13 @@ final class AppUpdater {
         request.setValue(AppIdentity.userAgent, forHTTPHeaderField: "User-Agent")
         // The async download's temp file has no guaranteed lifetime past the
         // await — claim it into the work directory before anything else.
-        let archive = work.appending(path: "asset.zip")
+        let image = work.appending(path: "asset.dmg")
         do {
             let (file, response) = try await session.download(for: request)
             guard let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode)
             else { throw UpdateError.download }
-            try FileManager.default.moveItem(at: file, to: archive)
+            try FileManager.default.moveItem(at: file, to: image)
         } catch let error as UpdateError {
             throw error
         } catch {
@@ -168,14 +186,20 @@ final class AppUpdater {
         }
         await onInstalling()
 
-        // ditto, not an unzip library: it round-trips bundle metadata and
-        // the signature intact — the same reason dist.sh packs with it.
-        guard await run("/usr/bin/ditto", ["-x", "-k", archive.path, work.path]) == 0
+        // Out of sight (`-nobrowse`) and in our own folder, never under
+        // /Volumes, where an image of the same name may be open already. ditto
+        // keeps bundle metadata and the signature intact; a missing app is its
+        // failure too. Detached before anything is judged: only the copy counts.
+        let mount = work.appending(path: "mount")
+        guard await run(
+            "/usr/bin/hdiutil",
+            ["attach", image.path, "-nobrowse", "-readonly", "-mountpoint", mount.path]) == 0
         else { throw UpdateError.unpack }
         let unpacked = work.appending(path: "AgentUsage.app")
-        guard FileManager.default.fileExists(atPath: unpacked.path) else {
-            throw UpdateError.unpack
-        }
+        let copied = await run(
+            "/usr/bin/ditto", [mount.appending(path: "AgentUsage.app").path, unpacked.path])
+        await run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+        guard copied == 0 else { throw UpdateError.unpack }
 
         // Integrity, signer, then version: a bundle that fails codesign is
         // discarded outright, so is one somebody else signed, and one
@@ -250,7 +274,7 @@ final class AppUpdater {
     /// The classic self-relaunch: a detached shell outlives this process,
     /// waits out the termination, and opens the (now new) bundle. The path
     /// travels as an environment value so no quoting can break it.
-    nonisolated private static func relaunch(bundleURL: URL) {
+    nonisolated static func relaunch(bundleURL: URL) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", "sleep 0.6; /usr/bin/open \"$CLAUDE_USAGE_RELAUNCH\""]

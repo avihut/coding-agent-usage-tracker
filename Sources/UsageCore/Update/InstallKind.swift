@@ -8,8 +8,9 @@ import Foundation
 /// would clobber a working tree's product — `sourceManaged` carries the
 /// checkout root so the channel can say more than "somewhere in a repo".
 /// A bundle anywhere else (typically /Applications) is a standalone
-/// release install. A bare executable (tests, `swift run`) is neither and
-/// belongs to no distribution channel at all.
+/// install, downloaded or placed by Homebrew (`HomebrewCask` tells). A bare
+/// executable (tests, `swift run`) is neither and belongs to no distribution
+/// channel at all.
 public enum InstallKind: Sendable, Equatable {
     case standaloneApp
     case sourceManaged(root: URL)
