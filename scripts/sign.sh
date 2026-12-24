@@ -95,21 +95,23 @@ if [[ "$RESOLVED" == "-" ]]; then
         echo "         Manage Certificates) or set CODESIGN_IDENTITY. docs/WORKFLOW.md → Signing." >&2
         exit 1
     fi
-    echo "sign.sh: no code-signing identity found — ad-hoc signing $(basename "$BINARY")." >&2
-    echo "         Fine for a local build; run 'mise run identity' for a stable one." >&2
+    if [[ -z "${CODESIGN_RELEASE:-}" ]]; then
+        echo "sign.sh: no code-signing identity found — ad-hoc signing $(basename "$BINARY")." >&2
+        echo "         Fine for a local build; run 'mise run identity' for a stable one." >&2
+    fi
 fi
 
 # A secure timestamp keeps the signature valid after the certificate expires
 # (they last a year). Opt-in: the dev loop re-signs constantly and shouldn't
 # need Apple's timestamp server to be reachable. It leaves the designated
 # requirement untouched. Ad-hoc signatures cannot carry one.
-options=(--force --sign "$RESOLVED")
+flags=(--force --sign "$RESOLVED")
 if [[ -n "${CODESIGN_TIMESTAMP:-}" && "$RESOLVED" != "-" ]]; then
-    options+=(--timestamp)
+    flags+=(--timestamp)
 fi
 # Notarization refuses code without it. A disk image isn't code that runs.
 if [[ -n "${CODESIGN_RELEASE:-}" && "$BINARY" != *.dmg ]]; then
-    options+=(--options runtime)
+    flags+=(--options runtime)
 fi
-codesign "${options[@]}" "$BINARY"
+codesign "${flags[@]}" "$BINARY"
 codesign --display --verbose=2 "$BINARY" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)' || true

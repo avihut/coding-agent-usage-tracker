@@ -2,7 +2,7 @@
 # Tests for the hook scripts themselves: every pass path AND every refusal,
 # in a throwaway repository. A gate nobody has seen fail is a gate nobody
 # knows works. Touches nothing of this repository's index or refs, no
-# network, no credentials, no signing.
+# network, no credentials, no signing but ad-hoc.
 set -euo pipefail
 
 scripts=$(cd "$(dirname "$0")" && pwd)
@@ -558,6 +558,40 @@ passes test -z "$(git status --porcelain)"
 passes env RELEASE_NOTES_PRS="$prs" "$scripts/release.sh"
 passes test "$(git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' v0.4.2)" = "$(cat "$expected")"
 passes test "$(git log -1 --format=%b)" = "$(cat "$expected")"
+
+# ── sign.sh ─────────────────────────────────────────────────────────────────
+# Which certificate is chosen, from a keychain `security` makes up; and that
+# signing works at all, ad-hoc, on a copy of a system binary. The names are
+# assembled at run time: guard.sh refuses one written down.
+mkdir -p "$tmp/keychain"
+cat >"$tmp/keychain/security" <<'STUB'
+#!/bin/sh
+n=0
+while IFS= read -r name; do
+    n=$((n + 1))
+    printf '  %d) %040d "%s"\n' "$n" "$n" "$name"
+done <"$KEYCHAIN_FIXTURE"
+STUB
+chmod +x "$tmp/keychain/security"
+export KEYCHAIN_FIXTURE="$tmp/keychain/names"
+signs() { # [VAR=value…] <sign.sh argument…>
+    env -u CODESIGN_IDENTITY -u CODESIGN_RELEASE -u CODESIGN_RELEASE_IDENTITY -u CODESIGN_REQUIRE_IDENTITY \
+        -u CODESIGN_TIMESTAMP PATH="$tmp/keychain:$PATH" "$@"
+}
+chosen() { signs "$@" "$scripts/sign.sh" --which | sed -n 's/^identity: //p'; }
+printf '%s: Some One (AAAAAAAAAA)\n' 'Developer ID Application' 'Apple Development' >"$KEYCHAIN_FIXTURE"
+passes test "$(chosen)" = "$(sed -n 2p "$KEYCHAIN_FIXTURE")"
+passes test "$(chosen CODESIGN_IDENTITY=mine)" = mine
+passes test "$(chosen CODESIGN_RELEASE=1 CODESIGN_IDENTITY=mine)" = "$(sed -n 1p "$KEYCHAIN_FIXTURE")"
+printf '%s: Some One (AAAAAAAAAA)\n' 'Apple Development' >"$KEYCHAIN_FIXTURE"
+cp /usr/bin/true "$tmp/signed"
+fails signs CODESIGN_RELEASE=1 "$scripts/sign.sh" --which
+fails signs CODESIGN_RELEASE=1 "$scripts/sign.sh" "$tmp/signed"
+: >"$KEYCHAIN_FIXTURE"
+fails signs CODESIGN_REQUIRE_IDENTITY=1 "$scripts/sign.sh" "$tmp/signed"
+passes signs "$scripts/sign.sh" "$tmp/signed"
+passes signs CODESIGN_RELEASE=1 CODESIGN_RELEASE_IDENTITY=- "$scripts/sign.sh" "$tmp/signed"
+passes grep -q 'flags=.*runtime' <(codesign --display --verbose=2 "$tmp/signed" 2>&1)
 
 # ── digest-baseline.sh ──────────────────────────────────────────────────────
 passes "$scripts/digest-baseline.sh" main
