@@ -95,8 +95,13 @@ public struct WeeklyProfile: Sendable, Equatable {
     /// it was observed. A margin with no observed hours at all counts as zero
     /// too — past `activationSpan` every weekday and block has been seen, so
     /// that only ever concerns a profile too young to drive a forecast.
+    ///
+    /// `excluding` are the spans that say nothing about a typical week — the
+    /// vendor's promotions (`PromotionDates`), when the same work moves the
+    /// meter by less. They count neither as spending nor as watched time.
     public static func build(
-        samples: [UsageSample], label: String, calendar: Calendar = .current
+        samples: [UsageSample], label: String, excluding: [DateInterval] = [],
+        calendar: Calendar = .current
     ) -> WeeklyProfile? {
         let points = samples
             .compactMap { sample in
@@ -113,7 +118,9 @@ public struct WeeklyProfile: Sendable, Equatable {
         var watched: TimeInterval = 0
         for (a, b) in zip(points, points.dropFirst()) {
             let dt = b.t.timeIntervalSince(a.t)
-            guard dt > 0, dt <= maximumGap else { continue }
+            guard dt > 0, dt <= maximumGap,
+                  !excluding.contains(where: { a.t < $0.end && b.t > $0.start })
+            else { continue }
             // Watched time counts even where the pair teaches no rate (a
             // reset, a correction): the span is about coverage.
             watched += dt
