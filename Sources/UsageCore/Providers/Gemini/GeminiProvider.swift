@@ -28,23 +28,29 @@ public struct GeminiProvider: UsageProvider {
     let tmpRoot: URL
     /// Test injection; the app path reads the preference key.
     let dailyCapOverride: Int?
+    /// Test injection; everything else counts at the real time.
+    private let clock: @Sendable () -> Date
 
     /// The assumed requests/day quota, adjustable in Settings (free tier
     /// 1,000; AI Pro 1,500; Ultra 2,000 as of 2026).
     public static let dailyCapKey = "gemini.dailyRequestCap"
     public static let defaultDailyCap = 1000
 
-    public init(tmpRoot: URL? = nil, dailyCap: Int? = nil) {
+    public init(
+        tmpRoot: URL? = nil, dailyCap: Int? = nil,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.tmpRoot = tmpRoot
             ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".gemini/tmp")
         self.dailyCapOverride = dailyCap
+        self.clock = clock
         self.credentials = CredentialChain(sources: [
             StaticCredentialSource(name: "local Gemini CLI files")
         ])
     }
 
     public func fetchRawUsage(accessToken: String) async throws -> Data {
-        try GeminiTraces.usagePayload(root: tmpRoot, cap: dailyCap, now: Date())
+        try GeminiTraces.usagePayload(root: tmpRoot, cap: dailyCap, now: clock())
     }
 
     public func snapshot(

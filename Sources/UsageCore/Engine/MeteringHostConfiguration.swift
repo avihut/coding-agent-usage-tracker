@@ -25,6 +25,10 @@ extension MeteringHost {
         /// what tests and snapshots keep — means no engine here can spawn
         /// anything; usaged and the app's hosting path pass the real one.
         public var agentCommandRunner: (any AgentCommandRunner)?
+        /// The time an engine's published section is built at, which settles
+        /// which day is "today". Only a test sets it; polls and scans keep
+        /// the real time.
+        var clock: @Sendable () -> Date = { Date() }
 
         public init(
             bundleID: String, kind: UsageEngine.Host, roots: StorageScope.Roots = .standard,

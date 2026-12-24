@@ -10,11 +10,17 @@ struct GeminiProviderTests {
         return formatter.string(from: date)
     }
 
+    /// The middle of the meter's own day: a prompt minutes old is in it,
+    /// whenever and wherever this runs.
+    private static func quotaMidday() throws -> Date {
+        AntigravityFixture.midday(calendar: try #require(GeminiQuotaDay.calendar))
+    }
+
     @Test("the daily meter counts today's prompts against the assumed cap")
     func dailyMeter() throws {
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
-        let now = Date()
+        let now = try Self.quotaMidday()
         // Three prompts today, one yesterday; message text present in the
         // log must be tolerated (and is never decoded).
         try fixture.writeLog(entries: [
@@ -52,7 +58,7 @@ struct GeminiProviderTests {
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
         let calendar = Calendar.current
-        let now = Date()
+        let now = AntigravityFixture.midday()
         let loggedDay = calendar.startOfDay(for: now)
         let sessionOnly = calendar.startOfDay(for: now.addingTimeInterval(-3 * 86400))
         try fixture.writeLog(entries: [(Self.iso(now.addingTimeInterval(-60)), "user")])
@@ -83,16 +89,16 @@ struct GeminiProviderTests {
     func providerRoundTrip() async throws {
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
-        let now = Date()
+        let now = try Self.quotaMidday()
         try fixture.writeLog(entries: [
             (Self.iso(now.addingTimeInterval(-30)), "user"),
             (Self.iso(now.addingTimeInterval(-20)), "user"),
         ])
-        let provider = GeminiProvider(tmpRoot: fixture.root, dailyCap: 4)
+        let provider = GeminiProvider(tmpRoot: fixture.root, dailyCap: 4, clock: { now })
 
         let body = try await provider.fetchRawUsage(accessToken: "")
         let snapshot = try provider.snapshot(
-            fromRawUsage: body, fetchedAt: Date(), plan: nil, thresholds: .standard)
+            fromRawUsage: body, fetchedAt: now, plan: nil, thresholds: .standard)
 
         #expect(snapshot.meters.first?.percent == 50)
     }

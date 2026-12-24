@@ -87,6 +87,8 @@ public final class UsageEngine {
     /// sharing with the app).
     private let defaults: UserDefaults
     private let hostKind: Host
+    /// The time each published section is built at (`Configuration.clock`).
+    @ObservationIgnored private let clock: @Sendable () -> Date
     /// The host Mac's control accent, injected by the host process (the app
     /// converts the live NSColor; usaged maps the AppleAccentColor global
     /// through `SystemAccentPalette`) — published so terminal clients tint
@@ -196,6 +198,7 @@ public final class UsageEngine {
         systemAccent: RGBColor? = nil,
         launchDelay: TimeInterval = 0,
         agentCommandRunner: (any AgentCommandRunner)? = nil,
+        clock: @escaping @Sendable () -> Date = { Date() },
         publish: @escaping @MainActor (LiveState) -> Void
     ) {
         let support = StorageScope.supportDirectory(
@@ -208,6 +211,7 @@ public final class UsageEngine {
         self.publish = publish
         self.defaults = defaults
         self.hostKind = host
+        self.clock = clock
         self.systemAccent = systemAccent
         // A host taking over from a dead one seeds the gate with the old
         // host's last fetch (the digest's stamp) — a handover must never
@@ -412,7 +416,7 @@ public final class UsageEngine {
         let changed = ledger.observe(record.identity, at: now)
         presence = ledger
         let offersChanged = notePromotions(record, epochs: ledger.epochs, now: now)
-        if changed || offersChanged { publishState(now: now) }
+        if changed || offersChanged { publishState() }
     }
 
     public func refresh(_ reason: RefreshReason) { refresh(reason, now: Date()) }
@@ -527,8 +531,9 @@ public final class UsageEngine {
     /// mirrors and per-meter assembly over capped series); the host's
     /// publisher does the encoding and IO off-main. Provider-level cards
     /// (status, update, notices, outages) are the host's to attach.
-    private func publishState(now: Date = Date()) {
+    private func publishState() {
         guard !isShutDown else { return }
+        let now = clock()
         let grace = defaults.object(forKey: ActivityGrace.storageKey) == nil
             ? ActivityGrace.defaultSeconds
             : defaults.double(forKey: ActivityGrace.storageKey)
