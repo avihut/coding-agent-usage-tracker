@@ -8,9 +8,14 @@ public struct Promotion: Codable, Sendable, Equatable {
     public let label: String
     public let startsAt: Date
     public let endsAt: Date
+    /// How many times the usual the offer allows at most (2 for "Up to 2x"),
+    /// where the vendor's label says so plainly. For the forecast alone: the
+    /// digest doesn't carry it.
+    public let multiplier: Double?
 
-    public init(label: String, startsAt: Date, endsAt: Date) {
+    public init(label: String, startsAt: Date, endsAt: Date, multiplier: Double? = nil) {
         self.label = label
+        self.multiplier = multiplier
         self.startsAt = startsAt
         self.endsAt = endsAt
     }
