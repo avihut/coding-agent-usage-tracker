@@ -103,9 +103,11 @@ if [ "$notarized" = --notarized ]; then
     cp "$image" "$work/download.dmg"
     xattr -w com.apple.quarantine "$mark" "$work/download.dmg"
     xattr -w com.apple.quarantine "$mark" "$app"
-    image_says=$(spctl --assess --type open --context context:primary-signature --verbose=2 "$work/download.dmg" 2>&1) ||
+    # Level 1: its reason. Level 2 adds the signer's name, and these answers
+    # end up in a public log when they are bad.
+    image_says=$(spctl --assess --type open --context context:primary-signature --verbose=1 "$work/download.dmg" 2>&1) ||
         fail "Gatekeeper refuses the image: $image_says"
-    app_says=$(spctl --assess --type execute --verbose=2 "$app" 2>&1) ||
+    app_says=$(spctl --assess --type execute --verbose=1 "$app" 2>&1) ||
         fail "Gatekeeper refuses the app: $app_says"
     for says in "$image_says" "$app_says"; do
         grep -F 'source=Notarized Developer ID' <<<"$says" >/dev/null ||

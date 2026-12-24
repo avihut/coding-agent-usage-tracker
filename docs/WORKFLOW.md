@@ -353,7 +353,7 @@ published ([Releasing the app](#releasing-the-app) has what is).
   `packaging/agent-usage-app.rb` says why line by line.
   TESTED ON A CLEAN MAC in CI's `package-app` job (`mise run
   test-app-package`): disk image, install, upgrade, both products together,
-  uninstall, the update button, the Trash — all with a certificate the job
+  uninstall, the update button, a move, the Trash — all with a certificate the job
   makes for itself. Apple's own word is asked once, by release.yml, of the
   image a release really carries.
 - RELEASES CARRIED NO APP from 2026-09-20 to the first disk image
@@ -457,7 +457,8 @@ Once per Mac:
 Every release: `mise run publish`, as before. It refuses unless the worktree is
 clean and at the tag, builds and notarizes first, uploads the image to a draft,
 and publishes the draft last. `--without-app` publishes the command line tools
-alone, for a day Apple's service is down. Such a release is announced only to
+alone, for a day Apple's service is down, and takes the image off the draft if
+an earlier run put it there. Such a release is announced only to
 a checkout build (`DistributionChannel.offers`): a downloaded copy and
 Homebrew's can't have it, so they show no arrow, and Settings says it was
 released without the app. While it is the newest, a downloaded copy also can't

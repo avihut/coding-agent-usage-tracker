@@ -593,6 +593,68 @@ passes signs "$scripts/sign.sh" "$tmp/signed"
 passes signs CODESIGN_RELEASE=1 CODESIGN_RELEASE_IDENTITY=- "$scripts/sign.sh" "$tmp/signed"
 passes grep -q 'flags=.*runtime' <(codesign --display --verbose=2 "$tmp/signed" 2>&1)
 
+# ── publish.sh --without-app ────────────────────────────────────────────────
+# The one mode that needs no certificate, against a GitHub `gh` makes up: it
+# writes down what it was asked, and holds one release in two files.
+shop="$tmp/shop"
+mkdir -p "$shop/scripts" "$shop/Sources/UsageCore" "$tmp/github"
+cp "$scripts/publish.sh" "$shop/scripts/"
+printf 'static let version = "0.4.2"\nstatic let repository = "someone/something"\n' >"$shop/Sources/UsageCore/AppIdentity.swift"
+cat >"$tmp/github/gh" <<'STUB'
+#!/bin/sh
+# $GH_RELEASE/draft holds "true" or "false"; $GH_RELEASE/assets, a name a line.
+echo "$*" >>"$GH_RELEASE/asked"
+case "$*" in
+"repo view"*) echo someone/something ;;
+*"--json isDraft"*) cat "$GH_RELEASE/draft" 2>/dev/null ;;
+*"--json assets"*) [ ! -e "$GH_RELEASE/down" ] && cat "$GH_RELEASE/assets" ;;
+esac
+STUB
+chmod +x "$tmp/github/gh"
+git init -q --bare "$tmp/shop.git"
+cd "$shop"
+git init -q
+git config user.name test && git config user.email test@example.invalid
+git config commit.gpgsign false && git config tag.gpgsign false
+git add -A && git commit -qm "release: v0.4.2"
+git tag -a v0.4.2 -m "v0.4.2" && git remote add origin "$tmp/shop.git" && git push -q origin v0.4.2
+export GH_RELEASE="$tmp/release"
+without_app() { env PATH="$tmp/github:$PATH" scripts/publish.sh --without-app; }
+asked() { grep -qxF -- "$1" "$GH_RELEASE/asked"; }
+github_has() { # <draft: true|false|""> [asset…]
+    rm -rf "$GH_RELEASE" && mkdir "$GH_RELEASE"
+    [ -z "$1" ] || echo "$1" >"$GH_RELEASE/draft"
+    shift
+    printf '%s\n' "$@" >"$GH_RELEASE/assets"
+}
+publishes="release edit v0.4.2 --draft=false"
+removes="release delete-asset v0.4.2 AgentUsage-0.4.2.dmg --yes"
+# A draft from an earlier run already has the app: off it comes, first.
+github_has true AgentUsage-0.4.2.dmg
+passes without_app
+passes asked "$removes"
+passes test "$(tail -1 "$GH_RELEASE/asked")" = "$publishes"
+# No image, or no draft yet: nothing to remove.
+github_has true agent-usage-0.4.2-macos.tar.gz
+passes without_app
+fails asked "$removes"
+passes asked "$publishes"
+github_has ""
+passes without_app
+fails asked "$removes"
+passes asked "$publishes"
+# Not able to tell what the draft carries is not "no app".
+github_has true AgentUsage-0.4.2.dmg
+touch "$GH_RELEASE/down"
+fails without_app
+fails asked "$publishes"
+# Published already: left alone.
+github_has false AgentUsage-0.4.2.dmg
+passes without_app
+fails asked "$removes"
+fails asked "$publishes"
+cd "$repo"
+
 # ── digest-baseline.sh ──────────────────────────────────────────────────────
 passes "$scripts/digest-baseline.sh" main
 exported=$(cat "$out")

@@ -14,10 +14,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ "${GITHUB_ACTIONS:-}" = true ] || {
-    echo "test-app-package: only on a CI machine — it replaces the installed app and the running engine" >&2
+refuse() {
+    echo "test-app-package: $1 — it replaces the installed app and the running engine" >&2
     exit 1
 }
+# GITHUB_ACTIONS alone proves nothing: tools that run workflows locally set it,
+# and so does a runner on somebody's own Mac.
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] ||
+    refuse "only on one of GitHub's own machines"
 
 label=io.github.avihut.usaged
 domain=io.github.avihut.AgentUsage
@@ -30,6 +34,10 @@ next=99.0.0
 # Seconds between two looks at the installed file. Not shorter: `unmark` has to
 # finish between an upgrade and the restart it causes.
 looks=10
+# Whatever the variables say, never where somebody lives with the app.
+for trace in "$installed" "$plist" "$HOME/Applications/AgentUsage.app" "$(dirname "$digest")"; do
+    [ ! -e "$trace" ] || refuse "this Mac already has Agent Usage ($trace)"
+done
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 
 work=$(mktemp -d)
@@ -227,10 +235,27 @@ wait_for 60 "the app came back as the new version" replaced app_pid "$app_before
 codesign --verify --deep --strict "$installed" || fail "the updated app's signature is broken"
 [ -z "$(find /Applications -maxdepth 1 -name '.AgentUsage-staged-*')" ] || fail "the update left its staging copy behind"
 
-step "dragged to the Trash: the engine leaves too"
+step "moved to another folder, an older copy lying around: it reopens as itself"
 wait_for 60 "the engine is the app's" targets "$engine"
-mv "$installed" "$HOME/.Trash/AgentUsage-$next.app"
+older=$work/older/AgentUsage.app
+moved=$HOME/Applications/AgentUsage.app
+mkdir -p "$(dirname "$older")" "$(dirname "$moved")"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/mount" "$(image "$version")"
+ditto "$work/mount/AgentUsage.app" "$older"
+hdiutil detach -quiet "$work/mount"
+mv "$installed" "$moved"
+# Finder tells macOS where an app went; `mv` doesn't.
+register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$register" -f "$older" "$moved"
+runs_from() { [ "$(ps -o comm= -p "$(app_pid)")" = "$1/Contents/MacOS/AgentUsage" ]; }
+wait_for 120 "the app reopens from its new place" runs_from "$moved"
+wait_for 120 "and brings its engine along" targets "$moved/Contents/MacOS/usaged"
+
+step "dragged to the Trash: app and engine leave, and the older copy stays shut"
+mv "$moved" "$HOME/.Trash/AgentUsage-$next.app"
 wait_for 120 "its engine removes its own launch agent" gone
 wait_for 120 "and the app quits" quit_by_itself
+sleep 5 # a reopening takes under a second
+quit_by_itself || fail "removing the app opened the older copy"
 
 printf '\ntest-app-package: installed, upgraded, updated and removed cleanly\n'

@@ -83,7 +83,17 @@ if [[ -z "$DRAFT" ]]; then
     NOTES=$(git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG")
     gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "$NOTES"
 fi
-[[ "$MODE" == "--without-app" ]] || gh release upload "$TAG" "$IMAGE" --clobber
+if [[ "$MODE" == "--without-app" ]]; then
+    # An earlier run may have got as far as putting the image on this draft.
+    # Read first, then searched: a pipe would take a failed read for "none".
+    ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+    if grep -qxF -- "${IMAGE:t}" <<<"$ASSETS"; then
+        gh release delete-asset "$TAG" "${IMAGE:t}" --yes
+        echo "Took ${IMAGE:t}, from an earlier run, off the draft."
+    fi
+else
+    gh release upload "$TAG" "$IMAGE" --clobber
+fi
 gh release edit "$TAG" --draft=false
 
 echo "Published $TAG — the command line package and the Homebrew tap follow: gh run watch, or the Actions page"
