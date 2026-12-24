@@ -53,11 +53,19 @@ case "$mode" in
     ;;
 --unnotarized) ;;
 "")
-    # Both refusals now, not after three universal builds.
-    CODESIGN_RELEASE=1 scripts/sign.sh --which >/dev/null || {
+    # Every refusal now, not after three universal builds.
+    signer=$(CODESIGN_RELEASE=1 scripts/sign.sh --which | sed -n 's/^identity: //p') || {
         echo "package-app: no Developer ID Application certificate — docs/WORKFLOW.md, Releasing the app" >&2
         exit 1
     }
+    # Whose image verify-app.sh must find at the end: the team of the
+    # certificate it is signed with. Compared there, printed nowhere.
+    APPLE_TEAM_ID=$(sed -nE 's/^Developer ID Application: .*\(([A-Z0-9]{10})\)$/\1/p' <<<"$signer")
+    [ -n "$APPLE_TEAM_ID" ] || {
+        echo "package-app: the release certificate's name doesn't end in a team id — give CODESIGN_RELEASE_IDENTITY its full name" >&2
+        exit 1
+    }
+    export APPLE_TEAM_ID
     xcrun notarytool history --keychain-profile "$notary_profile" >/dev/null 2>&1 || {
         echo "package-app: Apple's notary service doesn't know this Mac — run: mise run notary-login" >&2
         exit 1

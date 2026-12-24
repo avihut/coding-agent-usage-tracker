@@ -447,7 +447,11 @@ Once per Mac:
    issues five at most, and revoking one stops every app signed with it.
 2. An app-specific password at account.apple.com, then `mise run notary-login`.
    Changing the Apple Account's password revokes it; run this again then.
-3. `mise run publish -- --rehearse`: builds, signs, has Apple check it, and
+3. The `APPLE_TEAM_ID` repository secret: the ten characters under Membership
+   details at developer.apple.com/account. Not a key, it can't sign anything;
+   a secret so that logs and pull requests don't show it. `gh secret set
+   APPLE_TEAM_ID` asks for it.
+4. `mise run publish -- --rehearse`: builds, signs, has Apple check it, and
    puts nothing on GitHub. macOS asks once whether `codesign` may use the key.
    Open the image on another Mac, or in another user account.
 
@@ -457,6 +461,15 @@ and publishes the draft last. `--without-app` publishes the command line tools
 alone, for a day Apple's service is down. Then release.yml asks a clean Mac's
 Gatekeeper about the image and only then updates the cask; if it refuses, the
 cask stays on the version before.
+
+WHOSE APP IT IS is checked twice, because notarized only means Apple knows the
+signer: on this Mac against the certificate just used, and in release.yml
+against `APPLE_TEAM_ID`. Missing or different, the workflow stops before the
+cask; the command line tools' release goes on. This catches a release whose
+image was replaced with a stolen GitHub token. It does NOT stop somebody who
+can also change the repository's secrets, or the tap itself, and it does not
+take the replaced image off the release page. Apps already installed check for
+themselves (`SignerPin`).
 
 After the FIRST release with an image, once `brew install --cask
 avihut/tap/agent-usage-app` works, the README offers it. Replace its "In the
@@ -592,7 +605,8 @@ newer version is tagged, and the way to get it is another `mise run dist`.
   action pinned to a commit SHA (a repo setting refuses anything else), no
   event text interpolated into a shell line, fork PRs wait for approval, and
   NO SECRET A PULL REQUEST CAN REACH: CI never signs with a real identity or
-  publishes, and the one secret, the tap's token, is release.yml's. RULESETS
+  publishes, and the two secrets, the tap's token and the team id, are
+  release.yml's. RULESETS
   live as text in `.github/rulesets/` (README there): main's integrity rules
   and the tag immutability rule have NO bypass, the maintainer included — a
   pushed `v*` tag never moves, so re-cut a release BEFORE pushing it; the

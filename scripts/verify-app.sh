@@ -3,11 +3,17 @@
 #
 #   scripts/verify-app.sh <dmg>                universal, whole, hardened,
 #                                              entitled to nothing, right version
-#   scripts/verify-app.sh <dmg> --notarized    and this Mac's own Gatekeeper
-#                                              says so, as for a download
+#   scripts/verify-app.sh <dmg> --notarized    and signed by OUR team, and this
+#                                              Mac's own Gatekeeper says so, as
+#                                              for a download
 #
 # package-app.sh runs it on what it built; release.yml runs it, with
 # --notarized, on what a release really carries.
+#
+# Notarized only says that Apple knows the signer, not that it is us: anyone
+# with a developer account can have an app notarized. So --notarized wants our
+# team in $APPLE_TEAM_ID — read from the certificate by package-app.sh, from a
+# repository secret by release.yml — and compares it without ever printing it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,6 +23,19 @@ image=${1:-}
     exit 2
 }
 notarized=${2:-}
+
+if [ "$notarized" = --notarized ]; then
+    [ -n "${APPLE_TEAM_ID:-}" ] || {
+        echo "verify-app: APPLE_TEAM_ID is not set, so nobody can say whose app this is." >&2
+        echo "            On GitHub it is a repository secret: docs/WORKFLOW.md, Releasing the app." >&2
+        exit 1
+    }
+    # Its shape too: it becomes part of a requirement below.
+    [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || {
+        echo "verify-app: APPLE_TEAM_ID is not a team id (ten capital letters and digits): docs/WORKFLOW.md, Releasing the app" >&2
+        exit 1
+    }
+fi
 
 work=$(mktemp -d)
 mount=$work/mount
@@ -30,10 +49,22 @@ fail() {
     exit 1
 }
 
+# A Developer ID Application certificate, issued by Apple, to our team.
+ours() { # <file>
+    codesign --verify --strict -R="anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\"" \
+        "$1" 2>/dev/null
+}
+not_ours="is not signed by the team in APPLE_TEAM_ID. If the secret is right, somebody else's app is on this release: take the release down. If it is wrong, correct it (docs/WORKFLOW.md, Releasing the app)"
+
 version=$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/UsageCore/AppIdentity.swift)
 bundle_id=$(sed -n 's/.*static let bundleID = "\(.*\)".*/\1/p' Sources/UsageCore/AppIdentity.swift)
 [ "$(basename "$image")" = "AgentUsage-$version.dmg" ] ||
     fail "$(basename "$image") is not AgentUsage-$version.dmg, the one name the updater and the cask look for"
+
+# Before it is even opened.
+if [ "$notarized" = --notarized ]; then
+    ours "$image" || fail "the image $not_ours"
+fi
 
 mkdir "$mount"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$image"
@@ -43,6 +74,9 @@ app=$work/AgentUsage.app
 ditto "$mount/AgentUsage.app" "$app"
 
 codesign --verify --deep --strict "$app" || fail "the signature is broken"
+if [ "$notarized" = --notarized ]; then
+    ours "$app" || fail "the app $not_ours"
+fi
 plist() { plutil -extract "$1" raw "$app/Contents/Info.plist"; }
 [ "$(plist CFBundleShortVersionString)" = "$version" ] || fail "the bundle says $(plist CFBundleShortVersionString), not $version"
 [ "$(plist CFBundleIdentifier)" = "$bundle_id" ] || fail "the bundle is $(plist CFBundleIdentifier), not $bundle_id"
@@ -56,6 +90,9 @@ for name in AgentUsage usaged usage-cli; do
     # debugger's key, and Apple refuses to notarize it.
     entitlements=$(codesign --display --entitlements - --xml "$binary" 2>/dev/null)
     [ -z "$entitlements" ] || fail "$name carries entitlements: $entitlements"
+    if [ "$notarized" = --notarized ]; then
+        ours "$binary" || fail "$name $not_ours"
+    fi
 done
 
 if [ "$notarized" = --notarized ]; then

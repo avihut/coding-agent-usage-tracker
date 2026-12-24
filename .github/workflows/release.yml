@@ -5,8 +5,8 @@
 # And the menu bar app, which arrives already signed and notarized: the
 # maintainer's Mac made it, and NO signing key or Apple login exists here
 # (docs/WORKFLOW.md, Releasing the app). This workflow downloads the image as
-# a stranger would, asks a clean Mac's Gatekeeper about it, and only then
-# lets the Homebrew cask point at it.
+# a stranger would, checks that the maintainer's team signed it, asks a clean
+# Mac's Gatekeeper about it, and only then lets the Homebrew cask point at it.
 #
 # Runs when the maintainer publishes a release (`mise run publish`). Started
 # by hand it builds the package and publishes nothing.
@@ -124,10 +124,13 @@ jobs:
             echo "present=false" >>"$GITHUB_OUTPUT"
           fi
 
-      - name: Gatekeeper accepts it as notarized
+      # Stops here, before the cask, when the secret is missing or names
+      # another team. The command line package's jobs need nothing from this.
+      - name: It is ours, and Gatekeeper accepts it as notarized
         if: steps.download.outputs.present == 'true'
         env:
           TAG: ${{ github.event.release.tag_name }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
           scripts/verify-app.sh "dist/AgentUsage-${TAG#v}.dmg" --notarized
