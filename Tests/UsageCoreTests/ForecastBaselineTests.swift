@@ -7,8 +7,8 @@ import Testing
 /// engine as it was before it knew about offers (f2eee85). An offer may only
 /// ever change a forecast while one runs, so these must not move.
 ///
-/// `UPDATE_FORECAST_BASELINE=1` rewrites the file: only for a change that is
-/// MEANT to move ordinary forecasts.
+/// `UPDATE_FORECAST_BASELINE=forecast-no-offer` rewrites the file: only for a
+/// change that is MEANT to move ordinary forecasts.
 @Suite("Forecast: no offer, no change")
 struct ForecastBaselineTests {
     struct Row: Codable {
@@ -99,16 +99,22 @@ struct ForecastBaselineTests {
             PredictionEngine.predictAll(
                 meters: meters, samples: samples, profiles: profiles, previous: previous, now: now)
         }
-        if ProcessInfo.processInfo.environment["UPDATE_FORECAST_BASELINE"] != nil {
+        try Self.compare(rows, with: "forecast-no-offer")
+    }
+
+    /// Holds `rows` to a saved file, or rewrites that one file when
+    /// `UPDATE_FORECAST_BASELINE` names it.
+    static func compare(_ rows: [Row], with fixture: String) throws {
+        if ProcessInfo.processInfo.environment["UPDATE_FORECAST_BASELINE"] == fixture {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             let lines = try rows.map { String(decoding: try encoder.encode($0), as: UTF8.self) }
             let file = URL(filePath: #filePath).deletingLastPathComponent()
-                .appending(path: "Fixtures/forecast-no-offer.json")
+                .appending(path: "Fixtures/\(fixture).json")
             try Data("[\n\(lines.joined(separator: ",\n"))\n]\n".utf8).write(to: file)
             return
         }
-        let saved = try JSONDecoder().decode([Row].self, from: loadFixture("forecast-no-offer"))
+        let saved = try JSONDecoder().decode([Row].self, from: loadFixture(fixture))
         try #require(saved.count == rows.count)
         for (now, then) in zip(rows, saved) {
             #expect(now.at == then.at && now.words == then.words)
