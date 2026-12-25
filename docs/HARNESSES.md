@@ -460,9 +460,15 @@ succeeds it for Google's plans, and it stays metered for API-key use.
 - GEMINI PROVIDER (2026-08-15 v0.28.0, thin and honest): `GeminiProvider`
   (UsageCore/Providers/Gemini/GeminiProvider.swift) — local-files-only like Codex, but
   Google serves NO readable usage numbers, so the one meter (rank 0,
-  "Daily · counted locally", limitWindow 24h, reset next midnight
-  America/Los_Angeles) is a LOCAL count of today's prompts vs an assumed
-  cap: UserDefaults "gemini.dailyRequestCap" (default 1000 free /
+  "Daily · counted locally") is a LOCAL count of the prompts sent since the
+  last midnight in America/Los_Angeles vs an assumed cap; the count, the
+  reset and the window (23 or 25 h when the clocks change there) come from
+  one `GeminiQuotaDay`. WHY ITS DAY DIFFERS from every other day in the app
+  (2026-12-25): it meters Google's quota, which resets at that midnight
+  wherever the Mac is, while the heatmap and every "today" total describe
+  the person's own day and stay local. Counted by the local day, it read 0%
+  hours before the reset it named and filed a false vendor reset. The cap:
+  UserDefaults "gemini.dailyRequestCap" (default 1000 free /
   1500 AI Pro / 2000 Ultra), surfaced via the NEW generic
   `UsageProvider.preferences: [ProviderPreference]` (protocol-extension
   default []; Settings renders a stepper card per preference and nudges

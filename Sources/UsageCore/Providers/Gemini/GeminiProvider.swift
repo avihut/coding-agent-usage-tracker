@@ -3,12 +3,13 @@ import Foundation
 /// Google's Gemini CLI behind the provider seam — the thinnest harness, and
 /// honestly so. Google serves no limit percentages anywhere a local app can
 /// read; the CLI itself counts requests locally. So the one meter here is a
-/// LOCAL COUNT: prompts recorded today under `~/.gemini/tmp` against a
-/// user-configurable daily cap (Google's quota grammar is requests/day,
-/// reset midnight Pacific). Local-files-only like Codex: zero network, zero
-/// credentials, `oauth_creds.json`/`google_accounts.json` never read
-/// (spec §10). Unlike Codex there is no token data at all — activity paints
-/// the heatmap's faint prompt-only days.
+/// LOCAL COUNT: prompts recorded under `~/.gemini/tmp` this quota day
+/// (`GeminiQuotaDay`) against a user-configurable daily cap (Google's quota
+/// grammar is requests/day, reset midnight Pacific). Local-files-only like
+/// Codex: zero network, zero credentials,
+/// `oauth_creds.json`/`google_accounts.json` never read (spec §10). Unlike
+/// Codex there is no token data at all — activity paints the heatmap's
+/// faint prompt-only days.
 public struct GeminiProvider: UsageProvider {
     public let id = "gemini"
     public let serviceName = "Google AI"
@@ -27,23 +28,29 @@ public struct GeminiProvider: UsageProvider {
     let tmpRoot: URL
     /// Test injection; the app path reads the preference key.
     let dailyCapOverride: Int?
+    /// Test injection; everything else counts at the real time.
+    private let clock: @Sendable () -> Date
 
     /// The assumed requests/day quota, adjustable in Settings (free tier
     /// 1,000; AI Pro 1,500; Ultra 2,000 as of 2026).
     public static let dailyCapKey = "gemini.dailyRequestCap"
     public static let defaultDailyCap = 1000
 
-    public init(tmpRoot: URL? = nil, dailyCap: Int? = nil) {
+    public init(
+        tmpRoot: URL? = nil, dailyCap: Int? = nil,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.tmpRoot = tmpRoot
             ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".gemini/tmp")
         self.dailyCapOverride = dailyCap
+        self.clock = clock
         self.credentials = CredentialChain(sources: [
             StaticCredentialSource(name: "local Gemini CLI files")
         ])
     }
 
     public func fetchRawUsage(accessToken: String) async throws -> Data {
-        try GeminiTraces.usagePayload(root: tmpRoot, cap: dailyCap, now: Date())
+        try GeminiTraces.usagePayload(root: tmpRoot, cap: dailyCap, now: clock())
     }
 
     public func snapshot(
@@ -91,6 +98,27 @@ public struct GeminiProvider: UsageProvider {
     }
 }
 
+// MARK: - The quota day
+
+/// The day Google's daily quota runs on: midnight to midnight in Los
+/// Angeles, 23 or 25 hours long when the clocks change there. The meter's
+/// count, its reset and its window length all come from this one interval.
+/// Counted by the Mac's own day instead, the meter emptied at local midnight,
+/// hours before the reset it named (2026-12-25).
+enum GeminiQuotaDay {
+    /// Nil only if the system has no such zone. Never a fixed offset: that
+    /// is an hour wrong for part of every year.
+    static let calendar: Calendar? = TimeZone(identifier: "America/Los_Angeles").map { zone in
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    static func containing(_ date: Date) -> DateInterval? {
+        calendar?.dateInterval(of: .day, for: date)
+    }
+}
+
 // MARK: - Local traces
 
 /// The serialized daily-count snapshot — this provider's "raw usage" bytes.
@@ -114,9 +142,10 @@ enum GeminiTraces {
         let startTime: String?
     }
 
-    /// Prompt counts per local calendar day, from every project's log;
-    /// days with sessions but no log entries count each session once so a
-    /// wiped or empty log still leaves a footprint.
+    /// Prompt counts per calendar day, from every project's log: local days
+    /// for the heatmap, `GeminiQuotaDay`'s for the meter. Days with sessions
+    /// but no log entries count each session once so a wiped or empty log
+    /// still leaves a footprint.
     static func promptDays(root: URL, calendar: Calendar = .current) -> [Date: Int] {
         var logDays: [Date: Int] = [:]
         var sessionDays: [Date: Int] = [:]
@@ -155,8 +184,9 @@ enum GeminiTraces {
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory),
               isDirectory.boolValue
         else { throw UsageClientError.noLocalData }
-        let today = Calendar.current.startOfDay(for: now)
-        let count = promptDays(root: root)[today] ?? 0
+        guard let calendar = GeminiQuotaDay.calendar, let day = GeminiQuotaDay.containing(now)
+        else { throw UsageClientError.noLocalData }
+        let count = promptDays(root: root, calendar: calendar)[day.start] ?? 0
         let payload = GeminiUsagePayload(capturedAt: now, promptsToday: count, cap: max(1, cap))
         guard let data = try? JSONEncoder().encode(payload) else {
             throw UsageClientError.noLocalData
@@ -174,36 +204,28 @@ enum GeminiTraces {
 
 // MARK: - Meter
 
-/// One derived meter: today's locally counted prompts vs the assumed cap.
-/// Unlike Codex's served percentages this is never stale — a zero count is
-/// fresh information — so `fetchedAt` is the count time itself.
+/// One derived meter: the quota day's locally counted prompts vs the
+/// assumed cap. Unlike Codex's served percentages this is never stale — a
+/// zero count is fresh information — so `fetchedAt` is the count time itself.
 enum GeminiMeterBuilder {
     static func snapshot(
         fromPayload body: Data, thresholds: Thresholds
     ) throws -> Snapshot {
         let payload = try JSONDecoder().decode(GeminiUsagePayload.self, from: body)
+        let day = GeminiQuotaDay.containing(payload.capturedAt)
         let percent = min(100, Int((Double(payload.promptsToday) / Double(payload.cap) * 100).rounded()))
         let meter = Meter(
             id: "0-daily",
             label: "Daily · counted locally",
             percent: percent,
-            resetsAt: nextPacificMidnight(after: payload.capturedAt),
+            resetsAt: day?.end,
             level: MeterBuilder.level(
                 percent: percent, forcesWarning: false, thresholds: thresholds),
             rank: 0,
-            limitWindow: 24 * 3600,
+            limitWindow: day?.duration,
             forcesWarning: false,
             scopedModelName: nil)
         return Snapshot(meters: [meter], fetchedAt: payload.capturedAt)
-    }
-
-    /// Google's daily quotas reset at midnight America/Los_Angeles.
-    static func nextPacificMidnight(after date: Date) -> Date? {
-        guard let zone = TimeZone(identifier: "America/Los_Angeles") else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let startOfDay = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: startOfDay)
     }
 }
 

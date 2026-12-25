@@ -10,11 +10,17 @@ struct GeminiProviderTests {
         return formatter.string(from: date)
     }
 
+    /// The middle of the meter's own day: a prompt minutes old is in it,
+    /// whenever and wherever this runs.
+    private static func quotaMidday() throws -> Date {
+        AntigravityFixture.midday(calendar: try #require(GeminiQuotaDay.calendar))
+    }
+
     @Test("the daily meter counts today's prompts against the assumed cap")
     func dailyMeter() throws {
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
-        let now = Date()
+        let now = try Self.quotaMidday()
         // Three prompts today, one yesterday; message text present in the
         // log must be tolerated (and is never decoded).
         try fixture.writeLog(entries: [
@@ -41,7 +47,7 @@ struct GeminiProviderTests {
     func pacificReset() throws {
         let captured = try #require(
             FlexibleISO8601.date(from: "2026-08-15T10:00:00.000Z"))
-        let reset = try #require(GeminiMeterBuilder.nextPacificMidnight(after: captured))
+        let reset = try #require(GeminiQuotaDay.containing(captured)?.end)
         // 10:00Z on Aug 15 is 03:00 PDT; the next midnight PDT is
         // Aug 16 00:00 PDT = Aug 16 07:00Z.
         #expect(reset == FlexibleISO8601.date(from: "2026-08-16T07:00:00.000Z"))
@@ -52,7 +58,7 @@ struct GeminiProviderTests {
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
         let calendar = Calendar.current
-        let now = Date()
+        let now = AntigravityFixture.midday()
         let loggedDay = calendar.startOfDay(for: now)
         let sessionOnly = calendar.startOfDay(for: now.addingTimeInterval(-3 * 86400))
         try fixture.writeLog(entries: [(Self.iso(now.addingTimeInterval(-60)), "user")])
@@ -83,16 +89,16 @@ struct GeminiProviderTests {
     func providerRoundTrip() async throws {
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
-        let now = Date()
+        let now = try Self.quotaMidday()
         try fixture.writeLog(entries: [
             (Self.iso(now.addingTimeInterval(-30)), "user"),
             (Self.iso(now.addingTimeInterval(-20)), "user"),
         ])
-        let provider = GeminiProvider(tmpRoot: fixture.root, dailyCap: 4)
+        let provider = GeminiProvider(tmpRoot: fixture.root, dailyCap: 4, clock: { now })
 
         let body = try await provider.fetchRawUsage(accessToken: "")
         let snapshot = try provider.snapshot(
-            fromRawUsage: body, fetchedAt: Date(), plan: nil, thresholds: .standard)
+            fromRawUsage: body, fetchedAt: now, plan: nil, thresholds: .standard)
 
         #expect(snapshot.meters.first?.percent == 50)
     }
@@ -132,7 +138,7 @@ struct GeminiProviderTests {
 
 /// A temp `~/.gemini/tmp`-shaped tree: one project hash with a prompt log
 /// and chat session headers.
-private struct GeminiFixture {
+struct GeminiFixture {
     let root: URL
     private let project: URL
 
@@ -153,6 +159,11 @@ private struct GeminiFixture {
         }
         let json = "[\(records.joined(separator: ","))]"
         try Data(json.utf8).write(to: project.appending(path: "logs.json"))
+    }
+
+    func writeLog(prompts: [Date]) throws {
+        let formatter = ISO8601DateFormatter()
+        try writeLog(entries: prompts.map { (formatter.string(from: $0), "user") })
     }
 
     func writeSession(name: String, startTime: String) throws {

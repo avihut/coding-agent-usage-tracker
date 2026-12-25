@@ -62,10 +62,12 @@ struct MeteringHostTests {
 
         /// A real two-line transcript — one prompt, one priced call — whose
         /// last record is `minutesAgo` old, so the scan indexes it.
-        func transcript(_ home: ClaudeHome, id: String, minutesAgo: Int) throws {
+        func transcript(
+            _ home: ClaudeHome, id: String, minutesAgo: Int, now: Date = Date()
+        ) throws {
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            let end = Date().addingTimeInterval(-Double(minutesAgo) * 60)
+            let end = now.addingTimeInterval(-Double(minutesAgo) * 60)
             let start = formatter.string(from: end.addingTimeInterval(-60))
             let lines = [
                 #"{"type":"user","timestamp":"\#(start)","entrypoint":"cli","cwd":"/Users/dev/proj","gitBranch":"main","version":"2.1.280","message":{"role":"user","content":"Build the thing"}}"#,
@@ -95,13 +97,17 @@ struct MeteringHostTests {
                 client: stubbedClient())
         }
 
-        func makeHost(stagger: TimeInterval = 0, reprobeInterval: TimeInterval = 600) -> MeteringHost {
+        func makeHost(
+            stagger: TimeInterval = 0, reprobeInterval: TimeInterval = 600, now: Date? = nil
+        ) -> MeteringHost {
+            var configuration = MeteringHost.Configuration(
+                bundleID: "com.test.host", kind: .app, roots: roots, pollsStatus: false,
+                updateFeedURL: nil, reprobeInterval: reprobeInterval, userHome: userHome,
+                stagger: stagger, bindsSocket: false)
+            if let now { configuration.clock = { now } }
             let host = MeteringHost(
                 provider: provider(for: standard), defaults: defaults,
-                configuration: MeteringHost.Configuration(
-                    bundleID: "com.test.host", kind: .app, roots: roots, pollsStatus: false,
-                    updateFeedURL: nil, reprobeInterval: reprobeInterval, userHome: userHome,
-                    stagger: stagger, bindsSocket: false),
+                configuration: configuration,
                 serviceFactory: { [self] profile in
                     let home = profile.isDefault ? standard : personal
                     return UsageService(
@@ -440,8 +446,10 @@ struct MeteringHostTests {
     func activityAbsentUntilScanned() async throws {
         let fixture = try Fixture()
         defer { fixture.tearDown() }
-        try fixture.transcript(fixture.standard, id: "work-00", minutesAgo: 5)
-        let host = fixture.makeHost()
+        // Midday: five minutes ago is still today, whenever this runs.
+        let now = AntigravityFixture.midday()
+        try fixture.transcript(fixture.standard, id: "work-00", minutesAgo: 5, now: now)
+        let host = fixture.makeHost(now: now)
         host.start()
         defer { host.shutdown() }
         let first = try #require(host.digest?.profiles?.first { $0.id == "default" })

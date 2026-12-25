@@ -421,7 +421,8 @@ public final class MeteringHost {
             service: serviceFactory?(profile), defaults: defaults,
             bundleID: configuration.bundleID, roots: configuration.roots,
             host: configuration.kind, gateSeed: gateSeeds[key], systemAccent: systemAccent,
-            launchDelay: launchDelay, agentCommandRunner: configuration.agentCommandRunner
+            launchDelay: launchDelay, agentCommandRunner: configuration.agentCommandRunner,
+            clock: configuration.clock
         ) { [weak self] state in
             self?.sink(key, state)
         }
