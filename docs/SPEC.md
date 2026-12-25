@@ -432,8 +432,12 @@ Non-negotiable; flag rather than work around:
   every cached flag is looked through for the SHAPE of an offer (two dates
   and a label) and everything else is dropped in memory. Kept: a short label,
   the two dates and, since 2026-12-25, the number that label states ("Up to
-  2x" is 2), for the forecast alone. The offer's account-tied id is never decoded, and its
-  text and links are neither shown nor kept. Read-only, no new destination,
+  2x" is 2), for the forecast alone. The sentence Claude Code keeps with an
+  offer may be kept and shown word for word, as plain text without links, at
+  most 400 characters, marked as Anthropic's words. The app reads no date,
+  amount or promise out of it. The account-tied id is still never decoded.
+  (That sentence: amendment 2026-12-25, user-directed; until then the text
+  was neither shown nor kept.) Read-only, no new destination,
   no other file read, no timer of its own, nothing sent anywhere. The privacy card
   names it on its own line.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —

@@ -148,19 +148,27 @@ who is signed in now also looks there.
 
 - **What is looked at.** All of the cached flags, because an offer's entry has
   a code name that changes with every offer. An entry with a start, an end and
-  a short label is an offer; everything else is dropped in memory at once.
+  a short label, or a sentence that announces it, is an offer; everything else
+  is dropped in memory at once.
 - **What is kept.** The label ("Up to 2x") and the two dates, in the digest and
   in the notices list, and the dates in `promotions.json` in the app's
   own Application Support folder, so forecasts can skip those days. Since
   2026-12-25 `promotions.json` also keeps the offer's number (2 for "Up to 2x"),
   taken from the label the app already reads, so forecasts can allow for it.
+  Also since 2026-12-25: the sentence Claude Code keeps with an offer, word for
+  word, as plain text without links, at most 400 characters and marked as
+  Anthropic's words. It is in the digest while the offer runs, and in the
+  notices list (`notices.json`, same folder) until a month after its end.
 - **What is never read.** The offer also carries an id tied to your account.
-  The app has no field for it, so it can't be stored, shown or logged. The
-  offer's text and links are not shown or kept either.
+  The app has no field for it, so it can't be stored, shown or logged. And the
+  app takes no date, amount or promise out of the sentence: it is there for you
+  to read. The other texts Claude Code keeps, such as its banners and letters,
+  are neither shown nor kept.
 - **What it costs.** No other file read, no request, nothing written to the
   agent's folder, and nothing sent anywhere.
 
-This amends spec §10 (2026-12-24, user-directed).
+This amends spec §10 (2026-12-24, and 2026-12-25 for the sentence; both
+user-directed).
 
 ## Several agent homes: no new destination
 
