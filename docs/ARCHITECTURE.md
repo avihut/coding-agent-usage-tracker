@@ -183,8 +183,7 @@ button turns orange/red as manual clicks approach it.
   wake, network-restore, manual, launch, activity).
 - ONE REQUEST FOLLOWS ANOTHER (2026-12-25): for an account whose saved resets the app
   asks for (`SavedResetsSwitch`), `UsageEngine.askForSavedResets` runs at the end of a
-  refresh
-  that brought fresh limits, at most once an hour (`SavedResetsLedger`). So two
+  refresh that brought fresh limits, at most once an hour (`SavedResetsLedger`). So two
   requests go out in a row then. It is never sent on its own, it has no timer, and
   the 180 s floor doesn't change because of it. The ordinary rhythm does in one case:
   while the account waits for its first answer, the next refresh comes as soon as the

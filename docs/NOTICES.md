@@ -196,18 +196,29 @@ alert.
   one row for each SIGN-IN that wasn't turned off and that nobody was shown it for, however
   many folders it has. Nothing is asked for that sign-in before (§10). The words are
   the provider's (`SavedResetsWords.onTitle`, `onText`); the faces show the text whole or
-  not at all, once, with every account it is about (`NoticesCard.savedResetsNotices`).
-  UNTIL IT WAS SHOWN it can't be marked as seen or dismissed, by nobody: "seen" is what
-  every face says of every row. After that it is quiet and goes with OK.
+  not at all, once, with every account it is about (`LiveState.savedResetsNotices`):
+  those of every agent that isn't hidden, whichever is in focus, and in the order the
+  digest lists the accounts. With several accounts each one is NAMED, one without a name
+  of its own by its folder: a nameless one would count as shown and never be mentioned.
+  UNTIL IT WAS SHOWN nobody can mark it as seen or dismiss it: "seen" is what
+  every face says of every row. After that it is quiet, and goes with its own OK, with
+  "off", or when somebody else signs in to the folder. "DISMISS ALL" LEAVES IT, in every
+  face: that button belongs to a list it isn't in, and an agent that typed into a
+  person's terminal can have made it count as shown.
   WHO COUNTS AS SHOWN (in doubt nobody). The panel: every edge visible for two seconds
   without a break, and a hand on this Mac in the last minute, a click that opened it or a
   mouse that moved (`NoticeShowing`, `PanelPresence`), because a panel can stay open on an
-  empty desk. The dashboard: drawn whole, and any key at least two seconds later. A
+  empty desk. "OK" can be pressed only once that is so, "Turn Off" always. The dashboard:
+  drawn whole, and any key at least two seconds later; `x` is refused before. A
   command: printed under its own output, on stderr, when all three streams are a
   terminal in the foreground (`CommandAudience`). Neither terminal face counts in an
-  agent's shell (`UsageProvider.agentShellVariables`, `AgentShell`); the digest hands the
+  agent's shell (`UsageProvider.agentShellVariables`, `AgentShell`: known agents, by the
+  variables they set); the digest hands the
   dashboard those names in `agentVariables`. An alert, a dot, `notices`, a picture or a
   demo shows nobody anything.
+  IT ALWAYS FITS, or it could never be answered: the panel splits one with more than six
+  accounts into parts with the whole text each, scrolls to the top when it opens with one
+  that is still to be shown, and the dashboard cuts long names.
 - AN ANNOUNCED RESET BESIDE THE ACCOUNT'S OWN LIST (2026-12-25, only where the app asks
   for saved resets, `NoticeDetector.compare(announcedWith:)`): which reset was
   announced can't be told, so nothing tries to. The list tells every reset it holds,
@@ -292,12 +303,13 @@ alert.
   `dismissAllNotices`, which also takes what this pane had no room for.
   Notices on screen are marked seen once per run over the socket, but only when
   somebody then presses a key or uses the mouse in the pane: one left open for
-  days would call every outage watched that nobody saw.
+  days would call every outage watched that nobody saw. The one about saved resets
+  isn't among them: it has its own place, `o` and `x` (above).
 - CLI: `usage-cli notices` (table kind/when/title/state/id; `--raw` swaps
   the phrase for the ISO instant; fields `count`/`indicator`/`items`;
   `--json` the card; `--check` exits 23 while anything is pending; absent
-  card = silence + 0) and `usage-cli notices dismiss <id>|--all` — the one
-  query verb that writes, through the engine's socket (20 when refused, 13
+  card = silence + 0) and `usage-cli notices dismiss <id>|--all`, which writes
+  through the engine's socket (20 when refused, 13
   with no engine). Registered in `nouns`, `fieldCatalog`, the fields-walk's
   `nounPrefix`.
 - OUTAGE FLOOR (v0.94.0, user-directed): every provider incident within

@@ -29,7 +29,8 @@ dormant, harness shown — and the footer calls a switch done only when the
 digest shows it.
 
 `usage-tui --digest <file>` reads that file and talks to NO engine: no
-command (refresh, pace, focus, dismiss, the "seen" marks) unless
+command (refresh, pace, focus, dismiss, turning saved resets off, the "seen"
+marks and that a notice was shown) unless
 `--socket` names a socket too, and never `usaged ensure` either way; a key
 that would send one says "no engine — this pane reads a --digest file". A demo
 digest that aged past the heartbeat horizon used to read as offline and
@@ -57,10 +58,13 @@ why, or "checking…" and "next check 20:55" before the first answer, or "not as
 the notice first"). Where that doesn't fit beside their label, the label takes a line of its
 own: when a reset ends is never cut off, and a pane too short for all of them
 lists none. THAT NOTICE (`ui/saved_resets.rs`) stands over everything else, at
-the full width, whole or not at all: `o` turns saved resets off for the accounts it
-lists, `x` is OK, and any key counts as seen once it has been there for two seconds, but
-not under the help and not in an agent's shell. Where it would cost the limits their
-place, one line says what to do instead. Then come paid credits, a promotional
+the full width, whole or not at all, whichever agent is in focus: `o` turns saved resets
+off for the accounts it lists, `x` is OK, and any key counts as seen once it has been
+there for two seconds, but not under the help and not in an agent's shell. A long account
+name is cut. Where it would cost the limits their
+place, one line says what to do instead, or the footer does, and stays until the notice
+is answered: "not asked yet" before it was shown, and after that that they are on, with a
+risk. Beside them come paid credits, a promotional
 credit, which drops its "of $100" in a narrow column, then the vendor's
 running promotions. One known only by the vendor's sentence shows that
 sentence's headline, and an announced reset's notice quotes it; the rest of

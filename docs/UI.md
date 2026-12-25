@@ -275,9 +275,10 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
 - ALERTS (General, `AlertsCard`, 2026-12-25): one switch, and the only way to
   macOS's prompt (§10). On or off, the card says what comes for which account, one
   line for those whose saved resets are asked for, one for those whose list can't be read
-  (it promises nothing, and says since when and why once that is known), one for those
-  nobody was shown the notice for, and one for those turned off, named only when there
-  are several lines
+  (it promises nothing; for the first day, while the last list still stands, it says since
+  when and why, one line for each reason), one for those Anthropic gives no list for, one
+  for those nobody was shown the notice for, and one for those turned off, named only when
+  there are several lines
   (`AlertsPhrasing`, `ResetWatch.State`, tested in core). A line promises reminders
   outright only while alerts are on and allowed; beside the account's own switch a
   line says what a reminder still needs. That switch speaks for whoever is signed in
@@ -684,8 +685,9 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   stand beside it ALWAYS, on or off. "Show Notice" opens the panel at the account.
 - `SavedResetsNoticeView` (2026-12-25) is the first thing in the panel, above the
   accounts: what the app asks in Claude Code's name, the risk, "Turn Off" for each
-  account and "OK". Never cut off and never folded. It says it was shown only when
-  `PanelPresence` and `NoticeShowing` agree that somebody can have read it (NOTICES.md).
+  account and "OK". Its text is always there whole. It says it was shown only when
+  `PanelPresence` and `NoticeShowing` agree that somebody can have read it (NOTICES.md),
+  and only then can "OK" be pressed.
   Picture it: `--saved-resets`, `--resets-refused`, `--resets-checking`,
   `--resets-next`, `--resets-off` or `--resets-unread` (with `--several` for two
   accounts) of `demo-digest.py`; the

@@ -743,13 +743,17 @@ means no switch, no line and no request.
   that can't be is "not shown". Neither key: nobody was shown the notice, and nothing is
   asked. `Profile.savedResetsIdentityKey` is the switch of builds from before these keys:
   it counts as turned on by hand, without a wait, and goes when the switch is next used.
-- SHOWN IS WHAT A FACE SAYS WITH `noticesShown(ids:)`, and only that writes `From`, 10
+- SHOWN IS WHAT A FACE SAYS WITH `noticesShown(ids:)`, and without a person's own click or
+  `resets on` only that writes `From`, 10
   minutes ahead (`SavedResetsSwitch.wait`). `markNoticesSeen` and dismissing never do.
-  Who may say it: [NOTICES.md](NOTICES.md).
+  Who may say it: [NOTICES.md](NOTICES.md). THE TEN MINUTES RUN BY TWO CLOCKS: the date is
+  stored, and the running host also counts them by one nobody can set
+  (`SavedResetsLedger.noteReading`), because the Mac's own can be put right in the middle.
 - NO LIST FOR THIS ACCOUNT (`notListed`: `eligible: false`, or an unknown reason with an
   empty list) is an answer, not a fault: said in grey, never as "none", and asked once a
-  day. So is an answer that can't be read, from the second in a row on
-  (`Times.wasUnreadable`): a request in another's name that brings nothing is only risk.
+  day. Once a day too, but still "can't check": an answer that can't be read, from the
+  second in a row on
+  (`Times.wasUnreadable`). A request in another's name that brings nothing is only risk.
 - WHICH VERSION: the highest `agentVersion` among the terminal sessions of the last
   7 days in the account's folder, compared as numbers (2.1.100 is above 2.1.99),
   because sessions of several versions are open at once. The scanner keeps the
@@ -781,8 +785,8 @@ means no switch, no line and no request.
   engine; before that it is "next check 20:55". Where each
   way in ends (`UsageEngine+SavedResetsWait`):
   - turned on by hand: at once, or when the 180 s floor ends;
-  - the notice was shown: 10 minutes later. Before that it is `off`, "not asked yet: read
-    the notice first";
+  - the notice was shown: 10 minutes later, when the floor allows. Before it was shown it
+    is `off`, "not asked yet: read the notice first";
   - turned on during a 429 backoff: when the backoff ends;
   - off and on again within the hour, or during a pause: when that is over, because
     the times outlive the switch;
@@ -802,10 +806,12 @@ means no switch, no line and no request.
   faster than the floor, never into a backoff. Starting with the switch on is no
   click: the launch poll brings the answer, and a second one comes after the floor
   only if the first scan landed too late for it.
-- THE SWITCH IS READ AGAIN right before every request (`willAskForSavedResets`), and at
-  every reprobe: the socket message about a click can get lost, and it may have
-  turned it off. Whose sign-in it is, is read after the token and again after the
-  answer.
+- THE SWITCH AND THE SIGN-IN ARE READ AGAIN before every request (`willAskForSavedResets`),
+  once more after the token, as the last thing before it is sent, and after the answer.
+  The switch is also read at every reprobe: the socket message about a click can get
+  lost. "Off" cancels a request that is out (`savedResetsRequest`): on a bad network it
+  may not have left. Nothing in the token says whose it is; that the sign-in file and
+  the token belong together is what every other number in the app takes for granted too.
 - THE ANSWER'S OTHER FIELDS have no field here, so they can't travel. `id` is read to
   compare it with `exhausted`, inside `read`, and goes no further.
 - TWO FILES per harness, one entry per sign-in (`SavedResetsLedger`), so two folders

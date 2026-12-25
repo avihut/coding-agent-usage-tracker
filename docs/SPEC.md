@@ -463,7 +463,8 @@ Non-negotiable; flag rather than work around:
   sentence. It names the agent and the account's nickname or folder word, and
   never an email, an account id, a token, a path or an amount of money that the
   sentence itself doesn't name. The app never uses a reset, and a click on an
-  alert only opens the provider's own usage page. Alerts add no network
+  alert only opens the provider's own usage page, or this app's panel (the last
+  alert below). Alerts add no network
   destination, no file read of an agent's, no entitlement and no polling. The
   app writes one file of its own, `alerts.json`: which announcement was told to
   which account and when, as codes and without the sentence, and since when it
@@ -483,8 +484,8 @@ Non-negotiable; flag rather than work around:
   `alerts.json` then also holds, for each reset, what an alert says of it, a code
   for its owner, the count that was told, when, when it was first seen and the list
   last checked, and which reminders were handed over and shown. "Show saved resets" off,
-  or deleting the account's data, deletes that account's part of the file. Waiting
-  reminders are taken back by a clear answer without the reset, another owner's list,
+  or deleting the account's data, deletes that account's part of the file, all but
+  the code named below. The app takes waiting reminders back, while it runs, on a clear answer without the reset, another owner's list,
   either switch off, macOS's refusal, and hiding the agent or no longer metering the
   account. By nothing else: not knowing never does it.
 
@@ -492,7 +493,7 @@ Non-negotiable; flag rather than work around:
   risk, and that nothing is asked until the notice was seen. It isn't the notice
   and counts as nothing; a click on it opens the panel at that account. It needs
   "Send alerts" and macOS's permission too. `alerts.json` then holds the codes of
-  the sign-ins it came for.
+  the sign-ins it came for, and keeps them, so that it never comes twice.
 - Saved resets, asked for as Claude Code (amendment 2026-12-25, user-directed:
   "let's go ahead with posing as Claude Code"): Anthropic lists an account's
   saved limit resets only to Claude Code. For this ONE request, `GET
@@ -536,14 +537,19 @@ Non-negotiable; flag rather than work around:
 
   In return, NO REQUEST UNDER CLAUDE CODE'S NAME LEAVES FOR A SIGN-IN BEFORE A
   PERSON WAS SHOWN THE NOTICE ABOUT IT, and none for 10 minutes after. Shown means:
-  drawn whole in the open panel, drawn whole in the dashboard with a key pressed
-  after it, or printed by a command to a person's terminal. A file, a dot, an alert,
-  a pipe or an agent's shell shows nobody anything. If that mark is missing or can't
+  whole in the open panel for two seconds with somebody there, whole in the dashboard
+  for two seconds with a key pressed after them, or printed by a command to a person's
+  terminal. A file, a dot, an alert, a pipe or a terminal with a known agent's variables
+  in it shows nobody anything. If that mark is missing or can't
   be read, nobody was shown. The one exception is a sign-in whose switch a person
   turned on by hand, with the risk beside it.
 
+  An agent that types into a person's own terminal can't be told from that person. So
+  the notice stays after it counts as shown, in the panel and in the dashboard (in a
+  small window as one line), until its own OK or "off"; dismissing all notices leaves it.
+
   "Off" is kept for each sign-in and outlives updates. It wins over everything, up to
-  the moment before the request is sent. An account for which Anthropic gives no list
+  the moment before the request is sent, and takes back one that is out. An account for which Anthropic gives no list
   is asked once a day. Everything else in the amendment above stays. The wider risk
   grows with this: many more of these requests will reach Anthropic, and it could
   block the app's ordinary request for everyone.

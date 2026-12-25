@@ -262,12 +262,14 @@ Contents, by section:
     without a break. The list stands, and a new reset wouldn't be noticed.
   - `problem`, exactly in `cantCheck`: `cause` (`refused` | `tooOld` | `noVersion` |
     `offline` | `signInExpired` | `unreadable` | `notListed` | `notSaved` | `stillReading`),
-    `since`, `nextTryAt` while a refusal lasts, and the words `caption`, `detail`,
+    `since`, `nextTryAt` while the app waits for a day (refused, no list, or unreadable
+    twice in a row), and the words `caption`, `detail`,
     `shortReason`, `lastKnown`,
     `nextTryCaption`.
   - `owner`: opaque, another value after somebody else signed in. Never shown.
   - The notice that they are on is a notice of kind `savedResetsOn` with `owner`,
-    `account` (whose it is, never an email, absent with one account) and, until it was
+    `account` (whose it is, never an email; absent only while the agent has one account)
+    and, until it was
     shown, `agentVariables`: with one of these in its environment a terminal belongs to
     an agent, and what it draws shows nobody anything.
   No id of a reset is anywhere in it. Same golden as the credit.
