@@ -607,13 +607,19 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   the vendor's running promotions ("Up to 2x usage · ends Jan 4, 02:00") at
   the top of the account, above the limits they change: under its own header
   when stacked, first under the strip otherwise. Nothing with none running.
+  Where the vendor wrote a sentence about the offer, an arrow after its name
+  opens it under the line (2026-12-25), also when the notice is long dismissed:
+  headline, text in quotes, whose words. A click on it opens the usage page. It
+  is `Text(verbatim:)`, never Markdown or a link. An offer without a label has
+  the headline as its line, and no date.
 - `CreditRows` (2026-12-24) draws what an account has beside its limits,
   under the meters: paid credits, then a promotional credit still running.
   With neither it draws nothing, the divider included. Stacked, each
   account's rows close its own meter list, WITHOUT the divider: nothing else
   divides stacked accounts, so a rule there handed the row to the account
   below (user-reported the day it shipped).
-- Picture both: `scripts/demo-digest.py --credit --promotion <file>`.
+- Picture both: `scripts/demo-digest.py --credit --promotion <file>`; the
+  opened sentence is `offer-words.png` of `--snapshot`.
 
 ## The demo hatch
 

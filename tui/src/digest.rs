@@ -339,6 +339,20 @@ pub struct NoticeCard {
     /// Listed, but never counted by the dot; absent means it is.
     #[serde(default)]
     pub quiet: Option<bool>,
+    /// The vendor's own sentence behind the title, which is its headline.
+    #[serde(default)]
+    pub words: Option<VendorWords>,
+}
+
+/// Mirror of VendorWords — a vendor's sentence, word for word. The terminal
+/// shows the headline alone; nothing reads a date or a promise out of it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VendorWords {
+    pub headline: String,
+    #[serde(default)]
+    pub text: Option<String>,
+    pub source: String,
 }
 
 impl NoticeCard {
@@ -666,10 +680,12 @@ pub struct EngineStatus {
 pub struct PromotionStatus {
     #[serde(with = "time::serde::rfc3339")]
     pub ends_at: OffsetDateTime,
-    /// "Up to 2x usage"
+    /// "Up to 2x usage", or the headline of an offer without a label
     pub caption: String,
-    /// "ends Jan 4, 02:00"
+    /// "ends Jan 4, 02:00"; empty when the end isn't the caption's
     pub ends_caption: String,
+    #[serde(default)]
+    pub words: Option<VendorWords>,
 }
 
 /// Mirror of PromoCreditStatus — the writer's words; printed, never

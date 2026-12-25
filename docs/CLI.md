@@ -264,7 +264,11 @@ Mac its view IS that account's, so 28 applies there too.
 - `promotions` (2026-12-24): the vendor's offers running for the account, one a
   line: "Up to 2x usage · ends Jan 4, 02:00". None prints nothing and exits 0.
   A list like `limits`, so no fields: `--json` is an array (`[]` for none),
-  `--raw` is label, start and end as TSV (`--header`, `--unix`). Takes
+  `--raw` is label, start and end as TSV (`--header`, `--unix`). An offer known
+  only by the vendor's sentence prints that sentence's headline without an end,
+  and its label is empty. The whole sentence is only in `--json`, here and under
+  `notices`: `words.headline`, `words.text` (absent when the headline is all of
+  it) and `words.source`, whose words they are (2026-12-25). Takes
   `--account`. A pending promotion notice counts for `notices --check` (23)
   like any other; `notices indicator` stays false for it.
 - PAYMENT DUE (2026-12-03): `error.code` may read `paymentLapsed` (the

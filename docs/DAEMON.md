@@ -216,6 +216,11 @@ Contents, by section:
   `caption` ("Up to 2x usage") and `endsCaption` ("ends Jan 4, 02:00", the
   writer's time zone). Absent when there are none, for an account that can't
   be used, and from writers that predate it. A reader checks `endsAt` itself.
+  `words` (2026-12-25, additive, here and in `notices.items[]`) is the vendor's
+  own sentence: `headline`, `text` (absent when there is no more) and `source`;
+  absent without one. An offer known only by its sentence has an empty `label`
+  and the headline as `caption`. `endsCaption` is empty where `endsAt` isn't
+  the end of what the caption names; print no date then.
   Same golden as the credit, with the offer's notice (`notices.items[].quiet`,
   additive: listed, but not counted by the dot; absent means it is).
 - `models[]` — today's models, heaviest first: id, display name, ledger

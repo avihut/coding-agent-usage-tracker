@@ -2,7 +2,8 @@ import Foundation
 
 /// `usage-cli promotions` — the offers running for the account (2026-12-24),
 /// one a line; nothing at all, exit 0, when there are none. A list with no
-/// fields, like `limits`: `--json` and `--raw` are the machine forms.
+/// fields, like `limits`: `--json` (the only one with the vendor's sentence)
+/// and `--raw` are the machine forms.
 extension DigestQuery {
     private static let promotionColumns = ["label", "starts_at", "ends_at"]
 
@@ -23,6 +24,7 @@ extension DigestQuery {
                 running.map { [$0.label, stamp($0.startsAt), stamp($0.endsAt)] },
                 header: parsed.flags["header"] != nil ? promotionColumns : nil))
         }
-        return ok(running.map { "\($0.caption) · \($0.endsCaption)" }.joined(separator: "\n"))
+        return ok(running.map { [$0.caption, $0.endsCaption].filter { !$0.isEmpty }.joined(separator: " · ") }
+            .joined(separator: "\n"))
     }
 }

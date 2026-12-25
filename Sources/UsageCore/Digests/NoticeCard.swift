@@ -54,6 +54,9 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     /// Listed, but never worth the menu bar's dot (2026-12-24, additive);
     /// absent means it is.
     public let quiet: Bool?
+    /// The vendor's own sentence behind the title (2026-12-25, additive); the
+    /// title is then its headline and `detail` says whose words they are.
+    public let words: VendorWords?
 
     /// THE dot rule: some pending notice is news the menu bar doesn't show
     /// yet.
@@ -63,7 +66,8 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         id: String, kind: String, severity: String?, title: String, detail: String?,
         when: String, occurredAt: Date, endedAt: Date?, ongoing: Bool, dismissable: Bool,
         seen: Bool, ownsMenuBarSurface: Bool, url: String?, components: [String],
-        meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil
+        meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil,
+        words: VendorWords? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -82,6 +86,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         self.meterLabel = meterLabel
         self.profile = profile
         self.quiet = quiet
+        self.words = words
     }
 }
 
@@ -122,7 +127,7 @@ public enum NoticePhrasing {
             ownsMenuBarSurface: notice.kindValue == .outage && notice.ongoing,
             url: notice.url, components: notice.components,
             meterLabel: notice.meterLabel, profile: notice.profileID,
-            quiet: notice.isPromotion ? true : nil)
+            quiet: notice.isPromotion ? true : nil, words: notice.words)
     }
 
     struct Words: Equatable {
@@ -180,6 +185,15 @@ public enum NoticePhrasing {
             return Words(
                 title: "Another \(serviceName) account",
                 detail: "\(who)\(path) — add it in Settings → Accounts to meter it.",
+                when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
+
+        case .promotion where notice.words != nil:
+            // The vendor's headline can name more than one thing (an amount
+            // and a reset), each with its own end: no date of ours beside it.
+            return Words(
+                title: "\(notice.words?.headline ?? "") · \(serviceName)",
+                detail: [accountLabel, notice.words?.source].compactMap(\.self)
+                    .joined(separator: " · "),
                 when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
 
         case .promotion, .promotionEnding:

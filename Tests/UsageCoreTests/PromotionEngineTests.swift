@@ -100,6 +100,8 @@ struct PromotionEngineTests {
         #expect(await eventually { rig.published.value?.engine.fetchedAt != nil })
         let digest = try #require(rig.published.value)
         #expect(digest.engine.promotions?.map(\.caption) == ["Up to 2x usage"])
+        #expect(digest.engine.promotions?.map(\.words) == [PromotionTests.captured.words])
+        #expect(rig.pending.map(\.words) == [PromotionTests.captured.words])
         #expect(rig.engine.runningPromotions().map(\.label) == ["Up to 2x"])
         #expect(rig.pending.map(\.kind) == ["promotion"])
 
@@ -280,6 +282,20 @@ struct PromotionEngineTests {
         #expect(rig.pending.isEmpty && rig.engine.services.notices.notices == told)
         #expect(PromotionDates(directory: rig.support).offers.map(\.multiplier) == [2])
         #expect(rig.engine.promotionDates.offers.map(\.multiplier) == [2])
+    }
+
+    @Test("an offer known by its sentence is shown and told; the forecast learns on")
+    func sentenceAlone() throws {
+        let rig = try Rig(record: signedInOnly())
+        defer { rig.teardown() }
+        rig.start()
+        let now = Date()
+        let gift = Promotion(
+            label: nil, startsAt: now.addingTimeInterval(-86400), endsAt: now.addingTimeInterval(86400 * 9),
+            words: VendorWords(headline: "Something for you", text: nil, source: "s"))
+        rig.look([gift], writtenAt: now, at: now)
+        #expect(rig.engine.runningPromotions(now: now) == [gift] && rig.pending.count == 1)
+        #expect(rig.engine.promotionDates.spans.isEmpty)
     }
 
     @Test("away for a week: the row hides, the notice is neither taken back nor repeated")

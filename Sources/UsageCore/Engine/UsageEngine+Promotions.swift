@@ -19,8 +19,10 @@ extension UsageEngine {
            let reading = record.promotions, let writtenAt = reading.writtenAt,
            reading.belongs(toSignInSince: signedInSince) {
             let isRecent = reading.isRecent(at: now)
+            // One known only by its sentence says nothing about how the limits
+            // count, so the forecast learns from its days as from any other.
             promotionDates.remember(
-                reading.promotions.filter { $0.startsAt <= writtenAt },
+                reading.promotions.filter { $0.label != nil && $0.startsAt <= writtenAt },
                 completeAsOf: isRecent ? writtenAt : nil, now: now)
             if isRecent {
                 promotions = reading.promotions.filter { $0.isRunning(at: now) }
