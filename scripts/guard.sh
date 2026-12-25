@@ -150,7 +150,7 @@ if rules=$(show "$ruleset" 2>/dev/null); then
     done < <(grep -oE '"context": *"[^"]+"' <<<"$rules" | sed -E 's/.*"([^"]+)"$/\1/')
 fi
 
-# 8. Only the opt-in request for saved resets presents itself as another
+# 8. Only the request for saved resets presents itself as another
 #    program (spec §10 amendment 2026-12-25), and it only ever reads: nothing
 #    here may know how to USE a reset.
 impostor=Sources/UsageCore/Providers/Claude/ClaudeSavedResets.swift

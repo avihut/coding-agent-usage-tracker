@@ -236,8 +236,11 @@ Contents, by section:
   No date: the app knows none.
 - `engine.savedResets` (2026-12-25, additive): the limit resets the account has
   saved. Absent where the provider can't list them and from writers that predate it.
-  - `state`: `off` (nobody turned it on for this sign-in), `waiting` (nothing asked
-    yet, or the last "none" is over a day old and nobody has asked since), `known`, `cantCheck`. ONLY `known` with no groups means that none are left.
+  - `state`: `off` (not asked: `offBecause` is `turnedOff`, `notShown` or `noSignIn`),
+    `waiting` (nothing asked yet, or the last "none" is over a day old and nobody has
+    asked since), `known`, `cantCheck`. ONLY `known` with no groups means that none are
+    left. `notShown` isn't a state of its own, so that an older reader does nothing, which
+    is right; its words are `offCaption`, "not asked yet: read the notice first".
   - `groups[]`, one per kind, end and availability, the soonest end first: `kind`
     (`weekly` | `model` | `session` | `unknown`), `name` ("weekly reset"), `count`
     (how many are left, summed), `endsAt` (absent = the vendor names none),
@@ -255,11 +258,18 @@ Contents, by section:
     says "not checked yet" then, once `nextCheckAt` has passed, and for a `known`
     without groups whose `checkedAt` is a day old; never nothing.
   - `checkedAt`, the last clear answer, with `asOfCaption` once it is two hours old.
+  - `failingSince` and `failingReason`, only in `known`: asking has failed for two hours
+    without a break. The list stands, and a new reset wouldn't be noticed.
   - `problem`, exactly in `cantCheck`: `cause` (`refused` | `tooOld` | `noVersion` |
-    `offline` | `signInExpired` | `unreadable` | `notSaved` | `stillReading`), `since`, `nextTryAt` while a refusal
-    lasts, and the words `caption`, `detail`, `shortReason`, `lastKnown`,
+    `offline` | `signInExpired` | `unreadable` | `notListed` | `notSaved` | `stillReading`),
+    `since`, `nextTryAt` while a refusal lasts, and the words `caption`, `detail`,
+    `shortReason`, `lastKnown`,
     `nextTryCaption`.
   - `owner`: opaque, another value after somebody else signed in. Never shown.
+  - The notice that they are on is a notice of kind `savedResetsOn` with `owner`,
+    `account` (whose it is, never an email, absent with one account) and, until it was
+    shown, `agentVariables`: with one of these in its environment a terminal belongs to
+    an agent, and what it draws shows nobody anything.
   No id of a reset is anywhere in it. Same golden as the credit.
   Its notices are `resetAvailable` and `resetEnding` in `notices.items[]` (new
   values of `kind`, 2026-12-25; a reader that doesn't know them shows their title and
@@ -351,8 +361,10 @@ longer decodes). `usage-cli state | jq .menuBar` etc.
 - Control socket commands, current as of v0.96.0: status, refresh
   (gate-enforced, targets the focused home), setInterval, setProvider,
   settingsChanged, refreshPricing, scanNow, refreshStatus, checkUpdates,
-  markNoticesSeen, dismissNotice, dismissAllNotices, focusProfile (nil id
-  clears the pin), refreshProfile, setProfileEnabled, profilesChanged,
+  markNoticesSeen, dismissNotice, dismissAllNotices, noticesShown (a person was shown
+  these, [NOTICES.md](NOTICES.md)), savedResetsOff (there is no "on" over the socket:
+  that takes a person beside the risk), focusProfile (nil id clears the pin),
+  refreshProfile, setProfileEnabled, profilesChanged,
   shutdown, and (issue #24) `session(profile:id:)`. One socket per host
   however many homes it meters; an app-hosted socket still refuses
   setProvider and shutdown.

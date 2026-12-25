@@ -106,8 +106,9 @@ was learned the hard way.
 - Honest `User-Agent` (`coding-agent-usage-tracker/<version>` via `AppIdentity`);
   never impersonate Claude Code or the Claude app. ONE user-directed
   exception (§10 amendment 2026-12-25): the request for saved resets, in
-  `ClaudeSavedResets.swift` alone, off until a person turns it on. No other
-  request may use it, and nothing here may ever USE a reset.
+  `ClaudeSavedResets.swift` alone. On from the start, but never sent for a
+  sign-in before a person was shown the notice about it, nor after "off". No
+  other request may use it, and nothing here may ever USE a reset.
 - Every failure mode must render readable state. A blank or crashed menu bar
   item is a bug.
 - If a permission prompt or tool denial blocks credential-adjacent work,

@@ -69,7 +69,7 @@ switches to an API key at that moment.
 identifiable `User-Agent` for this app. Do not impersonate Claude Code's or the Claude
 app's User-Agent — if this app ever trips something, I want it attributable to this app.
 One exception, user-directed: the request for saved resets (section 10, amendment
-2026-12-25).
+2026-12-25). It is on from the start, after a notice (same section).
 
 ---
 
@@ -470,10 +470,11 @@ Non-negotiable; flag rather than work around:
   is gone.
 
   Saved resets (same amendment, extended 2026-12-25, user-directed: "so I'll never
-  miss it"): for an account whose "Show saved resets" a person turned on, an alert
+  miss it"): for an account whose saved resets the app asks for, an alert
   also says that a reset can be used and, 3 days, 1 day and 3 hours before its end,
-  that it ends. It needs that switch, "Send alerts" and macOS's permission, and no
-  text may promise it with less. It names the kind, the count, the end, what the
+  that it ends. It needs "Send alerts", macOS's permission and saved resets that
+  weren't turned off, and no text may promise it with less. It names the kind, the count,
+  the end, what the
   reset does or why it can't be used yet, and when the list was last checked, and
   nothing more about the account than above. Once the app has seen a reset it hands
   the reminders to macOS ahead of time: macOS itself keeps their text until they are
@@ -486,6 +487,12 @@ Non-negotiable; flag rather than work around:
   reminders are taken back by a clear answer without the reset, another owner's list,
   either switch off, macOS's refusal, and hiding the agent or no longer metering the
   account. By nothing else: not knowing never does it.
+
+  One alert more, once for each sign-in: that saved resets are on, that this has a
+  risk, and that nothing is asked until the notice was seen. It isn't the notice
+  and counts as nothing; a click on it opens the panel at that account. It needs
+  "Send alerts" and macOS's permission too. `alerts.json` then holds the codes of
+  the sign-ins it came for.
 - Saved resets, asked for as Claude Code (amendment 2026-12-25, user-directed:
   "let's go ahead with posing as Claude Code"): Anthropic lists an account's
   saved limit resets only to Claude Code. For this ONE request, `GET
@@ -500,7 +507,8 @@ Non-negotiable; flag rather than work around:
   the app's ordinary request, for everyone who uses it.
 
   The limits: off until a person turns it on for an account, with those words
-  beside the switch, and off again for anybody else who signs in there. Right
+  beside the switch, and off again for anybody else who signs in there (replaced
+  the same day by the next amendment). Right
   after that account's ordinary request, one after the other, and only if that
   one went well: two requests in a row, at most once an hour for each account
   that is on. The ordinary request's 180 s floor stays as it is, and so does
@@ -519,6 +527,26 @@ Non-negotiable; flag rather than work around:
   "none". Every other request keeps the app's own name, always. No new
   destination. `.swiftlint.yml` and `scripts/guard.sh` hold the name to
   `ClaudeSavedResets.swift`.
+- Saved resets are asked for from the start (second amendment 2026-12-25,
+  user-directed, replaces "off until a person turns it on" of the one above). The
+  person decided it twice, after hearing the risk for other people's accounts and
+  the other way, a card that asks once. For every Claude account the app meters,
+  now or later, the request described above is on until somebody turns it off for
+  that sign-in.
+
+  In return, NO REQUEST UNDER CLAUDE CODE'S NAME LEAVES FOR A SIGN-IN BEFORE A
+  PERSON WAS SHOWN THE NOTICE ABOUT IT, and none for 10 minutes after. Shown means:
+  drawn whole in the open panel, drawn whole in the dashboard with a key pressed
+  after it, or printed by a command to a person's terminal. A file, a dot, an alert,
+  a pipe or an agent's shell shows nobody anything. If that mark is missing or can't
+  be read, nobody was shown. The one exception is a sign-in whose switch a person
+  turned on by hand, with the risk beside it.
+
+  "Off" is kept for each sign-in and outlives updates. It wins over everything, up to
+  the moment before the request is sent. An account for which Anthropic gives no list
+  is asked once a day. Everything else in the amendment above stays. The wider risk
+  grows with this: many more of these requests will reach Anthropic, and it could
+  block the app's ordinary request for everyone.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —
   "meter my personal account beside the work one"): Claude Code keeps one
   config home per `CLAUDE_CONFIG_DIR`, and this Mac runs two at once. The
