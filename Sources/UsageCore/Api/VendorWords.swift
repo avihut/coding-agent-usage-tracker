@@ -4,8 +4,9 @@ import Foundation
 /// vendor's (spec §10 amendment 2026-12-25). It comes from a server through a
 /// file, so it is made plain before anything keeps it.
 ///
-/// NOTHING READS IT. A date, an amount or a reset named in here is for the
-/// person: no code may take one out of it.
+/// NOTHING READS IT, but for one yes or no: whether it speaks of a reset
+/// (`speaksOfReset`). A date, an amount, a kind or a count named in here is for
+/// the person: no code may take one out of it.
 public struct VendorWords: Codable, Sendable, Equatable {
     /// The first line.
     public let headline: String

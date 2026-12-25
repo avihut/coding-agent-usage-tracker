@@ -8,14 +8,15 @@ extension UsageEngine {
     /// Three answers with three rules for the record. The DATES are kept
     /// from any record written for this sign-in, however old: the offer ran.
     /// Only a recent one can end an offer by leaving it out. The ROW needs a
-    /// recent one. The NOTICES are only touched by a recent one, so losing
-    /// track of the record never takes one back.
+    /// recent one. So do the NOTICES, and losing track of the record never
+    /// takes one back; an older one still tells an announced reset, because
+    /// this app may not have been running when it was written.
     func notePromotions(_ record: AccountRecord, epochs: [AccountEpoch], now: Date) -> Bool {
         let shown = promotions
         promotions = []
         // The first sign-in this app saw may be long older than the app.
         let signedInSince = epochs.count > 1 ? epochs.last?.firstObservedAt : nil
-        if record.identity != nil, state.error?.blocksAccount != true,
+        if let identity = record.identity, state.error?.blocksAccount != true,
            let reading = record.promotions, let writtenAt = reading.writtenAt,
            reading.belongs(toSignInSince: signedInSince) {
             let isRecent = reading.isRecent(at: now)
@@ -24,13 +25,12 @@ extension UsageEngine {
             promotionDates.remember(
                 reading.promotions.filter { $0.label != nil && $0.startsAt <= writtenAt },
                 completeAsOf: isRecent ? writtenAt : nil, now: now)
-            if isRecent {
-                promotions = reading.promotions.filter { $0.isRunning(at: now) }
-                let running = promotions
-                services.notices.mutate {
-                    NoticeDetector.apply(
-                        promotions: running, now: now, into: &$0, profileID: profileID)
-                }
+            let running = reading.promotions.filter { $0.isRunning(at: now) }
+            if isRecent { promotions = running }
+            services.notices.mutate {
+                NoticeDetector.apply(
+                    promotions: running, isRecent: isRecent, account: identity.key, now: now,
+                    into: &$0, profileID: profileID)
             }
         }
         return !promotions.elementsEqual(shown) { $0.looksLike($1) }

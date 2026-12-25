@@ -335,8 +335,9 @@ Non-negotiable; flag rather than work around:
   contacted directly). Exactly one endpoint, `/api/v2/summary.json`, on a
   cadence that idles at 5 minutes and tightens to 60s only while an incident
   is open. Plain anonymous GET with `If-None-Match` revalidation on an
-  ephemeral, cookie-less session: no credentials, no cookies, no query
-  parameters, nothing identifying — a poll tells the page nothing about the
+  ephemeral, cookie-less session, under this app's own `User-Agent`: no
+  credentials, no cookies, no query parameters, nothing identifying the user —
+  a poll tells the page nothing about the
   user that reaching the page at all would not. Nothing from the feed is
   written to disk; the normalized card rides in the digest like every other
   rendered fact. (Extended 2026-09-05, v0.93.0: the SAME host's
@@ -438,7 +439,11 @@ Non-negotiable; flag rather than work around:
   most 400 characters, marked as Anthropic's words. The app reads no date,
   amount or promise out of it. The account-tied id is still never decoded.
   (That sentence: amendment 2026-12-25, user-directed; until then the text
-  was neither shown nor kept.) Read-only, no new destination,
+  was neither shown nor kept.) Of that sentence the app reads one thing
+  (amendment 2026-12-25, user-directed: "so I'll never miss it"): only whether
+  it speaks of a reset, so that the announcement is told loudly. No date,
+  amount, kind or count is read out of it, and no line, notice or reminder of
+  the app's own gives a last day for an announced reset. Read-only, no new destination,
   no other file read, no timer of its own, nothing sent anywhere. The privacy card
   names it on its own line.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —

@@ -12,9 +12,10 @@ import Foundation
 ///
 /// Spec §10 (amendment 2026-08-19): a plain anonymous GET. The session is
 /// ephemeral and cookie-less, no credential is ever attached, nothing goes in
-/// the URL, and only `If-None-Match` rides along — so a poll tells the page
-/// nothing about the user beyond an IP that reaching the page would reveal
-/// anyway.
+/// the URL, and only `If-None-Match` and this app's own name ride along — so a
+/// poll tells the page nothing about the user beyond an IP that reaching the
+/// page would reveal anyway. Without the name the system would write one of its
+/// own, with the Mac's OS version in it.
 public struct StatuspageFeed: Sendable {
     /// What a poll came back with. `notModified` is the common case: the CDN
     /// caches for 10s and we poll far slower, so most reads are a 304 with no
@@ -69,6 +70,7 @@ public struct StatuspageFeed: Sendable {
         var request = URLRequest(url: incidentsURL)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(AppIdentity.userAgent, forHTTPHeaderField: "User-Agent")
         let data: Data
         let response: URLResponse
         do {
@@ -92,6 +94,7 @@ public struct StatuspageFeed: Sendable {
         var request = URLRequest(url: summaryURL)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(AppIdentity.userAgent, forHTTPHeaderField: "User-Agent")
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
 
         let data: Data

@@ -242,15 +242,19 @@ fn countdown(to: OffsetDateTime, now: OffsetDateTime) -> String {
 
 /// The notices the section lists: everything pending that has no surface of
 /// its own. An ongoing outage rides the status banner (and the footer rung),
-/// so it never repeats here.
+/// so it never repeats here. An announced reset comes first: the section is
+/// capped, and "dismiss all" must not reach one that was never drawn.
 pub fn listed_notices(card: Option<&NoticesCard>) -> Vec<&NoticeCard> {
-    card.map(|card| {
-        card.items
-            .iter()
-            .filter(|item| !item.owns_menu_bar_surface)
-            .collect()
-    })
-    .unwrap_or_default()
+    let mut items: Vec<&NoticeCard> = card
+        .map(|card| {
+            card.items
+                .iter()
+                .filter(|item| !item.owns_menu_bar_surface)
+                .collect()
+        })
+        .unwrap_or_default();
+    items.sort_by_key(|item| item.quoted_headline().is_none());
+    items
 }
 
 /// Rows the Notifications section wants: a title plus one per listed
@@ -312,7 +316,12 @@ fn notices_section<'a>(items: &[&'a NoticeCard], accent: Color, rect: Rect) -> P
         if let Some(detail) = &item.detail
             && left > 8
         {
-            let shown = truncate(detail, left - 2);
+            // Under a title of the writer's, whose words means the headline.
+            let detail = match item.quoted_headline() {
+                Some(headline) => format!("“{headline}” {detail}"),
+                None => detail.clone(),
+            };
+            let shown = truncate(&detail, left - 2);
             used += 2 + shown.chars().count();
             spans.push(Span::styled(format!("  {shown}"), style(DIM)));
         }

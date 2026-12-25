@@ -636,7 +636,8 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   divides stacked accounts, so a rule there handed the row to the account
   below (user-reported the day it shipped).
 - Picture both: `scripts/demo-digest.py --credit --promotion <file>`; the
-  opened sentence is `offer-words.png` of `--snapshot`.
+  opened sentence is `offer-words.png` of `--snapshot`, its loud notice
+  is in `panel-dark.png` and `panel-light.png`.
 
 ## The demo hatch
 

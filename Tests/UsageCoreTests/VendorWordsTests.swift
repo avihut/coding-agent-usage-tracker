@@ -4,7 +4,7 @@ import Testing
 @testable import UsageCore
 
 /// A vendor's own sentence about an offer: made plain, kept word for word,
-/// read by nobody. Every text but the capture's is invented.
+/// read by nobody (but for one word: `ResetAnnouncementTests`). Every text but the capture's is invented.
 @Suite("Vendor's words")
 struct VendorWordsTests {
     static let source = "Anthropic's words, from Claude Code"
@@ -186,7 +186,7 @@ struct VendorWordsTests {
 
     private let now = PromotionTests.now
     private let hour: TimeInterval = 3600
-    private let words = VendorWords(headline: "2x and a free reset", text: "Use it by Friday.", source: source)
+    private let words = VendorWords(headline: "2x and a free gift", text: "Use it by Friday.", source: source)
     private var plainOffer: Promotion { PromotionTests.offer }
     private var offer: Promotion {
         Promotion(label: "Up to 2x", startsAt: plainOffer.startsAt, endsAt: plainOffer.endsAt, words: words)
@@ -208,7 +208,7 @@ struct VendorWordsTests {
         var ledger = NoticeLedger()
         NoticeDetector.apply(promotions: [offer], now: now, into: &ledger)
         let card = try #require(cards(ledger, at: now).first)
-        #expect(card.title == "2x and a free reset · Claude" && card.words == words)
+        #expect(card.title == "2x and a free gift · Claude" && card.words == words)
         #expect(card.detail == Self.source && card.quiet == true)
         #expect(cards(ledger, at: now, label: "a@example.com").first?.detail == "a@example.com · \(Self.source)")
         #expect(ClaudeProvider().noticeDestination(for: card) == .web(ClaudeProvider().links.usageSettings!))

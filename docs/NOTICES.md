@@ -152,6 +152,25 @@ indicator means, or touching the status poller's cadence.
   sentence has the end in its id
   (`promotion|<profile>|<start>|<end minute>`), so it can't hide behind one that
   began the same minute; given another end, it is told again.
+  ANNOUNCED RESETS ARE LOUD (2026-12-25, user-directed: "so I'll never miss
+  it"). Where the sentence speaks of a reset (`Notice.announcesReset`, one yes or
+  no), the `promotion` row isn't quiet, so it lights the dot, and its title is
+  ours: "Claude announced a reset". The panel then shows the headline too, the
+  sentence, whose words they are, and last, so that it isn't taken for theirs,
+  `NoticeCard.note`: "This app can't see whether you still have it." No date, amount, kind or count of ours. `promotionEnding` stays quiet.
+  IT STAYS UNTIL A PERSON WAVES IT AWAY, AND THEN STAYS AWAY, per sentence and
+  sign-in: the row keeps which one it tells (`resetKey`) and which ones were
+  dismissed before (`dismissedResets`). So another sentence about a reset raises
+  it again and a dismissed one that comes back doesn't, also under an offer given
+  another start; a second sign-in in the same home is told its own; and an offer
+  that begins after the other's end is told even in the same words. SEEN DECIDES
+  NOTHING here, because a terminal left open sees everything: a row the app took
+  off itself has no `seenAt` (`Notice.isWavedAway`), and told again it comes
+  back. The dot is every loud notice's: it goes out with the dismissal or the
+  offer's end, not with the look. The TUI lists this row first, since its section
+  is capped at four, with the headline in quotes beside the title. The digest
+  has the key too (`NoticeCard.resetKey`), so whatever else tells an announced
+  reset follows this row and needs no rule of its own ([DAEMON.md](DAEMON.md)).
   IDs: `promotion|<profile>|<start minute>`, so an extended offer isn't
   announced twice, and `promotionEnding|<profile>|<start>|<end minute>`, so an
   extension gets its own. The vendor's id is never read. With several
@@ -160,9 +179,11 @@ indicator means, or touching the status poller's cadence.
   Both carry `expiresAt`: they leave by themselves (`NoticePhrasing.card`), and
   the ledger keeps the row until a month AFTER that, outside the cap, or the
   offer would announce itself again. `NoticeDetector.apply(promotions:)` takes
-  back a row whose offer is gone, so call it ONLY with a record that can be
-  trusted: "don't know" is not "none" (someone away for a week would
-  otherwise lose the notice and get it again). An offer that comes back after
+  back a row whose offer is gone, so say `isRecent: false` for a record too old
+  to be trusted: "don't know" is not "none" (someone away for a week would
+  otherwise lose the notice and get it again). Such a record may do one thing,
+  tell an announced reset whose offer still runs by its dates: the app may have
+  been closed when it was written. An offer that comes back after
   that isn't announced twice either. QUIET is `NoticeCard.quiet`
   (additive), and the dot has ONE rule, `NoticeCard.lightsMenuBarDot`. Not
   `ownsMenuBarSurface`: the TUI doesn't list rows that carry that. A click

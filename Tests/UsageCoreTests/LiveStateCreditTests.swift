@@ -27,7 +27,8 @@ struct LiveStateCreditTests {
     private var told: Promotion {
         Promotion(label: offer.label, startsAt: offer.startsAt, endsAt: offer.endsAt)
     }
-    /// The golden's: one with a sentence, one that is only a sentence.
+    /// The golden's: one with a sentence, one that is only a sentence, and
+    /// that one speaks of a reset.
     private var worded: [Promotion] {
         let source = "Anthropic's words, from Claude Code"
         return [
@@ -39,7 +40,8 @@ struct LiveStateCreditTests {
                     source: source)),
             Promotion(
                 label: nil, startsAt: offer.startsAt.addingTimeInterval(86400), endsAt: offer.endsAt,
-                words: VendorWords(headline: "One more thing for you", text: nil, source: source)),
+                words: VendorWords(
+                    headline: "One more thing for you", text: "A free reset, to use by Dec 28.", source: source)),
         ]
     }
 
@@ -80,7 +82,7 @@ struct LiveStateCreditTests {
                 homeDisplayPath: "~/\(home)", state: section(credit, promotions: promotions))
         }
         var notices = NoticeLedger()
-        NoticeDetector.apply(promotions: worded, now: now, into: &notices, profileID: "ab12cd34")
+        NoticeDetector.apply(promotions: worded, account: "u|o", now: now, into: &notices, profileID: "ab12cd34")
         return MeteringDigest.compose(
             harnesses: [
                 HarnessSection(
@@ -205,8 +207,12 @@ struct LiveStateCreditTests {
         let state = buildFixture()
         #expect(state.engine.promotions == nil)
         #expect(state.viewing(profile: "ab12cd34")?.engine.promotions?.map(\.promotion) == worded)
-        #expect(state.notices?.indicator == false)
-        #expect(state.notices?.items.map(\.title) == ["One more thing for you · Claude", "More usage and a gift · Claude"])
+        // The reset alone is worth the dot.
+        #expect(state.notices?.indicator == true)
+        #expect(state.notices?.items.map(\.title) == ["Claude announced a reset", "More usage and a gift · Claude"])
+        #expect(state.notices?.items.map(\.quiet) == [nil, true])
+        #expect(state.notices?.items.map(\.note) == ["This app can't see whether you still have it.", nil])
+        #expect(state.notices?.items.map(\.resetKey) == [worded[1].words?.resetKey(account: "u|o"), nil])
         #expect(state.notices?.items.last?.detail == "ab12cd34@example.com · Anthropic's words, from Claude Code")
     }
 

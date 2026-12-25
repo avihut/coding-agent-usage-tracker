@@ -59,8 +59,9 @@ The app shows whether Claude itself is up, so it reads Anthropic's own public
 status page — `status.claude.com` (an Atlassian Statuspage;
 `status.anthropic.com` redirects there). One endpoint,
 `/api/v2/summary.json`, roughly 2 KB, as a plain anonymous GET on a
-cookie-less session with an `If-None-Match` header and nothing else: no
-sign-in, no account data, no query parameters. It is the same page anyone can
+cookie-less session with an `If-None-Match` header and the app's own name
+(`User-Agent`) and nothing else: no sign-in, no account data, no query
+parameters. It is the same page anyone can
 open in a browser, and the request says no more about me than opening it
 would.
 
@@ -159,11 +160,14 @@ who is signed in now also looks there.
   word, as plain text without links, at most 400 characters and marked as
   Anthropic's words. It is in the digest while the offer runs. In the notices
   list (`notices.json`, same folder) it goes with the first new notice that
-  comes a month or more after the offer's end.
+  comes a month or more after the offer's end. Beside a sentence about a reset
+  that list and the digest have a short code made from the sentence and the
+  sign-in, so that one you dismissed isn't told again.
 - **What is never read.** The offer also carries an id tied to your account.
   The app has no field for it, so it can't be stored, shown or logged. And the
   app takes no date, amount or promise out of the sentence: it is there for you
-  to read. The other texts Claude Code keeps, such as its banners and letters,
+  to read. It only checks whether the sentence says "reset", so that it can tell
+  you about that one more clearly, and nothing else in it. The other texts Claude Code keeps, such as its banners and letters,
   are neither shown nor kept.
 - **What it costs.** No other file read, no request, nothing written to the
   agent's folder, and nothing sent anywhere.

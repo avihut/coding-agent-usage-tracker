@@ -222,4 +222,28 @@ struct StatuspageFeedTests {
         let feed = StatuspageFeed(base: URL(string: "https://status.claude.com")!)
         #expect(feed.summaryURL.absoluteString == "https://status.claude.com/api/v2/summary.json")
     }
+
+    @Test("both requests carry the app's own name")
+    func ownName() async throws {
+        let seen = Box<[URLRequest]>([])
+        let token = uniqueToken()
+        StubURLProtocol.register(token: token) { request in
+            seen.mutate { $0.append(request) }
+            return (200, Data("{}".utf8))
+        }
+        // The stub finds its answer by this header; the feed itself sets none.
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        config.httpAdditionalHeaders = ["Authorization": "Bearer \(token)"]
+        let feed = StatuspageFeed(
+            base: URL(string: "https://status.claude.com")!, session: URLSession(configuration: config))
+
+        _ = try await feed.fetchSummary(etag: nil)
+        _ = try await feed.fetchIncidents()
+
+        #expect(seen.value.map(\.url) == [feed.summaryURL, feed.incidentsURL])
+        #expect(seen.value.allSatisfy {
+            $0.value(forHTTPHeaderField: "User-Agent") == AppIdentity.userAgent
+        })
+    }
 }

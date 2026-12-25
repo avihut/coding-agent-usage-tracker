@@ -270,7 +270,9 @@ Mac its view IS that account's, so 28 applies there too.
   `notices`: `words.headline`, `words.text` (absent when the headline is all of
   it) and `words.source`, whose words they are (2026-12-25). Takes
   `--account`. A pending promotion notice counts for `notices --check` (23)
-  like any other; `notices indicator` stays false for it.
+  like any other; `notices indicator` stays false for it,
+  unless its sentence speaks of a reset ("Claude announced a reset",
+  2026-12-25).
 - PAYMENT DUE (2026-12-03): `error.code` may read `paymentLapsed` (the
   account's plan was refused; HARNESSES.md "Account standing"). The
   zero-argument credentialed fetch exits 11 for it, beside 4 for a

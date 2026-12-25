@@ -43,7 +43,7 @@ levels read 38 minutes ago, cache-served with the typed error, no forecast.
 `--credit` gives the Claude Code account a promotional credit: $75 of $100
 left, sixteen days to go (2026-12-24).
 `--promotion` runs a vendor offer on it: "Up to 2x", three days in, eleven to
-go, with its quiet notice (2026-12-24) and an invented sentence in the
+go, with its notice (2026-12-24) and an invented sentence in the
 vendor's name (2026-12-25).
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
@@ -674,12 +674,14 @@ def build(now, several=False, with_antigravity=False, scanning=False,
     # the offer's.
     nothing = quiet = {"indicator": False, "items": [], "pendingCount": 0}
     if promotion:
-        quiet = {"indicator": False, "pendingCount": 1, "items": [{
+        quiet = {"indicator": True, "pendingCount": 1, "items": [{
             "id": "promotion|default|0", "kind": "promotion",
-            "title": words["headline"] + " · Claude", "words": words,
+            "title": "Claude announced a reset", "words": words,
+            "note": "This app can't see whether you still have it.",
+            "resetKey": "de30de30de30de30",
             "detail": ("dev@example.com · " if several else "") + words["source"],
             "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
-            "ongoing": False, "dismissable": True, "seen": False, "quiet": True,
+            "ongoing": False, "dismissable": True, "seen": False,
             "ownsMenuBarSurface": False, "components": [], "profile": "default"}]}
     state["notices"] = quiet
     for key in ("serviceStatus", "outages", "appUpdate", "accountPresence"):

@@ -182,7 +182,8 @@ mod tests {
     }
 
     /// The vendor's words: the headline is a row of its own, once as the
-    /// notice's title and once as the line of an offer without a label. The
+    /// notice's title and once as the line of an offer without a label, and
+    /// in quotes where the notice's title is the writer's own. The
     /// sentence stays out, and a line without a label has no end to tell.
     #[test]
     fn an_announcement_is_its_headline() {
@@ -195,11 +196,37 @@ mod tests {
         let text = screen(golden(), 140, 40, NOW);
         assert!(text.contains("More usage and a gift · Claude"), "{text}");
         assert!(!text.contains("a.example"), "{text}");
+        // One that speaks of a reset says so in the writer's title.
+        assert!(text.contains("Claude announced a reset"), "{text}");
+        let card = digest.notices.as_ref().expect("notices");
+        assert!(card.indicator);
+        // Its headline follows in quotes wherever anything fits beside it.
+        let roomy = screen(golden(), 60, 50, NOW);
+        assert!(
+            roomy.contains("Claude announced a reset  “One more thing"),
+            "{roomy}"
+        );
         let line = text
             .lines()
             .find(|line| line.contains("One more thing for you") && !line.contains("Claude"))
             .expect("its own line");
         assert!(!line.contains("ends"), "{line}");
+    }
+
+    /// The section draws four rows at most, newest first, and "dismiss all"
+    /// takes every one.
+    #[test]
+    fn an_announced_reset_is_never_below_the_cut() {
+        let mut crowded = golden();
+        let items = crowded["notices"]["items"].as_array_mut().unwrap();
+        items.sort_by_key(|item| item["note"].is_string());
+        let other = items[0].clone();
+        assert!(other["note"].is_null());
+        for _ in 0..5 {
+            items.insert(0, other.clone());
+        }
+        let text = screen(crowded, 140, 40, NOW);
+        assert!(text.contains("Claude announced a reset"), "{text}");
     }
 
     #[test]
