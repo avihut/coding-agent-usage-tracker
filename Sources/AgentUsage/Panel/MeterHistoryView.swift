@@ -785,6 +785,8 @@ struct MeterHistoryView: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
+        // A popover keeps the height of what can't vanish (docs/UI.md).
+        .frame(minWidth: Self.chartWidth, alignment: .leading)
         .padding(10)
         // Meter switches reuse this view (single shared popover) — hover
         // state must not leak across.

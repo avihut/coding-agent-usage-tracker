@@ -46,7 +46,7 @@ done
 
 python3 scripts/demo-digest.py "$work/demo.json"
 within 120 "$programs/AgentUsage" --demo-digest "$work/demo.json" --snapshot "$pictures" -activityPeriod 7D ||
-    fail "the app doesn't run, or didn't finish in two minutes (exit $?)"
+    fail "the app doesn't run, found a fault (named above), or didn't finish in two minutes (exit $?)"
 
 # A picture that is there can still be empty: one colour, or a bare ground
 # with nothing on it. The panel is drawn at two pixels a point: 360pt wide,

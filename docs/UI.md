@@ -486,6 +486,16 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   name as `.help`; hosts that size to fit (popovers) still show it whole.
   The demo digest carries `codex-auto-review` so every snapshot keeps
   checking this.
+- A POPOVER'S CONTENT STATES A LEAST OR A FIXED WIDTH (user-reported
+  2026-12-25: the meter card cut off at the top and the bottom). In the older
+  look (measured on macOS 27; macOS 15 has no other) content that grows in an
+  open SwiftUI popover only gets a window between its smallest and its natural
+  height, and the smallest is measured at NO width, where every text without a
+  frame vanishes: the card's window stayed up to 47pt short. `.frame(minWidth:)`
+  makes the two heights one; never `.fixedSize(horizontal: false, vertical:
+  true)`, which wraps the texts at no width and made the window 1511pt tall.
+  `--snapshot` compares the two heights of the meter card and the cost view
+  and exits 1 where they differ; CI runs it on macOS 15.
 - THE OUTLINE'S NESTING: each row is [chevron slot 8][mark][name], the
   chevron slot reserved even where nothing folds, so marks stand in
   columns (a prompt-only agent's glyph under the others'); a child's mark
