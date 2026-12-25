@@ -503,12 +503,14 @@ Non-negotiable; flag rather than work around:
   beside the switch, and off again for anybody else who signs in there. Right
   after that account's ordinary request, one after the other, and only if that
   one went well: two requests in a row, at most once an hour for each account
-  that is on. The ordinary rhythm and its 180 s floor stay as they are. A
-  refusal stops it for a day at the least, and so does an ordinary 429 within
-  the hour after it; a refusal of this request never slows the limits. The
-  version it names is the highest one that ran in a terminal here, in that
-  account's folder, in the last 7 days, never a made-up one: without one, no
-  request.
+  that is on. The ordinary request's 180 s floor stays as it is, and so does
+  the ordinary rhythm, except while an account waits for its first answer: then
+  the next ordinary request comes as soon as the floor, a running backoff and
+  the hour allow. A refusal stops it for a day at the least, and so does an
+  ordinary 429 within the hour after it; a refusal of this request never slows
+  the limits. The version it names is the highest one that ran in a terminal
+  here, in that account's folder, in the last 7 days, never a made-up one:
+  without one, no request.
   Access token only, read fresh. The answer is decoded by a list of allowed
   fields: what is kept is the kind, the count, the dates and whether a reset can
   be used now, never the answer itself, and every id is dropped before it
