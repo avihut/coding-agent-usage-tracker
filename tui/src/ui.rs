@@ -14,6 +14,7 @@ use crate::state::{App, Dimension, Freshness, Hit, Period, Surface};
 use crate::surfaces;
 pub use consumption::{cost_rollup, model_columns, model_row};
 use consumption::{models, today};
+pub use notices::{notice_count, notice_dot};
 
 mod consumption;
 mod extras;
@@ -977,17 +978,8 @@ fn header<'a>(
         format!("{} ", engine.glyph),
         style(accent).add_modifier(Modifier::BOLD),
     )];
-    // The menu bar's pending-notice dot, in the header's own grammar: one
-    // cell after the glyph, lit by the digest's `indicator` (any shown
-    // agent's) and nothing else — so the app and the pane can never
-    // disagree about it.
     let pending = pending(digest);
-    if pending.indicator {
-        identity.push(Span::styled(
-            format!("{} ", glyphs().live.trim_end()),
-            style(Color::Reset).add_modifier(Modifier::BOLD),
-        ));
-    }
+    identity.extend(notice_dot(&pending));
     identity.push(Span::styled(
         engine.service_name.clone(),
         Style::new().add_modifier(Modifier::BOLD),
@@ -1056,19 +1048,9 @@ fn header<'a>(
     // "in") so the cadence facts — idle ×N, the budget gauge — survive
     // instead of clipping off the edge.
     //
-    // Pending notices, counted where the dot can't say how many: all the
-    // section would list, drawn or not. The outage in the banner isn't one.
-    let count = match pending.listed().len() {
-        0 => None,
-        count => Some(Span::styled(
-            format!(
-                "{}{count} notice{}",
-                glyphs().sep,
-                if count == 1 { "" } else { "s" }
-            ),
-            style(DIM),
-        )),
-    };
+    // Pending notices, counted where the dot can't say how many.
+    let count = notice_count(&pending)
+        .map(|count| Span::styled(format!("{}{count}", glyphs().sep), style(DIM)));
     let build = |compact: bool| -> Vec<Span<'a>> {
         let mut status: Vec<Span> = Vec::new();
         // An error's words can be longer than the pane, and an old reading's
@@ -2340,13 +2322,7 @@ fn render_strip(
         format!("{} ", digest.engine.glyph),
         style(if grey { DIM } else { accent }),
     )];
-    // The pending-notice dot spends one cell, same as the header's.
-    if pending(digest).indicator {
-        spans.push(Span::styled(
-            format!("{} ", glyphs().live.trim_end()),
-            Style::new().add_modifier(Modifier::BOLD),
-        ));
-    }
+    spans.extend(notice_dot(&pending(digest)));
     for (index, segment) in digest.menu_bar.iter().enumerate() {
         if index > 0 {
             spans.push(Span::styled(glyphs().sep.to_owned(), style(FAINT)));

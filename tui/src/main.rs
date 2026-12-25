@@ -451,8 +451,7 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
                 app.keyboard_mode = true;
                 app.focus_hit = Some(first);
             } else {
-                let pending = |digest| notices::pending(digest).listed().len();
-                app.notice = Some(none_drawn(app.digest.as_ref().map_or(0, pending)));
+                app.notice = Some(none_drawn(app));
             }
         }
         KeyCode::Char('x') => match app.hover_hit.clone() {
@@ -610,6 +609,11 @@ fn dismiss_notice(app: &mut App, id: String, reply_tx: &mpsc::Sender<Echo>) {
     if no_engine(app) {
         return;
     }
+    // The cursor can stand on the last frame's row, under a chart opened since.
+    if !app.drawn_notices.contains(&id) {
+        app.notice = Some("focus a notification first (n)".into());
+        return;
+    }
     let socket_path = app.socket_path.clone();
     let tx = reply_tx.clone();
     app.notice = Some("dismissing…".into());
@@ -645,7 +649,7 @@ fn dismiss_drawn(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
         .collect();
     if ids.is_empty() {
         app.notice = Some(if drawn.is_empty() {
-            none_drawn(pending)
+            none_drawn(app)
         } else {
             "can't be dismissed yet".into()
         });
@@ -675,10 +679,14 @@ fn dismiss_drawn(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
 }
 
 /// Why a screen lists no notice to go to or to dismiss, short enough for the
-/// narrowest footer.
-fn none_drawn(pending: usize) -> String {
-    match pending {
+/// narrowest footer. A chart that fills the pane has no footer: its answer is
+/// read back on the dashboard, which may list them all.
+fn none_drawn(app: &App) -> String {
+    let pending = |digest| notices::pending(digest).listed().len();
+    let on_chart = app.hits.find(|hit| matches!(hit, Hit::Back)).is_some();
+    match app.digest.as_ref().map_or(0, pending) {
         0 => "no notifications pending".into(),
+        count if on_chart => format!("{}, none on the chart", ui::counted(count, "notice")),
         count => format!("{count} more: agent-usage notices"),
     }
 }
@@ -806,6 +814,15 @@ mod tests {
         assert!(app.notice.is_none());
     }
 
+    /// In a pane too narrow for a chart beside the dashboard.
+    fn draw(app: &mut App) {
+        let backend = ratatui::backend::TestBackend::new(100, 50);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| ui::render(frame, app, notices::tests::NOW))
+            .unwrap();
+    }
+
     /// A pane on this digest, drawn once, with an engine that says yes to
     /// everything and records what it was asked.
     fn asked(digest: &serde_json::Value, act: impl FnOnce(&mut App)) -> Vec<serde_json::Value> {
@@ -831,11 +848,7 @@ mod tests {
             time::UtcOffset::UTC,
         );
         app.digest = Some(notices::tests::state(digest));
-        let backend = ratatui::backend::TestBackend::new(100, 50);
-        let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal
-            .draw(|frame| ui::render(frame, &mut app, notices::tests::NOW))
-            .unwrap();
+        draw(&mut app);
         act(&mut app);
         let mut lines = Vec::new();
         while let Ok(line) = asked.recv_timeout(Duration::from_millis(500)) {
@@ -914,6 +927,51 @@ mod tests {
         let ids = lines[0]["markNoticesSeen"]["ids"].as_array().unwrap();
         assert_eq!(ids.len(), 3);
         assert!(asked(&six_resets(), |_| ()).is_empty());
+    }
+
+    #[test]
+    fn the_cursors_row_is_dismissed_alone() {
+        let (tx, _rx) = mpsc::channel();
+        let sent = asked(&six_resets(), |app| {
+            handle_key(app, KeyCode::Char('n'), &tx);
+            draw(app);
+            handle_key(app, KeyCode::Char('x'), &tx);
+        });
+        let id = "resetEnding|default|r0|29680000|24h";
+        let expected = serde_json::json!({ "dismissNotice": { "id": id } });
+        assert_eq!(sent, [expected]);
+    }
+
+    /// A chart that fills the pane only counts them. It has no footer either:
+    /// the answer is read on the dashboard, beside the rows themselves.
+    #[test]
+    fn a_chart_marks_none_as_seen_and_dismisses_none() {
+        let (tx, _rx) = mpsc::channel();
+        for chart in [Surface::Meter(0), Surface::Day("2026-09-19".into())] {
+            let sent = asked(&six_resets(), |app| {
+                // The cursor is on the first row when the chart opens.
+                handle_key(app, KeyCode::Char('n'), &tx);
+                draw(app);
+                app.surface = chart;
+                draw(app);
+                assert!(matches!(app.hover_hit, Some(Hit::Notice(_))));
+                handle_key(app, KeyCode::Char('x'), &tx);
+                mark_seen(app, &mut std::collections::HashSet::new());
+                for key in ['n', 'X'] {
+                    app.notice = None;
+                    handle_key(app, KeyCode::Char(key), &tx);
+                    let said = app.notice.as_deref();
+                    assert_eq!(said, Some("6 notices, none on the chart"));
+                }
+            });
+            assert!(sent.is_empty(), "{sent:?}");
+        }
+        // A dashboard that lists none says where they are.
+        let mut app = App::new("/nonexistent/live-state.json".into(), None, UtcOffset::UTC);
+        app.digest = Some(notices::tests::state(&six_resets()));
+        handle_key(&mut app, KeyCode::Char('n'), &tx);
+        let said = app.notice.as_deref();
+        assert_eq!(said, Some("6 more: agent-usage notices"));
     }
 
     #[test]

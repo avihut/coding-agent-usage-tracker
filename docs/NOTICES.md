@@ -243,7 +243,8 @@ alert.
 - TUI: `NoticesCard` mirrored in tui/src/digest.rs (must decode the
   golden). ONE ANSWER, `notices::pending` (tui/src/notices.rs): Swift's
   `pendingNotices()`, each notice with its agent. The section, the header's
-  count and dot, the strip's dot and `--status` all ask it. The digest's top
+  count and dot, the top line of a chart that fills the pane, the strip's dot and
+  `--status` all ask it. The digest's top
   level is the FOCUSED agent's card alone: read directly, it showed nothing of a
   Claude reset while Codex was in front (2026-12-25). Where several agents are
   shown, a row's rail has its agent's color and its title starts with the
@@ -257,7 +258,11 @@ alert.
   digest says when (in the notice's id), and what doesn't fit is counted on the
   last row ("+3 more · agent-usage notices"). The header's count is always the
   whole number (an offline engine's header has only the dot). In a narrow column
-  the time goes before the title is cut.
+  the time goes before the title is cut. A CHART THAT FILLS THE PANE (a limit's or a
+  day's) replaces the header, so its top line has the same dot and count
+  (`notice_dot`, `notice_count`), the count whole at the right end and the title cut
+  for it; until 2026-12-25 a pane left on a chart said nothing of a new reset. It
+  shows no notice, so it marks none as seen, and neither `x` nor `X` dismisses one.
   Hits `Hit::Notice(id)` (focus target) + `Hit::NoticeDismiss(id)` on the ×
   cell; keys `n` (cursor to the section), `x` (dismiss focused), `X`: dismisses
   the rows on screen, by id, and says how many are still pending. Never

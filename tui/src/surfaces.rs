@@ -6,7 +6,10 @@
 use crate::activity::ModelTotal;
 use crate::digest::{DayRollup, LiveMeter, LiveState};
 use crate::state::{App, Dimension, Hit};
-use crate::ui::{CRITICAL, DIM, FAINT, HATCH, WARNING, compact, counted, glyphs, money, ramp, rgb};
+use crate::ui::{
+    CRITICAL, DIM, FAINT, HATCH, WARNING, compact, counted, glyphs, money, notice_count,
+    notice_dot, ramp, rgb, truncate_label,
+};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -22,19 +25,69 @@ const AXIS_TIME: &[BorrowedFormatItem<'static>] = format_description!("[hour]:[m
 const AXIS_DAY: &[BorrowedFormatItem<'static>] =
     format_description!("[day padding:none].[month padding:none]");
 
-/// The `← back` affordance both surfaces share in push mode.
-pub fn back_line(app: &mut App, rect: Rect, title: &str) -> Line<'static> {
+/// A chart's title, in the parts a narrow line gives up from its end.
+struct Title {
+    name: String,
+    /// A limit's percent, with its gap. The name is cut before it goes.
+    percent: String,
+    /// The rest, each with its gap. They go whole: half a figure would read
+    /// as another one.
+    rest: Vec<String>,
+}
+
+impl Title {
+    fn whole(&self) -> String {
+        format!("{}{}{}", self.name, self.percent, self.rest.concat())
+    }
+
+    /// In cells, not characters: some take two.
+    fn cut(&self, room: usize) -> String {
+        let mut title = (0..=room)
+            .rev()
+            .map(|left| truncate_label(&self.name, left) + &self.percent)
+            .find(|title| width(title) <= room)
+            .unwrap_or_default();
+        for part in &self.rest {
+            if width(&title) + width(part) > room {
+                break;
+            }
+            title.push_str(part);
+        }
+        title
+    }
+}
+
+fn width(text: &str) -> usize {
+    Span::raw(text).width()
+}
+
+/// The top line of a chart that has the whole pane: the way back, the title
+/// and, because no dashboard stands beside it, the header's dot and count of
+/// notices. The count is at the right end and whole; the title makes room.
+fn back_line(app: &mut App, digest: &LiveState, rect: Rect, title: &Title) -> Line<'static> {
     app.hits.add(Rect::new(rect.x, rect.y, 7, 1), Hit::Back);
-    Line::from(vec![
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let mut spans = vec![
         Span::styled(
             glyphs().back,
             crate::ui::style(DIM).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(
-            format!("  {title}"),
-            Style::new().add_modifier(Modifier::BOLD),
-        ),
-    ])
+        Span::styled("  ", bold),
+    ];
+    let pending = crate::notices::pending(digest);
+    spans.extend(notice_dot(&pending));
+    let Some(count) = notice_count(&pending) else {
+        spans.push(Span::styled(title.whole(), bold));
+        return Line::from(spans);
+    };
+    let used: usize = spans.iter().map(Span::width).sum();
+    let room = usize::from(rect.width).saturating_sub(used + count.len());
+    let title = title.cut(room.saturating_sub(2));
+    let gap = room.saturating_sub(width(&title));
+    spans.push(Span::styled(title, bold));
+    spans.push(Span::raw(" ".repeat(gap)));
+    spans.push(Span::styled(count, crate::ui::style(DIM)));
+    Line::from(spans)
 }
 
 // MARK: - Meter surface
@@ -61,22 +114,17 @@ pub fn render_meter(
     let view = crate::meter::view(meter, span, rung, now);
 
     let mut lines: Vec<Line> = Vec::new();
-    let title = format!(
-        "{} {}  {}{}{}",
-        meter.tag,
-        meter.label,
-        meter
-            .percent
-            .map(|p| format!("{p}%"))
-            .unwrap_or_else(|| "—".into()),
-        glyphs().sep,
-        view.label,
-    );
+    let percent = meter.percent.map(|p| format!("{p}%"));
+    let title = Title {
+        name: format!("{} {}", meter.tag, meter.label),
+        percent: format!("  {}", percent.unwrap_or_else(|| "—".into())),
+        rest: vec![format!("{}{}", glyphs().sep, view.label)],
+    };
     if pushed {
-        lines.push(back_line(app, rect, &title));
+        lines.push(back_line(app, digest, rect, &title));
     } else {
         lines.push(Line::from(Span::styled(
-            title,
+            title.whole(),
             Style::new().add_modifier(Modifier::BOLD),
         )));
     }
@@ -410,30 +458,32 @@ pub fn render_day(
     let pretty = Date::parse(day_key, DAY_KEY)
         .map(|d| format!("{} {} {}", d.weekday(), d.day(), d.month()))
         .unwrap_or_else(|_| day_key.to_owned());
-    let mut title = pretty;
+    let mut facts: Vec<String> = Vec::new();
     // Whose day this is — the drill reads what the dashboard reads — said
     // before the figures, so a narrow title clips those first.
     if let Some(all) = all {
-        title.push_str(&format!("{}{}", glyphs().sep, all.count_label));
+        facts.push(all.count_label.clone());
     }
     if let Some(day) = day {
-        title.push_str(&format!("{}{} tok", glyphs().sep, compact(day.tokens)));
-        if let Some(cost) = day.cost {
-            title.push_str(&format!("{}{}", glyphs().sep, money(cost)));
-        }
+        facts.push(format!("{} tok", compact(day.tokens)));
+        facts.extend(day.cost.map(money));
         if day.prompts > 0 {
-            title.push_str(&format!(
-                "{}{}",
-                glyphs().sep,
-                counted(day.prompts, "prompt")
-            ));
+            facts.push(counted(day.prompts, "prompt"));
         }
     }
+    let title = Title {
+        name: pretty,
+        percent: String::new(),
+        rest: facts
+            .iter()
+            .map(|fact| format!("{}{fact}", glyphs().sep))
+            .collect(),
+    };
     if pushed {
-        lines.push(back_line(app, rect, &title));
+        lines.push(back_line(app, digest, rect, &title));
     } else {
         lines.push(Line::from(Span::styled(
-            title,
+            title.whole(),
             Style::new().add_modifier(Modifier::BOLD),
         )));
     }
@@ -613,4 +663,225 @@ pub fn split_viable(area: Rect) -> bool {
 pub fn meter_index_matching(meters: &[LiveMeter], digit: char) -> Option<usize> {
     let index = (digit as usize).checked_sub('1' as usize)?;
     (index < meters.len()).then_some(index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::STRIP_MIN_COLS;
+    use crate::notices::tests::{NOW, codex_in_focus, notice, ongoing_outage, put, state};
+    use crate::state::Surface;
+    use ratatui::buffer::Buffer;
+    use serde_json::Value;
+
+    fn charts() -> [Surface; 2] {
+        [Surface::Meter(0), Surface::Day("2026-09-19".into())]
+    }
+
+    fn draw(digest: &Value, chart: &Surface, width: u16, height: u16) -> (App, Buffer) {
+        let path = std::path::PathBuf::from("/nonexistent/live-state.json");
+        let mut app = App::new(path, None, time::UtcOffset::UTC);
+        app.digest = Some(state(digest));
+        app.surface = chart.clone();
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
+        terminal
+            .draw(|frame| crate::ui::render(frame, &mut app, NOW))
+            .expect("draw");
+        let buffer = terminal.backend().buffer().clone();
+        (app, buffer)
+    }
+
+    fn top(buffer: &Buffer) -> String {
+        let cells = 0..buffer.area.width;
+        cells.map(|x| buffer[(x, 0)].symbol()).collect()
+    }
+
+    fn dot() -> &'static str {
+        glyphs().live.trim_end()
+    }
+
+    /// Codex in front, `count` resets of Claude's, and one of a hidden agent.
+    fn with_resets(count: usize) -> Value {
+        let mut digest = codex_in_focus();
+        let at = "2026-09-19T10:00:00Z";
+        let reset = |n| notice(&format!("reset|{n}"), "reset", "Limit reset · Claude", at);
+        let resets: Vec<Value> = (0..count).map(reset).collect();
+        put(&mut digest, "claude", &resets);
+        digest
+    }
+
+    /// The titles as they stand without a notice, part by part.
+    fn titles() -> [Vec<String>; 2] {
+        let sep = glyphs().sep;
+        let after = |part: &str| format!("{sep}{part}");
+        [
+            vec!["S Session".into(), "  13%".into(), after("last 5h")],
+            vec![
+                "Saturday 19 September".into(),
+                after("2 agents"),
+                after("83.5K tok"),
+                after("$0.04"),
+                after("9 prompts"),
+            ],
+        ]
+    }
+
+    /// The fault: a pane left on a chart said nothing of a new reset.
+    #[test]
+    fn a_chart_alone_in_the_pane_counts_the_notices() {
+        for (chart, title) in charts().iter().zip(titles()) {
+            for (count, said) in [(1, "1 notice"), (2, "2 notices")] {
+                let (app, buffer) = draw(&with_resets(count), chart, 100, 60);
+                let start = format!("{}  {} {}", glyphs().back, dot(), title.concat());
+                let gap = 100 - start.chars().count() - said.len();
+                assert_eq!(top(&buffer), format!("{start}{}{said}", " ".repeat(gap)));
+                assert_eq!(
+                    buffer[(99, 0)].fg,
+                    crate::ui::style(DIM).fg.unwrap_or_default()
+                );
+                // Told, not shown.
+                assert!(app.drawn_notices.is_empty());
+            }
+        }
+    }
+
+    /// Cell for cell the line it was before it could count. An outage of the
+    /// agent in focus is the banner's, so the header doesn't count it either.
+    #[test]
+    fn without_a_notice_the_line_is_as_it_was() {
+        let quiet = with_resets(0);
+        let mut outage = quiet.clone();
+        put(
+            &mut outage,
+            "codex",
+            &[ongoing_outage("codex:outage|1", "Slow")],
+        );
+        for (digest, (chart, title)) in [quiet, outage]
+            .iter()
+            .flat_map(|digest| charts().into_iter().zip(titles()).map(move |c| (digest, c)))
+        {
+            for width in STRIP_MIN_COLS..=125 {
+                let (_, buffer) = draw(digest, &chart, width, 60);
+                let bold = Modifier::BOLD;
+                let line = Line::from(vec![
+                    Span::styled(glyphs().back, crate::ui::style(DIM).add_modifier(bold)),
+                    Span::styled(
+                        format!("  {}", title.concat()),
+                        Style::new().add_modifier(bold),
+                    ),
+                ]);
+                let area = Rect::new(0, 0, width, 1);
+                let mut before = Buffer::empty(area);
+                ratatui::widgets::Widget::render(Paragraph::new(line), area, &mut before);
+                let cells = |buffer: &Buffer| -> Vec<_> {
+                    (0..width).map(|x| buffer[(x, 0)].clone()).collect()
+                };
+                assert!(cells(&buffer) == cells(&before), "{}", top(&buffer));
+            }
+        }
+    }
+
+    /// From the narrowest pane with a chart to the first with a split: the
+    /// way back and the count whole, and no half of a figure between them.
+    #[test]
+    fn the_title_makes_room_for_the_count() {
+        let mut cut = 0;
+        for (chart, title) in charts().iter().zip(titles()) {
+            for count in [1, 2, 12] {
+                let digest = with_resets(count);
+                let said = counted(count as i64, "notice");
+                for height in [crate::layout::STRIP_MIN_ROWS, 60] {
+                    for width in STRIP_MIN_COLS..=140 {
+                        if split_viable(Rect::new(0, 0, width, height)) {
+                            break;
+                        }
+                        let (app, buffer) = draw(&digest, chart, width, height);
+                        let line = top(&buffer);
+                        let start = format!("{}  {} ", glyphs().back, dot());
+                        let inside = line
+                            .strip_prefix(&start)
+                            .and_then(|line| line.strip_suffix(&format!("  {said}")))
+                            .unwrap_or_else(|| panic!("{width}x{height}: {line}"))
+                            .trim_end();
+                        let whole =
+                            (1..=title.len()).any(|parts| inside == title[..parts].concat());
+                        // Only the name can end in the middle, and says so.
+                        let name = inside.strip_suffix(glyphs().ellipsis);
+                        assert!(
+                            whole || name.is_some_and(|name| title[0].starts_with(name)),
+                            "{width}x{height}: {line}"
+                        );
+                        cut += usize::from(inside != title.concat());
+                        let back = app.hits.rect_of(&Hit::Back);
+                        assert_eq!(back, Some(Rect::new(0, 0, 7, 1)));
+                    }
+                }
+            }
+        }
+        assert!(cut > 0);
+    }
+
+    /// A limit with a long name gives up the name before its percent, and
+    /// keeps the window that tells it from the pool's other one.
+    #[test]
+    fn the_percent_outlasts_a_long_name() {
+        let mut digest = with_resets(12);
+        digest["meters"][0]["label"] = "Everything but the smallest (5h)".into();
+        for width in STRIP_MIN_COLS..=83 {
+            let line = top(&draw(&digest, &Surface::Meter(0), width, 60).1);
+            assert!(line.contains("(5h)  13%"), "{width}: {line}");
+            assert!(line.ends_with("  12 notices"), "{width}: {line}");
+        }
+        // Characters two cells wide, in a short name and in one to cut.
+        for label in ["週間", &"週間の上限".repeat(8)] {
+            digest["meters"][0]["label"] = label.into();
+            for width in STRIP_MIN_COLS..=83 {
+                let line = top(&draw(&digest, &Surface::Meter(0), width, 60).1);
+                assert!(line.contains("  13%"), "{width}: {line}");
+                assert!(line.ends_with("  12 notices"), "{width}: {line}");
+            }
+        }
+    }
+
+    /// Beside the dashboard, whose header says it, the chart stays cell for
+    /// cell what it is without a notice.
+    #[test]
+    fn beside_the_dashboard_a_chart_counts_nothing() {
+        for (chart, title) in charts().iter().zip(titles()) {
+            for (width, left) in [(84, 42), (160, 60)] {
+                let (app, buffer) = draw(&with_resets(2), chart, width, 40);
+                let (_, quiet) = draw(&with_resets(0), chart, width, 40);
+                assert!(app.hits.rect_of(&Hit::Back).is_none());
+                let right = left + 1..width;
+                let line: String = right.clone().map(|x| buffer[(x, 0)].symbol()).collect();
+                assert!(line.starts_with(&title[0]), "{line}");
+                for y in 0..40 {
+                    for x in right.clone() {
+                        assert_eq!(buffer[(x, y)], quiet[(x, y)], "{x},{y}");
+                    }
+                }
+                let header: String = (0..left).map(|x| buffer[(x, 1)].symbol()).collect();
+                assert!(header.contains("2 notices"), "{header}");
+            }
+        }
+    }
+
+    /// The look is chosen once a run, so these tests run once more in ASCII.
+    #[test]
+    fn the_ascii_look_says_the_same() {
+        if std::env::var_os("USAGE_TUI_ASCII").is_some() {
+            let line = top(&draw(&with_resets(1), &Surface::Meter(0), 60, 60).1);
+            assert!(line.starts_with("<- back  * S Session  13% - "), "{line}");
+            return;
+        }
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("USAGE_TUI_ASCII", "1")
+            .arg("surfaces::tests::")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success(), "{said}");
+        assert!(!said.contains("running 0 tests"), "{said}");
+    }
 }
