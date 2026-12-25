@@ -343,9 +343,13 @@ alert.
 - An account is named by `ProfileFacts.privateName`, never the label, which can
   be an email, and only where the agent has several.
 - A REMINDER NEEDS THREE YESES: the account's "Show saved resets", "Send alerts" and
-  macOS's. No text may promise one with fewer (`AlertsPhrasing`).
+  macOS's. No text may promise one with fewer (`AlertsPhrasing`), nor for an account whose
+  list can't be read (`ResetWatch.State.unread`), nor say "no reminder" there: what macOS
+  holds already still comes.
 - THREE REMINDERS WAIT AT macOS (`AlertDelivery.schedule`), so they come with the app
-  closed. Each digest compares what macOS holds with what it should hold and replaces
+  closed. ONLY FOR A RESET THE APP HAS SEEN: one that arrives while the app is closed is
+  in the daemon's list and notices, and macOS has nothing of it until the app is opened,
+  which it doesn't do by itself at login. Each digest compares what macOS holds with what it should hold and replaces
   what differs. Due between 22:00 and 08:00, a reminder comes at 21:00 the evening
   before. Less than 12 hours after "available" it is dropped, except the last one. A
   reset without an end has none.
@@ -361,8 +365,9 @@ alert.
 - WHEN ITS TIME HAS PASSED the newest one due counts as come if it is in Notification
   Center, or if macOS holds it no more and the app was open then (it was cleared
   away). Otherwise it is sent: still waiting after a minute, never handed over, or
-  gone while the app was closed. The last can be one too many. That a restart
-  swallows a reminder is not proved; the trial program tries it.
+  gone while the app was closed or the Mac asleep (`noteSleep`). The last can be one too
+  many. That a restart or sleep swallows a reminder is not proved; the trial program
+  tries it.
 - ANNOUNCED AND AVAILABLE, NOT BOTH: a quiet announcement has no alert, and the list
   tells the reset. If the announcement was told first, because the list couldn't be
   read for two hours, the first clear answer decides: exactly one new reset takes its

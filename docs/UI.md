@@ -274,8 +274,9 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   don't AX-verify it while the user is mousing.
 - ALERTS (General, `AlertsCard`, 2026-12-25): one switch, and the only way to
   macOS's prompt (§10). On or off, the card says what comes for which account, one
-  line for those with "Show saved resets" on and one for those without, named only
-  when there are both (`AlertsPhrasing`, tested in core). A line promises reminders
+  line for those with "Show saved resets" on, one for those whose list can't be read (it
+  promises nothing) and one for those without, named only when there are several lines
+  (`AlertsPhrasing`, `ResetWatch.State`, tested in core). A line promises reminders
   outright only while alerts are on and allowed; beside the account's own switch a
   line says what a reminder still needs. "Accounts…" leads to those switches. The
   vendor's name in that line is `UsageProvider.announcer`. The card reads

@@ -132,7 +132,7 @@ struct TrialView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             AlertsCard(
-                desk: trial.desk, announcer: "Anthropic", watches: [ResetWatch(name: nil, isOn: true)],
+                desk: trial.desk, announcer: "Anthropic", watches: [ResetWatch(name: nil, state: .on)],
                 onOpenAccounts: {})
             HStack {
                 Button("Announce one more") { Task { await trial.announce() } }

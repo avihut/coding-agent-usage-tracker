@@ -3,14 +3,29 @@ import Foundation
 /// An account whose saved resets this app can ask for, as the settings name
 /// it.
 public struct ResetWatch: Sendable, Equatable {
+    public enum State: Sendable, Equatable, CaseIterable {
+        case on
+        /// On, and nobody can say what the account has: the list can't be
+        /// checked, or somebody else is signed in.
+        case unread
+        case off
+    }
+
     /// `ProfileFacts.privateName`.
     public let name: String?
-    /// "Show saved resets".
-    public let isOn: Bool
+    public let state: State
 
-    public init(name: String?, isOn: Bool) {
+    public init(name: String?, state: State) {
         self.name = name
-        self.isOn = isOn
+        self.state = state
+    }
+
+    /// `isOn` is the person's "Show saved resets", `list` what the digest says.
+    /// Waiting for the first answer is on; a digest without the field comes
+    /// from an engine that can't ask.
+    public init(name: String?, isOn: Bool, list: SavedResetsStatus?) {
+        let isRead = list?.stateValue == .known || list?.stateValue == .waiting
+        self.init(name: name, state: isOn ? (isRead ? .on : .unread) : .off)
     }
 }
 
@@ -20,33 +35,30 @@ public struct ResetWatch: Sendable, Equatable {
 public enum AlertsPhrasing {
     public struct Line: Sendable, Equatable {
         public let text: String
-        /// About accounts whose switch is on.
-        public let isOn: Bool
+        public let state: ResetWatch.State
     }
 
-    /// One line for the accounts with the switch on, one for those without.
-    /// They are named only when there are both.
+    /// One line for the accounts of each state, named only when there are
+    /// several lines.
     public static func lines(
         for watches: [ResetWatch], announcer: String, app: String, isSending: Bool
     ) -> [Line] {
-        let on = watches.filter(\.isOn), off = watches.filter { !$0.isOn }
-        let isMixed = !on.isEmpty && !off.isEmpty
-        var lines: [Line] = []
-        if !on.isEmpty {
-            let what = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. These reminders come even while \(app) is closed."
-            lines.append(Line(
-                text: sentence(
-                    isSending ? what : "with alerts on and allowed by macOS, \(what)", about: isMixed ? on : []),
-                isOn: true))
+        let states = watches.isEmpty
+            ? [.off] : ResetWatch.State.allCases.filter { state in watches.contains { $0.state == state } }
+        return states.map { state in
+            let what = switch state {
+            case .on:
+                (isSending ? "" : "with alerts on and allowed by macOS, ")
+                    + "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends."
+                    + " Once \(app) has told you of a reset, its reminders come even while the app is closed."
+            // Not "no reminder": what macOS holds already still comes.
+            case .unread: "saved resets can't be checked, so you may not hear of a new one."
+            case .off: "only resets \(announcer) announces. No reminder comes before a saved reset ends."
+            }
+            return Line(
+                text: sentence(what, about: states.count > 1 ? watches.filter { $0.state == state } : []),
+                state: state)
         }
-        if !off.isEmpty || watches.isEmpty {
-            lines.append(Line(
-                text: sentence(
-                    "only resets \(announcer) announces. No reminder comes before a saved reset ends.",
-                    about: isMixed ? off : []),
-                isOn: false))
-        }
-        return lines
     }
 
     /// Beside an account's own switch: what else a reminder needs. Nil when
@@ -66,14 +78,15 @@ public enum AlertsPhrasing {
     }
 
     private static func sentence(_ text: String, about watches: [ResetWatch]) -> String {
-        var names = watches.compactMap(\.name)
-        let unnamed = watches.count - names.count
-        if unnamed > 0 {
-            names.append(unnamed == 1 ? "the account without a nickname" : "\(unnamed) accounts without a nickname")
-        }
+        let nicknames = watches.compactMap(\.name)
+        let unnamed = watches.count - nicknames.count
+        let names = nicknames + (unnamed == 0 ? [] : [
+            unnamed == 1 ? "the account without a nickname" : "\(unnamed) accounts without a nickname",
+        ])
         let whole = names.isEmpty
             ? text
             : "\(names.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))): \(text)"
-        return whole.prefix(1).uppercased() + whole.dropFirst()
+        // A nickname stays as the person wrote it.
+        return nicknames.isEmpty ? whole.prefix(1).uppercased() + whole.dropFirst() : whole
     }
 }

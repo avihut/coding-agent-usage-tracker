@@ -185,7 +185,8 @@ When Anthropic announces a limit reset, the app can tell you through macOS and
 not only in its panel. For an account where you also turned on **Show saved
 resets** (below), it tells you when a reset is there to use, and reminds you 3
 days, 1 day and 3 hours before one ends. A reminder needs both switches and
-macOS's permission. Alerts are off until you turn on **Send alerts** in
+macOS's permission, and the app must have seen the reset: one that arrives while
+the app is closed is told, and its reminders set, the next time you open it. Alerts are off until you turn on **Send alerts** in
 Settings → General. Only that click makes macOS ask whether the app may send
 notifications. Say no, and everything else works as before; the app doesn't ask
 again by itself.
@@ -198,10 +199,11 @@ again by itself.
 - **What it never says.** Your email, an account id or the token. Others may see
   your screen: these texts can stand on the lock screen, as macOS's own setting
   for previews says.
-- **What macOS keeps.** Reminders are handed to macOS ahead of time, so that they
-  come with the app closed. Until then macOS keeps their text itself, and
-  afterwards in Notification Center. The app takes them back when the reset is
-  gone from the list, and when you turn either switch off.
+- **What macOS keeps.** Once the app has seen a reset, it hands its reminders to
+  macOS ahead of time, so that they come with the app closed. Until then macOS
+  keeps their text itself, and afterwards in Notification Center. The app, while it
+  runs, takes them back when the reset is gone from the list, and when you turn
+  either switch off.
 - **What is kept.** One file, `alerts.json`, in the app's own Application
   Support folder. For announcements: which one was told to which account, as
   codes, when, and since when it is gone. For saved resets: a code for each, a code

@@ -23,7 +23,8 @@ public struct NoticesCard: Codable, Sendable, Equatable {
 public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     /// `Notice.Kind.rawValue` — "reset" | "outage" | "profileFound" |
-    /// "promotion" | "promotionEnding"; unknown kinds render generically by title.
+    /// "promotion" | "promotionEnding" | "resetAvailable" | "resetEnding";
+    /// unknown kinds render generically by title.
     public let kind: String
     /// Incident impact for outages ("minor" | "major" | "critical"); nil
     /// for kinds without a severity (the reset wears the vendor's accent).

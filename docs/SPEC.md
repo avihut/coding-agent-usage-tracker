@@ -475,8 +475,10 @@ Non-negotiable; flag rather than work around:
   that it ends. It needs that switch, "Send alerts" and macOS's permission, and no
   text may promise it with less. It names the kind, the count, the end, what the
   reset does and when the list was last checked, and nothing more about the
-  account than above. Reminders are handed to macOS ahead of time: macOS itself
-  keeps their text until they are due and shows them with the app closed.
+  account than above. Once the app has seen a reset it hands the reminders to macOS
+  ahead of time: macOS itself keeps their text until they are due and shows them with
+  the app closed. A reset that arrives while the app is closed is told, and gets its
+  reminders, when the app is opened again.
   `alerts.json` then also holds, for each reset, a code, a code for its owner, the
   end, the count that was told, when, and which reminders were handed over. Either
   switch off takes the reminders back, and "Show saved resets" off deletes that

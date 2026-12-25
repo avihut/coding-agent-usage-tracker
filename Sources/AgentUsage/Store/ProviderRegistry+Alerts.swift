@@ -42,7 +42,11 @@ extension ProviderRegistry {
         harnesses.filter(\.shown).flatMap { harness in
             profiles(ofHarness: harness.id)
                 .filter { $0.isEnrolled && $0.enabled && provider(for: $0).savedResets != nil }
-                .map { ResetWatch(name: ProfileFacts.privateName($0), isOn: $0.savedResetsIdentityKey != nil) }
+                .map {
+                    ResetWatch(
+                        name: ProfileFacts.privateName($0), isOn: $0.savedResetsIdentityKey != nil,
+                        list: store(for: $0.key)?.savedResets)
+                }
         }
     }
 

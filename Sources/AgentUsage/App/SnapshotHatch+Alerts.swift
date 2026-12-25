@@ -13,8 +13,8 @@ extension AppDelegate {
         let on = AlertDesk(pictured: true, permission: .allowed)
         let off = AlertDesk(pictured: false)
         // Invented accounts: a picture reads nobody's switches.
-        let mixed = [ResetWatch(name: "Client work", isOn: true), ResetWatch(name: "Personal", isOn: false)]
-        let one = [ResetWatch(name: nil, isOn: true)], none = [ResetWatch(name: nil, isOn: false)]
+        let mixed = [ResetWatch(name: "Client work", state: .on), ResetWatch(name: "personal", state: .off)]
+        let one = [ResetWatch(name: nil, state: .on)], none = [ResetWatch(name: nil, state: .off)]
         func card(_ desk: AlertDesk, _ watches: [ResetWatch], _ openAtLogin: (() -> Void)? = nil) -> AnyView {
             AnyView(AlertsCard(
                 desk: desk, announcer: announcer, watches: watches, onOpenAccounts: {}, onOpenAtLogin: openAtLogin))
@@ -28,6 +28,8 @@ extension AppDelegate {
             ("mixed", card(on, mixed)),
             ("mixed-off", card(off, mixed)),
             ("one-account", card(on, one)),
+            ("unread", card(on, [ResetWatch(name: nil, state: .unread)])),
+            ("mixed-unread", card(on, mixed + [ResetWatch(name: "research", state: .unread)])),
         ]
         if let words = registry.providers.lazy.compactMap(\.savedResets?.words).first {
             for (name, state, desk) in [

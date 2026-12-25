@@ -17,14 +17,13 @@ struct AlertsCard: View {
 
     private var app: String { AppIdentity.displayName }
 
-    private var hasReminders: Bool { watches.contains(where: \.isOn) }
     private var lines: [AlertsPhrasing.Line] {
         AlertsPhrasing.lines(
             for: watches, announcer: announcer, app: app,
             isSending: desk.isOn && desk.permission == .allowed)
     }
     private var whenTold: String {
-        hasReminders
+        watches.contains { $0.state == .on }
             ? "New resets are told while \(app) is open, otherwise the next time you open it."
             : "You're told while \(app) is open, otherwise the next time you open it, if the offer is still on."
     }
@@ -53,11 +52,13 @@ struct AlertsCard: View {
                     Button("Ask macOS") { Task { await desk.setOn(true) } }
                 }
             }
-            ForEach(lines, id: \.isOn) { line in
-                if line.isOn || watches.isEmpty {
-                    note(line.text)
-                } else {
+            // One way to the switches, beside the first line that needs it.
+            let toAccounts = watches.isEmpty ? nil : lines.first { $0.state != .on }?.state
+            ForEach(lines, id: \.state) { line in
+                if line.state == toAccounts {
                     row(note(line.text)) { Button("Accounts…", action: onOpenAccounts) }
+                } else {
+                    note(line.text)
                 }
             }
             if !desk.isOn {
@@ -70,8 +71,8 @@ struct AlertsCard: View {
             } else {
                 note(whenTold)
             }
-            if hasReminders {
-                note("After you use a reset, a reminder can still come until the app has checked again, once an hour.")
+            if watches.contains(where: { $0.state != .off }) {
+                note("After you use a reset, a reminder can still come. \(app) takes it back at its next hourly check while it's open.")
             }
         }
         .task { await desk.readPermission() }
