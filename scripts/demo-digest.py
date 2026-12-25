@@ -50,7 +50,8 @@ vendor's name (2026-12-25).
 the start: on, nothing asked, and the notice that has to be shown first (with
 `--several` one for each Claude Code account), `--resets-refused`
 a request that was refused two days in, with two known from before,
-`--resets-checking` and `--resets-next` the wait for the first answer.
+`--resets-checking` the wait for the first answer, `--resets-next` the ten
+minutes before it, right after the notice was shown.
 `--reset-notices` (with `--saved-resets`) lets the weekly one end in under three
 days and adds the panel's two rows about them.
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
@@ -154,7 +155,7 @@ def saved_resets(now, form, soon=False):
     if form == "--resets-checking":
         return waiting | {"nextCheckAt": stamp(now + timedelta(minutes=3)), "waitCaption": "checking…"}
     if form == "--resets-next":
-        due = now + timedelta(minutes=48)
+        due = now + timedelta(minutes=10)
         return waiting | {"nextCheckAt": stamp(due),
                           "waitCaption": f"next check {due.astimezone():%H:%M}"}
 
