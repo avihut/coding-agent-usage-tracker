@@ -19,7 +19,9 @@ public struct ForecastOvershoot: Codable, Sendable, Equatable {
     /// Percentage POINTS over the limit at the window's reset — the
     /// unclamped projection minus 100, always > 0. `estimate` returns nil
     /// rather than a zero or negative overshoot: a forecast that lands
-    /// inside the limit has nothing to sell.
+    /// inside the limit has nothing to sell. Points expected in hours only
+    /// ever seen at 100% are left out: a warning may rest on a guess, an
+    /// amount of money may not.
     public let percent: Double
     /// Tokens that overshoot is worth, converted through what this window's
     /// own tokens bought. Nil when the window has no attributable token
@@ -36,7 +38,8 @@ public struct ForecastOvershoot: Codable, Sendable, Equatable {
     }
 
     /// The overshoot for one meter's live window, or nil when there is none
-    /// to state: the forecast stays inside the limit, the window has already
+    /// to state: the forecast stays inside the limit, or passes it only in
+    /// hours it has to guess (`guessedPoints`), the window has already
     /// reset, or the meter's window shape is unknown (guessing one would put
     /// dollars on a span nobody measured).
     ///
@@ -65,7 +68,8 @@ public struct ForecastOvershoot: Codable, Sendable, Equatable {
         prediction: UsagePrediction, meter: Meter, samples: [UsageSample],
         timeline: [TokenSlot], pricing: PricingTable, now: Date
     ) -> ForecastOvershoot? {
-        guard let projected = prediction.projectedUnclamped, projected > 100 else { return nil }
+        guard let projected = prediction.projectedUnclamped.map({ $0 - prediction.guessedPoints }),
+              projected > 100 else { return nil }
         guard let reset = meter.resetsAt, reset > now else { return nil }
         guard let window = meter.limitWindow else { return nil }
 

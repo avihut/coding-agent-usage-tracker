@@ -68,7 +68,8 @@ struct UsageSettingsPane: View {
                     "Recent burn",
                     String(format: "%.1f%%/h · %@", prediction.ratePerHour, rateWindowLabel(meter)))
                 infoRow("Baseline", baselineLabel(prediction))
-                infoRow("Projected at reset", projectedLabel(prediction, meter: meter))
+                infoRow("Projected at reset", UsageFormatting.projectedText(
+                    prediction, overshoot: store.forecastOvershoots[meter.label]))
                 if let exhaust = prediction.exhaustsAt {
                     // A crossing already behind us is a record, not a
                     // countdown — "in -3h" is the shape to avoid.
@@ -98,24 +99,6 @@ struct UsageSettingsPane: View {
                     .foregroundStyle(.secondary)
             }
         }
-    }
-
-    /// The panel shows the projection clamped at the limit — 100% is all a
-    /// meter can spend. This page shows the working, so a forecast that
-    /// lands PAST the limit says how far past ("111%") and, where the
-    /// window's own tokens could be priced, what covering the excess would
-    /// cost at list rates. The phrase itself is `overshootCaption`'s, so
-    /// this row and the panel caption can't drift apart; joined with " · "
-    /// rather than nested in parentheses, since the caption already carries
-    /// its own "(≈11% over)". Absent cost stays silent — never "$0".
-    private func projectedLabel(_ prediction: UsagePrediction, meter: Meter) -> String {
-        guard let raw = prediction.projectedUnclamped, raw > 100 else {
-            return prediction.projectedAtReset.map { "\($0)%" } ?? "—"
-        }
-        let projected = "\(Int(raw.rounded()))%"
-        guard let overshoot = store.forecastOvershoots[meter.label], overshoot.cost != nil
-        else { return projected }
-        return "\(projected) · \(UsageFormatting.overshootCaption(overshoot))"
     }
 
     private func rateWindowLabel(_ meter: Meter) -> String {
@@ -208,12 +191,14 @@ struct UsageSettingsPane: View {
                         .foregroundStyle(.tertiary)
                         .frame(width: 44, alignment: .trailing)
                     ForEach(0..<7, id: \.self) { day in
-                        let rate = profile.rates[day * WeeklyProfile.blocksPerDay + block]
+                        let index = day * WeeklyProfile.blocksPerDay + block
+                        let rate = profile.rates[index]
                         RoundedRectangle(cornerRadius: 2)
                             .fill(cellColor(rate: rate, peak: peak))
                             .frame(height: 14)
                             .help(String(
-                                format: "%@ %@ · ≈%.1f%%/h",
+                                format: profile.isGuess(index)
+                                    ? "%@ %@ · only ever seen at 100%%" : "%@ %@ · ≈%.1f%%/h",
                                 Calendar.current.weekdaySymbols[day], blockLabel(block), rate))
                     }
                 }
@@ -233,20 +218,11 @@ struct UsageSettingsPane: View {
 
     @ViewBuilder
     private func rhythmInsights(_ profile: WeeklyProfile) -> some View {
-        let shares = profile.weekdayShares()
         let names = Calendar.current.weekdaySymbols
-        infoRow(
-            "Typical week",
-            String(format: "≈%.0f%% of the weekly limit", profile.globalRatePerHour * 168))
-        if let busiest = shares.indices.max(by: { shares[$0] < shares[$1] }) {
-            infoRow(
-                "Busiest day",
-                "\(names[busiest])s · \(Int((shares[busiest] * 100).rounded()))% of the week")
-        }
-        if let quietest = shares.indices.min(by: { shares[$0] < shares[$1] }) {
-            infoRow(
-                "Quietest day",
-                "\(names[quietest])s · \(Int((shares[quietest] * 100).rounded()))% of the week")
+        infoRow("Typical week", UsageFormatting.typicalWeekText(profile))
+        if let (busiest, quietest) = profile.busiestAndQuietestDay {
+            infoRow("Busiest day", UsageFormatting.weekdayText(busiest, in: profile, names: names))
+            infoRow("Quietest day", UsageFormatting.weekdayText(quietest, in: profile, names: names))
         }
         infoRow(
             "Based on",

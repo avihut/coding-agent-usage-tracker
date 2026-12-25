@@ -5,7 +5,9 @@ import Testing
 
 /// The forecasts of an invented account WITHOUT any offer, saved from the
 /// engine as it was before it knew about offers (f2eee85). An offer may only
-/// ever change a forecast while one runs, so these must not move.
+/// ever change a forecast while one runs, so these must not move. (Once they
+/// did, on purpose: "Weekly" runs out in some weeks, and since then hours at
+/// 100% teach it nothing.)
 ///
 /// `UPDATE_FORECAST_BASELINE=forecast-no-offer` rewrites the file: only for a
 /// change that is MEANT to move ordinary forecasts.

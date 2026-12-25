@@ -260,7 +260,9 @@ extension DigestQuery {
         // is what the pace would spend if nothing bound it, and the three
         // `overshoot` fields are how much of that is past the line — points,
         // the tokens they'd take, and the list-rate dollars those tokens
-        // cost. Absent stays absent in every register (tokens/cost are nil
+        // cost. Points expected in hours only ever seen at 100% are in
+        // `projected-raw` and not in `overshoot`: a guess has no price.
+        // Absent stays absent in every register (tokens/cost are nil
         // without token data or a priced model, NEVER 0/$0), and nothing
         // rounds: a field and its raw-JSON twin agree byte for byte.
         case "forecast.projected-raw":

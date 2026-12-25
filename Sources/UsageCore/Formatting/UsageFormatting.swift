@@ -145,6 +145,44 @@ public enum UsageFormatting {
         return "~\(money(cost)) extra (\(over))"
     }
 
+    /// Where a forecast lands, for the page that shows the working: past the
+    /// limit it says how far past, "132% · ~$126 extra (≈32% over)". That far
+    /// is the overshoot's, which holds nothing guessed; a learned week that
+    /// passes the limit on a guess alone reads "100%", like the panel. No
+    /// cost, no words about it: never "$0".
+    public static func projectedText(
+        _ prediction: UsagePrediction, overshoot: ForecastOvershoot?, locale: Locale = .current
+    ) -> String {
+        guard let raw = prediction.projectedUnclamped, raw > 100,
+              overshoot != nil || prediction.basis != .weeklyProfile
+        else { return prediction.projectedAtReset.map { "\($0)%" } ?? "—" }
+        let projected = "\(Int((overshoot.map { 100 + $0.percent } ?? raw).rounded()))%"
+        guard let overshoot, overshoot.cost != nil else { return projected }
+        return "\(projected) · \(overshootCaption(overshoot, locale: locale))"
+    }
+
+    /// "≈84% of the weekly limit". With a weekday or time of day in it that
+    /// was only ever seen at 100%, no figure for the whole week is honest:
+    /// what the other hours use is the least it can be.
+    public static func typicalWeekText(_ profile: WeeklyProfile) -> String {
+        let measured = profile.measuredWeek
+        let amount = if !profile.isGuessed {
+            "≈\(Int(profile.typicalWeek.rounded()))%"
+        } else if measured > 100 {
+            "more than 100%"
+        } else {
+            "at least \(Int(measured))%"
+        }
+        return "\(amount) of the weekly limit"
+    }
+
+    /// "Thursdays · 23% of the week"; the name alone when a guess is part of
+    /// that week.
+    public static func weekdayText(_ day: Int, in profile: WeeklyProfile, names: [String]) -> String {
+        guard !profile.isGuessed else { return "\(names[day])s" }
+        return "\(names[day])s · \(Int((profile.weekdayShares()[day] * 100).rounded()))% of the week"
+    }
+
     /// The forecast half of a meter's caption, for every surface that
     /// draws one: "runs out in 1h 05m" while the limit still has room,
     /// "spent at 15:32" once it's gone (or a bare "spent" when nothing

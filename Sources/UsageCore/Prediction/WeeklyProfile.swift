@@ -48,7 +48,9 @@ public struct WeeklyProfile: Sendable, Equatable {
     /// Actually observed hours per bucket (diagnostics + settings readout).
     public let observedHours: [Double]
     /// Whole-history mean burn in %/hour — the normalizer of the structured
-    /// prior (and the settings readout's headline number).
+    /// prior. Over the hours observed, so NOT a week's rate: whatever wasn't
+    /// seen, or was seen at 100%, counts in it as an average hour
+    /// (`typicalWeek`).
     public let globalRatePerHour: Double
     /// How much time the samples actually WATCHED: the sum of the gaps
     /// between consecutive samples, holes longer than `maximumGap` left out.
@@ -60,6 +62,9 @@ public struct WeeklyProfile: Sendable, Equatable {
     public let historySpan: TimeInterval
     /// Consecutive-sample pairs that survived the filters.
     public let pairCount: Int
+    /// Weekdays (Sunday 0) and blocks of the day only ever seen at 100%:
+    /// nobody knows what they use, and `rates` holds an average instead.
+    public internal(set) var guessedDays: Set<Int> = [], guessedBlocks: Set<Int> = []
     let calendar: Calendar
 
     public var isReady: Bool { historySpan >= Self.activationSpan }
@@ -96,6 +101,13 @@ public struct WeeklyProfile: Sendable, Equatable {
     /// too — past `activationSpan` every weekday and block has been seen, so
     /// that only ever concerns a profile too young to drive a forecast.
     ///
+    /// HOURS AT 100% are unknown, not quiet: nothing could be used then,
+    /// whatever the person wanted. They teach no rate, but still count as
+    /// watched. A weekday or block-of-day seen ONLY at 100% counts as an
+    /// average one instead of zero; one not seen for any other reason (the Mac
+    /// was off) stays at zero. That average is a guess, so the profile says
+    /// which ones they are (`guessedDays`, `guessedBlocks`).
+    ///
     /// `excluding` are the spans that say nothing about a typical week — the
     /// vendor's promotions (`PromotionDates`), when the same work moves the
     /// meter by less. They count neither as spending nor as watched time.
@@ -114,6 +126,7 @@ public struct WeeklyProfile: Sendable, Equatable {
 
         var gainedByBucket = [Double](repeating: 0, count: bucketCount)
         var hoursByBucket = [Double](repeating: 0, count: bucketCount)
+        var fullDays = Set<Int>(), fullBlocks = Set<Int>()
         var pairs = 0
         var watched: TimeInterval = 0
         for (a, b) in zip(points, points.dropFirst()) {
@@ -127,16 +140,22 @@ public struct WeeklyProfile: Sendable, Equatable {
             guard b.percent >= a.percent else { continue }
             if let resetA = a.reset, let resetB = b.reset,
                ResetStamp.moved(resetA, resetB) { continue }
+            let full = a.percent >= 100
             let gained = Double(b.percent - a.percent)
-            pairs += 1
+            if !full { pairs += 1 }
             var cursor = a.t
             while cursor < b.t {
                 let sliceEnd = min(blockEnd(after: cursor, calendar: calendar), b.t)
                 let slice = sliceEnd.timeIntervalSince(cursor)
                 let index = bucketIndex(for: cursor, calendar: calendar)
+                cursor = sliceEnd
+                if full {
+                    fullDays.insert(index / blocksPerDay)
+                    fullBlocks.insert(index % blocksPerDay)
+                    continue
+                }
                 hoursByBucket[index] += slice / 3600
                 gainedByBucket[index] += gained * (slice / dt)
-                cursor = sliceEnd
             }
         }
 
@@ -158,8 +177,14 @@ public struct WeeklyProfile: Sendable, Equatable {
             blockGained[index % blocksPerDay] += gainedByBucket[index]
             blockHours[index % blocksPerDay] += hoursByBucket[index]
         }
-        let dayRate = zip(dayGained, dayHours).map { $1 > 0 ? $0 / $1 : 0 }
-        let blockRate = zip(blockGained, blockHours).map { $1 > 0 ? $0 / $1 : 0 }
+        let guessedDays = fullDays.filter { dayHours[$0] == 0 }
+        let guessedBlocks = fullBlocks.filter { blockHours[$0] == 0 }
+        let dayRate = (0..<7).map {
+            dayHours[$0] > 0 ? dayGained[$0] / dayHours[$0] : guessedDays.contains($0) ? global : 0
+        }
+        let blockRate = (0..<blocksPerDay).map {
+            blockHours[$0] > 0 ? blockGained[$0] / blockHours[$0] : guessedBlocks.contains($0) ? global : 0
+        }
 
         let rates = (0..<bucketCount).map { index -> Double in
             let structured = global > 0
@@ -171,7 +196,38 @@ public struct WeeklyProfile: Sendable, Equatable {
         return WeeklyProfile(
             rates: rates, observedHours: hoursByBucket, globalRatePerHour: global,
             historySpan: watched, pairCount: pairs,
+            guessedDays: guessedDays, guessedBlocks: guessedBlocks,
             calendar: calendar)
+    }
+
+    /// What a typical week uses, in percent of the limit: every bucket for
+    /// its four hours. Past 100 for someone who runs out. A figure to show
+    /// only when nothing in it `isGuessed`.
+    public var typicalWeek: Double { rates.reduce(0, +) * 24 / Double(Self.blocksPerDay) }
+
+    /// The part of `typicalWeek` that was really seen.
+    public var measuredWeek: Double {
+        rates.indices.reduce(0.0) { isGuess($1) ? $0 : $0 + rates[$1] } * 24 / Double(Self.blocksPerDay)
+    }
+
+    /// Whether any weekday or block of the day is a guess. Good enough to
+    /// forecast with, never to be shown as something measured.
+    public var isGuessed: Bool { !guessedDays.isEmpty || !guessedBlocks.isEmpty }
+
+    /// Whether this bucket's rate is a guess.
+    public func isGuess(_ index: Int) -> Bool {
+        guessedDays.contains(index / Self.blocksPerDay) || guessedBlocks.contains(index % Self.blocksPerDay)
+    }
+
+    /// The weekdays (Sunday 0) that use the most and the least, among those
+    /// really seen; nil when fewer than two were.
+    public var busiestAndQuietestDay: (busiest: Int, quietest: Int)? {
+        let shares = weekdayShares(), seen = (0..<7).filter { !guessedDays.contains($0) }
+        guard seen.count > 1,
+              let busiest = seen.max(by: { shares[$0] < shares[$1] }),
+              let quietest = seen.min(by: { shares[$0] < shares[$1] })
+        else { return nil }
+        return (busiest, quietest)
     }
 
     /// The typical rate at an instant, %/hour.
