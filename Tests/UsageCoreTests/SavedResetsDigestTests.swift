@@ -189,12 +189,27 @@ struct SavedResetsDigestTests {
     func reasons() {
         for cause in [
             SavedResetsFailure.refused, .tooOld, .noVersion, .offline, .signInExpired, .unreadable,
-            .notSaved, .stillReading,
+            .notListed, .notSaved, .stillReading,
         ] {
             let problem = status(.init(failingSince: now, failure: cause)).problem
             #expect(problem?.cause == cause.rawValue)
             #expect(problem?.detail.hasSuffix(".") == true && problem?.shortReason.isEmpty == false)
         }
+    }
+
+    @Test("no list for this account: said as an answer, not as a fault")
+    func notListed() throws {
+        let none = SavedResetsStatus(
+            SavedResetsInput(
+                words: ClaudeProvider().savedResets!.words, owner: "o",
+                answer: .init(failingSince: now, failure: .notListed),
+                times: .init(askedAt: now, pausedUntil: now + day)),
+            now: now, calendar: calendar(), locale: posix)
+        let problem = try #require(none.problem)
+        #expect(problem.isNoList && problem.caption == "no list")
+        #expect(problem.detail.hasPrefix("Anthropic gives no list for this account. Next try "))
+        #expect(try run(["resets"], none).stdout == "saved resets: \(problem.detail)")
+        #expect(status(.init(failingSince: now, failure: .refused)).problem?.isNoList == false)
     }
 
     // MARK: - usage-cli

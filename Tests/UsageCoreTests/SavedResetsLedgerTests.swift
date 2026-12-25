@@ -158,7 +158,8 @@ struct SavedResetsLedgerTests {
         for (outcome, pause) in [
             (SavedResetsOutcome.failed(.refused), 24 * hour), (.failed(.tooOld), 24 * hour),
             (.failed(.refused, retryAfter: 60), 24 * hour), (.failed(.refused, retryAfter: 30 * hour), 30 * hour),
-            (.failed(.offline), hour), (.failed(.unreadable), hour), (.known([]), hour),
+            (.failed(.notListed), 24 * hour), (.failed(.offline), hour), (.failed(.unreadable), hour),
+            (.known([]), hour),
         ] {
             withFolder { folder in
                 let ledger = SavedResetsLedger(directory: folder, now: now)
@@ -167,6 +168,29 @@ struct SavedResetsLedgerTests {
                 #expect(!ledger.mayAsk(owner, from: nil, at: now + pause - 1), "\(outcome)")
                 #expect(ledger.mayAsk(owner, from: nil, at: now + pause), "\(outcome)")
             }
+        }
+    }
+
+    @Test("unreadable twice in a row: once a day, also after a restart, until one can be read")
+    func unreadableTwice() {
+        withFolder { folder in
+            var at = now
+            @MainActor func ask(_ outcome: SavedResetsOutcome, nextAfter pause: TimeInterval) {
+                let ledger = SavedResetsLedger(directory: folder, now: at)
+                #expect(ledger.begin(owner, at: at))
+                ledger.land(outcome, for: owner, at: at)
+                // The reason stands for as long as the pause does.
+                ledger.noteOrdinary(.network, for: owner, at: at + 300)
+                #expect(ledger.soonest(owner, from: nil, at: at) == at + pause)
+                if pause > hour { #expect(ledger.answers[owner]?.failure == .unreadable) }
+                at += pause
+            }
+            ask(.failed(.unreadable), nextAfter: hour)
+            ask(.failed(.offline), nextAfter: hour)
+            ask(.failed(.unreadable), nextAfter: 24 * hour)
+            ask(.failed(.unreadable), nextAfter: 24 * hour)
+            ask(.known([]), nextAfter: hour)
+            ask(.failed(.unreadable), nextAfter: hour)
         }
     }
 

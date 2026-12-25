@@ -159,13 +159,14 @@ public struct SavedResetGroup: Codable, Sendable, Equatable {
 /// Why the list can't be checked.
 public struct SavedResetsProblem: Codable, Sendable, Equatable {
     /// `SavedResetsFailure`: "refused" | "tooOld" | "noVersion" | "offline" |
-    /// "signInExpired" | "unreadable" | "notSaved" | "stillReading".
+    /// "signInExpired" | "unreadable" | "notListed" | "notSaved" |
+    /// "stillReading".
     public let cause: String
     /// The first failure since the last clear answer.
     public let since: Date
     /// Present while a refusal keeps the app from asking.
     public let nextTryAt: Date?
-    /// "can't check since Thu 14:10"
+    /// "can't check since Thu 14:10", or "no list" where the vendor gives none.
     public let caption: String
     /// "Anthropic refused the request. Next try Sat 14:10."
     public let detail: String
@@ -176,6 +177,10 @@ public struct SavedResetsProblem: Codable, Sendable, Equatable {
     public let lastKnown: String?
     /// "next try Sat 14:10"; present exactly when `nextTryAt` is.
     public let nextTryCaption: String?
+
+    /// The vendor's answer and no fault: nothing to warn of, and nothing a
+    /// person can do.
+    public var isNoList: Bool { cause == SavedResetsFailure.notListed.rawValue }
 }
 
 /// What the engine knows about one account's saved resets, for the builder.
@@ -237,7 +242,7 @@ extension SavedResetsStatus {
                 state: .cantCheck, groups: groups, checkedAt: answer.checkedAt,
                 problem: SavedResetsProblem(
                     cause: failure.rawValue, since: since, nextTryAt: next,
-                    caption: "can't check since \(stamp(since))",
+                    caption: failure == .notListed ? "no list" : "can't check since \(stamp(since))",
                     detail: [
                         reason.sentence,
                         nextCaption.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." },

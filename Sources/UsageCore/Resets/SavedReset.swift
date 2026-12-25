@@ -94,13 +94,16 @@ public enum SavedResetsFailure: String, Codable, Sendable {
     case offline
     case signInExpired
     case unreadable
+    /// The vendor gives this account no list. An answer, though not "none":
+    /// that would be a list with nothing in it.
+    case notListed
     /// The time of a request couldn't be written down, so none is sent.
     case notSaved
     /// The agent's sessions are still being read, and they name the version.
     case stillReading
 
     /// Answered with a no: it isn't asked again for a day.
-    var stopsAsking: Bool { self == .refused || self == .tooOld }
+    var stopsAsking: Bool { self == .refused || self == .tooOld || self == .notListed }
 }
 
 public enum SavedResetsOutcome: Sendable, Equatable {
@@ -112,9 +115,9 @@ public enum SavedResetsOutcome: Sendable, Equatable {
     case signInRefused
 }
 
-/// How a provider finds out which resets an account holds. Opt-in twice: a
-/// provider without one has no such switch, and an account's switch is off
-/// until a person turns it on.
+/// How a provider finds out which resets an account holds. A provider without
+/// one has no such switch, and nothing is asked for a sign-in before a person
+/// was shown the notice about it, nor once it is off (`SavedResetsSwitch`).
 public protocol SavedResetsSource: Sendable {
     /// The agent's version to name, from its own sessions on this Mac; nil =
     /// none seen lately, and then nothing is asked.
@@ -126,8 +129,7 @@ public protocol SavedResetsSource: Sendable {
 
 /// Everything about saved resets that names the vendor, for every face.
 public struct SavedResetsWords: Sendable {
-    /// What the switch does and what it risks, shown before it is turned on
-    /// and as long as it is on.
+    /// What the switch does and what it risks: beside it, on or off.
     public let consent: String
     /// The notice that it is on, the risk first. Shown whole or not at all: it
     /// is what a person has to have read before anything is asked.

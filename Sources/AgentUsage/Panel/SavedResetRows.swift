@@ -7,7 +7,7 @@ import UsageCore
 /// the first answer a blank would say "none" too, and so it would while the
 /// notice above still has to be read.
 ///
-/// "Can't check" is said in the warning colour and names what a person can do,
+/// "Can't check", unless the vendor gives this account no list, is said in the warning colour and names what a person can do,
 /// because the reset they may have ends whether or not the app can see it.
 struct SavedResetRows: View {
     let status: SavedResetsStatus?
@@ -64,11 +64,13 @@ struct SavedResetRows: View {
 
     private func problemRow(_ problem: SavedResetsProblem, isKnown: Bool) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            line("Saved resets", value: problem.caption, color: .orange)
+            line("Saved resets", value: problem.caption, color: problem.isNoList ? .secondary : .orange)
             small(Text(verbatim: problem.detail))
             // Nobody can say there is none, so nobody does.
             if isKnown, let lastKnown = problem.lastKnown {
                 small(Text(verbatim: lastKnown))
+                if let link { small(link) }
+            } else if problem.isNoList {
                 if let link { small(link) }
             } else {
                 small(link.map { Text("You may have one waiting. \($0)") } ?? Text("You may have one waiting."))

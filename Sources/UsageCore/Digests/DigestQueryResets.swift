@@ -41,7 +41,7 @@ extension DigestQuery {
             }.joined(separator: "\n"))
         case .cantCheck:
             guard let problem = resets?.problem else { return ok("") }
-            let line = "\(problem.caption.replacingOccurrences(of: "check since", with: "check saved resets since")): \(problem.shortReason)"
+            let line = problem.isNoList ? "saved resets: \(problem.detail)" : "\(problem.caption.replacingOccurrences(of: "check since", with: "check saved resets since")): \(problem.shortReason)"
             return ok([line, problem.lastKnown].compactMap(\.self).joined(separator: "\n"))
         case .off:
             // Nothing where a person turned them off.

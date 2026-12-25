@@ -25,6 +25,9 @@ public final class SavedResetsLedger {
         var pausedUntil: Date?
         /// A refused token nobody has explained yet.
         var signInRefusedAt: Date?
+        /// The last answer couldn't be read. One more, and it is asked for only
+        /// once a day until one can: it won't get better within the hour.
+        var wasUnreadable: Bool?
     }
 
     struct Answer: Codable, Equatable, Sendable {
@@ -127,7 +130,7 @@ public final class SavedResetsLedger {
     /// can't ask twice. False when it couldn't be, and then nothing is sent.
     func begin(_ owner: String, at now: Date) -> Bool {
         let before = times
-        times[owner] = Times(askedAt: now)
+        times[owner] = Times(askedAt: now, wasUnreadable: before[owner]?.wasUnreadable)
         guard save(times, to: timesURL) else {
             times = before
             fail(.notSaved, for: owner, at: now)
@@ -158,11 +161,21 @@ public final class SavedResetsLedger {
     /// the request was out: a refusal is a refusal.
     func rest(after outcome: SavedResetsOutcome, for owner: String, at now: Date) {
         switch outcome {
-        case .failed(.refused, let retryAfter), .failed(.tooOld, let retryAfter):
-            change(times: owner) { $0.pausedUntil = now + max(Self.pause, retryAfter ?? 0) }
+        case .failed(let failure, let retryAfter) where failure.stopsAsking:
+            change(times: owner) {
+                $0.pausedUntil = now + max(Self.pause, retryAfter ?? 0)
+                $0.wasUnreadable = nil
+            }
+        case .failed(.unreadable, _):
+            change(times: owner) {
+                if $0.wasUnreadable == true { $0.pausedUntil = now + Self.pause }
+                $0.wasUnreadable = true
+            }
+        case .known:
+            change(times: owner) { $0.wasUnreadable = nil }
         case .signInRefused:
             change(times: owner) { $0.signInRefusedAt = now }
-        case .known, .failed:
+        case .failed:
             break
         }
     }
@@ -209,7 +222,8 @@ public final class SavedResetsLedger {
             $0.failingSince = $0.failingSince ?? now
             // What stopped it is why there is no list until the pause is over,
             // whatever becomes of the connection meanwhile.
-            if isPaused, $0.failure?.stopsAsking == true, !failure.stopsAsking { return }
+            if isPaused, let stopped = $0.failure, stopped.stopsAsking || stopped == .unreadable,
+               !failure.stopsAsking { return }
             $0.failure = failure
         }
     }
