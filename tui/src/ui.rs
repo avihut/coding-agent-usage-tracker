@@ -163,6 +163,12 @@ pub fn compact(count: i64) -> String {
     }
 }
 
+/// "1 active day", "2 active days".
+pub fn counted<N: std::fmt::Display + PartialEq + From<u8>>(count: N, noun: &str) -> String {
+    let plural = if count == N::from(1) { "" } else { "s" };
+    format!("{count} {noun}{plural}")
+}
+
 /// "$4.20", "$1,234", "<$0.01" — UsageFormatting.money's tiers, ported so
 /// every surface spells money the way the app does. An unpriced figure is
 /// never routed here: absent renders as "—", never $0.
@@ -1659,7 +1665,11 @@ fn activity_readout(
             text.push_str(&format!("{}{}", glyphs().sep, money(cost)));
         }
         if day.prompts > 0 {
-            text.push_str(&format!("{}{} prompts", glyphs().sep, day.prompts));
+            text.push_str(&format!(
+                "{}{}",
+                glyphs().sep,
+                counted(day.prompts, "prompt")
+            ));
         }
         text.push_str("  (click to drill)");
         return text;
@@ -1686,10 +1696,11 @@ fn activity_readout(
             _ => measure(filter.total.value(app.dimension)),
         };
         return format!(
-            "{}{}{figure}{}{days} active days",
+            "{}{}{figure}{}{}",
             filter.total.display_name,
             glyphs().sep,
-            glyphs().sep
+            glyphs().sep,
+            counted(days, "active day")
         );
     }
     let sep = glyphs().sep;
@@ -1701,7 +1712,7 @@ fn activity_readout(
     let total = activity::total_value(&reading.days, start, end, app.dimension);
     let active = activity::active_days(&reading.days, start, end);
     let figure = measure(total);
-    let days = format!("{sep}{active} active days");
+    let days = format!("{sep}{}", counted(active, "active day"));
     // Whose total this is, and whether it is all of it yet. "partial" is
     // the one word saying a scan is still out of the total (the count label
     // reads alike for an agent that reports no tokens), so it gives way
@@ -2939,6 +2950,13 @@ mod tests {
         assert!(tight.starts_with("SESSIONS · Claude Code"), "{tight}");
         assert!(tight.chars().count() <= 30, "{tight}");
         assert_eq!(sessions_title(None, 6, 20), "SESSIONS · 6 recent");
+    }
+
+    #[test]
+    fn one_is_not_plural() {
+        assert_eq!(counted(1_usize, "active day"), "1 active day");
+        assert_eq!(counted(0_i64, "prompt"), "0 prompts");
+        assert_eq!(counted(1234_i64, "prompt"), "1234 prompts");
     }
 
     /// "partial" is the one word saying a scan is still out of the total;

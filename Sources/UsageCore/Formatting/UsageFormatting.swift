@@ -183,6 +183,15 @@ public enum UsageFormatting {
         return "\(names[day])s · \(Int((profile.weekdayShares()[day] * 100).rounded()))% of the week"
     }
 
+    /// "1 active day", "2 active days". `grouped` writes "1,234 msgs", with the
+    /// separator of the reader's region: a `Text` given the bare number does
+    /// that by itself, one given this finished string can't any more.
+    public static func count(
+        _ count: Int, _ noun: String, grouped: Bool = false, locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        "\(grouped ? count.formatted(.number.locale(locale)) : "\(count)") \(noun)\(count == 1 ? "" : "s")"
+    }
+
     /// The line under the 7-day bars: what the dashed line is and what it
     /// leaves out, why there is none, or how long until there can be one.
     /// Each fits one line of the panel. With a day AND a time of day guessed

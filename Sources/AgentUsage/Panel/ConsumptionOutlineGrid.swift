@@ -62,7 +62,7 @@ struct ConsumptionOutlineGrid: View {
                 rowView(row.node, leading: row.leading, underFamily: row.underFamily)
                 if !row.node.reportsTokens {
                     // Under the row's name, which sits inside the row's inset.
-                    Text("\(row.node.prompts.formatted()) prompts · reports no tokens · not in the totals")
+                    Text("\(UsageFormatting.count(row.node.prompts, "prompt", grouped: true)) · reports no tokens · not in the totals")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)

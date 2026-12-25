@@ -496,7 +496,7 @@ struct HeatmapView: View {
     private var footerStats: String {
         if let node = hoveredNode, let consumption {
             let title = consumption.title(for: node)
-            guard node.reportsTokens else { return "\(title) · \(node.prompts) prompts · reports no tokens" }
+            guard node.reportsTokens else { return "\(title) · \(UsageFormatting.count(node.prompts, "prompt")) · reports no tokens" }
             let days = layout.byDay.values.count { entry in
                 node.keys.contains { (entry.models[$0]?.total ?? 0) > 0 }
             }
@@ -504,7 +504,7 @@ struct HeatmapView: View {
             case .tokens: "\(TokenFormat.compact(node.tokens)) tokens"
             case .cost: node.cost.map { "≈ \(UsageFormatting.money($0))" } ?? "—"
             }
-            return "\(title) · \(value) · \(days) active days"
+            return "\(title) · \(value) · \(UsageFormatting.count(days, "active day"))"
         }
         if let hoveredModel, let tally = layout.modelTotals[hoveredModel] {
             let days = layout.byDay.values.count(
@@ -516,7 +516,7 @@ struct HeatmapView: View {
                 // Absent ≠ zero: an unpriced model has no cost to state.
                 pricing.rates(for: hoveredModel).map { "≈ \(UsageFormatting.money($0.dollars(for: tally)))" } ?? "—"
             }
-            return "\(ModelNames.display(hoveredModel)) · \(value) · \(days) active days"
+            return "\(ModelNames.display(hoveredModel)) · \(value) · \(UsageFormatting.count(days, "active day"))"
         }
         // Absent ≠ zero: nothing in scope has been counted yet.
         if scanning { return "Scanning…" }
@@ -525,7 +525,7 @@ struct HeatmapView: View {
         case .cost: costText(costIndex.byDay.isEmpty ? nil : costIndex.total, tokens: layout.totalTokens)
         }
         let counted = consumption.map { " · \($0.countLabel)" } ?? ""
-        let base = "\(value) · \(layout.activeDays) active days\(counted)"
+        let base = "\(value) · \(UsageFormatting.count(layout.activeDays, "active day"))\(counted)"
         // Paged into the past, the stats line owns saying WHICH window.
         return rangeText.map { "\($0) · \(base)" } ?? base
     }
@@ -791,7 +791,7 @@ struct HeatmapView: View {
     /// or token data without model attribution.
     private static func emptyDayNote(_ entry: DailyActivity) -> String {
         if entry.prompts > 0 && entry.tokens == 0 {
-            return "\(entry.prompts) prompts · no token data — the transcripts were already cleaned up"
+            return "\(UsageFormatting.count(entry.prompts, "prompt")) · no token data — the transcripts were already cleaned up"
         }
         if entry.tokens == 0 && entry.messages == 0 {
             return "No activity on this day"
@@ -939,7 +939,7 @@ struct HeatmapView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
                         }
-                        Text("\(entry.messages) msgs")
+                        Text(UsageFormatting.count(entry.messages, "msg", grouped: true))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -1403,9 +1403,9 @@ struct HeatmapView: View {
         let date = Self.dayTitleFormatter.string(from: day)
         let entry = layout.byDay[day]
         let text = if let entry, entry.tokens > 0 {
-            "\(date) · \(tooltipValue(entry)) · \(entry.messages) msgs"
+            "\(date) · \(tooltipValue(entry)) · \(UsageFormatting.count(entry.messages, "msg"))"
         } else if let entry, entry.prompts > 0 {
-            "\(date) · \(entry.prompts) prompts · no token data"
+            "\(date) · \(UsageFormatting.count(entry.prompts, "prompt")) · no token data"
         } else {
             "\(date) · no activity"
         }
