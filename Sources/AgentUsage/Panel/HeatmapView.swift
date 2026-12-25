@@ -295,33 +295,40 @@ struct HeatmapView: View {
     // MARK: - Period mode
 
     /// One gap for every header control row, so the Activity header and the
-    /// day drill's header breathe identically.
-    private static let headerSpacing: CGFloat = 10
+    /// day drill's header breathe identically. Tighter from macOS 26 on: its
+    /// look draws the title row's two pickers 37pt wider together. Fixed per
+    /// system rather than fitted per row, or the pickers would shift whenever
+    /// the audit toggle comes and goes with 7D.
+    private static let headerSpacing: CGFloat = if #available(macOS 26, *) { 6 } else { 10 }
 
     /// Both pickers sit flush against the content's right edge — `fixedSize`
     /// instead of a fixed frame, which centered the control and left a
-    /// phantom right inset. The gap is wider than the default so the audit
-    /// toggle reads as its own control rather than a segment of the picker
-    /// beside it; the Spacer holds ~85pt of slack, so the row still fits.
+    /// phantom right inset. The title never wraps. The Spacer stands between
+    /// the halves, not inside a spaced stack, where it would cost two gaps and
+    /// its own minimum: the widest row ("All accounts") leaves it 4pt.
     private var titleRow: some View {
-        HStack(spacing: Self.headerSpacing) {
-            Text("Activity").font(.caption.bold())
-            if let scopeMenu { scopeMenu }
-            Spacer()
-            if period == .week, weeklyAuditMeter != nil {
-                auditToggle(
-                    isOn: weekStyleRaw == "window",
-                    help: weekStyleRaw == "window"
-                        ? "Show daily bars"
-                        : "Show this week as its limit-window timeline"
-                ) {
-                    weekStyleRaw = weekStyleRaw == "window" ? "bars" : "window"
-                }
+        HStack(spacing: 0) {
+            HStack(spacing: Self.headerSpacing) {
+                Text("Activity").font(.caption.bold()).fixedSize()
+                if let scopeMenu { scopeMenu }
             }
-            dimensionPicker
-            SegmentedPicker(
-                title: "Period", selection: periodBinding,
-                options: Period.allCases.map { ($0.rawValue, $0) })
+            Spacer(minLength: 0)
+            HStack(spacing: Self.headerSpacing) {
+                if period == .week, weeklyAuditMeter != nil {
+                    auditToggle(
+                        isOn: weekStyleRaw == "window",
+                        help: weekStyleRaw == "window"
+                            ? "Show daily bars"
+                            : "Show this week as its limit-window timeline"
+                    ) {
+                        weekStyleRaw = weekStyleRaw == "window" ? "bars" : "window"
+                    }
+                }
+                dimensionPicker
+                SegmentedPicker(
+                    title: "Period", selection: periodBinding,
+                    options: Period.allCases.map { ($0.rawValue, $0) })
+            }
         }
     }
 

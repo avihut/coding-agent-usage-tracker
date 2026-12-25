@@ -422,7 +422,14 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
 - The title row inventory at 360pt: "Activity", the scope menu (only with
   more than one account), Spacer, the audit toggle (7D, single-account
   scope only), Tokens|Cost, 7D|30D|All. The merged scope has no audit
-  toggle, which is what makes room for "All agents ▾".
+  toggle, which is what makes room for "All agents ▾". THE MACOS 26 LOOK IS
+  TIGHTER: it draws the two pickers 37pt wider together (measured on 27.3),
+  and the title broke into three lines, one letter a line beside "All
+  accounts". The gaps are 6pt there and 10pt on macOS 15
+  (`HeatmapView.headerSpacing`), and the widest row has 4pt to spare: nothing
+  more fits. Draw all three rows after touching it: "All agents", "All
+  accounts" (one agent, two accounts), and one account of several with the
+  audit toggle.
 - The Sessions strip under a merged scope lists every in-scope account's
   sessions newest first, each row wearing its agent's mark (an optional
   `SessionRow.mark`, labeled for VoiceOver); `onOpenSession` carries
