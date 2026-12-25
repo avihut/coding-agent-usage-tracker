@@ -323,6 +323,12 @@ public enum MeteringDigest {
                 ? Dictionary(
                     accounts.map { ($0.profile.id, $0.label) }, uniquingKeysWith: { first, _ in first })
                 : [:],
+            privateNames: accounts.count > 1
+                ? Dictionary(
+                    accounts.compactMap { section in
+                        ProfileFacts.privateName(section.profile).map { (section.profile.id, $0) }
+                    }, uniquingKeysWith: { first, _ in first })
+                : [:],
             now: now,
             calendar: calendar, locale: locale)
         guard providerID != HarnessResolution.bundledProviderID else { return card }

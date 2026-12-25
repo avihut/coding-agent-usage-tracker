@@ -248,6 +248,24 @@ struct SavedResetsEngineTests {
         }
     }
 
+    @Test("what the list holds is a notice, moved on by the clock; the switch takes it away")
+    func notices() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        func saved() -> [Notice] { rig.services.notices.notices.filter(\.isSavedReset) }
+        #expect(saved().map(\.kindValue) == [.resetAvailable])
+        // No request needed: any tick of the engine will do.
+        let end = try #require(saved().first?.expiresAt)
+        rig.engine.noteSavedResets(now: end - 2 * 3600)
+        #expect(saved().filter(\.isPending).map(\.savedReset?.step) == [3])
+        // Whoever else is signed in now, it isn't theirs to take away.
+        rig.engine.allowSavedResets(for: "u-b@example.com|o")
+        #expect(!saved().isEmpty)
+    }
+
     @Test("turned off: the answer is gone, turned on again: still not before the hour")
     func offAgain() async throws {
         let rig = try Rig()

@@ -224,7 +224,7 @@ Contents, by section:
   Same golden as the credit, with the offer's notice (`notices.items[].quiet`,
   additive: listed, but not counted by the dot; absent means it is).
   One whose sentence speaks of a reset (2026-12-25) is `quiet` only while the
-  account's own list shows none or hasn't answered yet, and has two
+  account's own list has answered since, or is about to, and has two
   fields of its own on the notice: `note`, what the app can't tell, for the line
   after the sentence (the title is then the app's and `words.headline` is still
   to be shown), and `resetKey`, the same for the same sentence and sign-in.
@@ -255,6 +255,10 @@ Contents, by section:
     `nextTryCaption`.
   - `owner`: opaque, another value after somebody else signed in. Never shown.
   No id of a reset is anywhere in it. Same golden as the credit.
+  Its notices are `resetAvailable` and `resetEnding` in `notices.items[]` (new
+  values of `kind`, 2026-12-25; a reader that doesn't know them shows their title and
+  detail). For the resets themselves read this field, not the notices: those leave
+  when a person dismisses them.
 - `models[]` — today's models, heaviest first: id, display name, ledger
   color (ModelColorMath — same math as the app's palette), tally, cost
   (null = unpriced).

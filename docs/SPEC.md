@@ -468,6 +468,20 @@ Non-negotiable; flag rather than work around:
   app writes one file of its own, `alerts.json`: which announcement was told to
   which account and when, as codes and without the sentence, and since when it
   is gone.
+
+  Saved resets (same amendment, extended 2026-12-25, user-directed: "so I'll never
+  miss it"): for an account whose "Show saved resets" a person turned on, an alert
+  also says that a reset can be used and, 3 days, 1 day and 3 hours before its end,
+  that it ends. It needs that switch, "Send alerts" and macOS's permission, and no
+  text may promise it with less. It names the kind, the count, the end, what the
+  reset does and when the list was last checked, and nothing more about the
+  account than above. Reminders are handed to macOS ahead of time: macOS itself
+  keeps their text until they are due and shows them with the app closed.
+  `alerts.json` then also holds, for each reset, a code, a code for its owner, the
+  end, the count that was told, when, and which reminders were handed over. Either
+  switch off takes the reminders back, and "Show saved resets" off deletes that
+  account's part of the file. Only a clear answer cancels a reminder besides: not
+  knowing never does.
 - Saved resets, asked for as Claude Code (amendment 2026-12-25, user-directed:
   "let's go ahead with posing as Claude Code"): Anthropic lists an account's
   saved limit resets only to Claude Code. For this ONE request, `GET

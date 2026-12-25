@@ -10,17 +10,42 @@ extension AppDelegate {
     /// switch goes.
     static func stageAlertsSnapshots(registry: ProviderRegistry) -> [(name: String, window: NSWindow)] {
         guard let announcer = registry.providers.lazy.compactMap(\.announcer).first else { return [] }
-        let states: [(String, AlertDesk, (() -> Void)?)] = [
-            ("off", AlertDesk(pictured: false), nil),
-            ("on", AlertDesk(pictured: true, permission: .allowed), nil),
-            ("refused", AlertDesk(pictured: true, permission: .refused), nil),
-            ("not-asked", AlertDesk(pictured: true, permission: .notAsked), nil),
-            ("no-login", AlertDesk(pictured: true, permission: .allowed), {}),
+        let on = AlertDesk(pictured: true, permission: .allowed)
+        let off = AlertDesk(pictured: false)
+        // Invented accounts: a picture reads nobody's switches.
+        let mixed = [ResetWatch(name: "Client work", isOn: true), ResetWatch(name: "Personal", isOn: false)]
+        let one = [ResetWatch(name: nil, isOn: true)], none = [ResetWatch(name: nil, isOn: false)]
+        func card(_ desk: AlertDesk, _ watches: [ResetWatch], _ openAtLogin: (() -> Void)? = nil) -> AnyView {
+            AnyView(AlertsCard(
+                desk: desk, announcer: announcer, watches: watches, onOpenAccounts: {}, onOpenAtLogin: openAtLogin))
+        }
+        var states: [(String, AnyView)] = [
+            ("off", card(off, none)),
+            ("on", card(on, none)),
+            ("refused", card(AlertDesk(pictured: true, permission: .refused), one)),
+            ("not-asked", card(AlertDesk(pictured: true, permission: .notAsked), none)),
+            ("no-login", card(on, mixed, {})),
+            ("mixed", card(on, mixed)),
+            ("mixed-off", card(off, mixed)),
+            ("one-account", card(on, one)),
         ]
-        return states.flatMap { state, desk, openAtLogin in
+        if let words = registry.providers.lazy.compactMap(\.savedResets?.words).first {
+            for (name, state, desk) in [
+                ("switch-on", SavedResetsStatus.State.waiting, off), ("switch-off", .off, off),
+                ("switch-on-refused", .waiting, AlertDesk(pictured: true, permission: .refused)),
+                ("switch-on-alerts-on", .waiting, on),
+            ] {
+                states.append((name, AnyView(SettingsCard("Client work") {
+                    SavedResetsSetting(
+                        words: words, status: SavedResetsStatus(state: state), canTurnOn: true, desk: desk,
+                        onChange: { _ in false })
+                })))
+            }
+        }
+        return states.flatMap { state, view in
             [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)].map { mode, appearance in
                 let host = NSHostingController(
-                    rootView: AlertsCard(desk: desk, announcer: announcer, onOpenAtLogin: openAtLogin)
+                    rootView: view
                         .padding(20)
                         .frame(width: 560)
                         .fixedSize(horizontal: false, vertical: true)

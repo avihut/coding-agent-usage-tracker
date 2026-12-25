@@ -17,9 +17,10 @@ public enum NoticeDestination: Sendable, Equatable {
 }
 
 extension NoticeDestination {
-    /// A promotion is explained on the vendor's own usage page. The link is
-    /// the provider's, never one the offer's text carries.
-    static func promotion(_ links: ProviderLinks) -> NoticeDestination? {
+    /// A promotion is explained, and a saved reset used, on the vendor's own
+    /// usage page. The link is the provider's, never one the offer's text
+    /// carries, and opening it is all this app does.
+    static func usagePage(_ links: ProviderLinks) -> NoticeDestination? {
         links.usageSettings.map { .web($0) }
     }
 }
@@ -46,8 +47,8 @@ extension UsageProvider {
             return .meterHistory(meterLabel: notice.meterLabel, at: notice.occurredAt)
         case .profileFound:
             return .accounts
-        case .promotion, .promotionEnding:
-            return .promotion(links)
+        case .promotion, .promotionEnding, .resetAvailable, .resetEnding:
+            return .usagePage(links)
         case nil:
             return notice.url.flatMap(URL.init(string:)).map { .web($0) }
         }

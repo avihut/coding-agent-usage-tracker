@@ -30,8 +30,19 @@ extension ProviderRegistry {
                     key: profile.key, providerID: harness.id, agentName: harness.agentName,
                     serviceName: harness.serviceName,
                     name: mine.count > 1 ? ProfileFacts.privateName(profile) : nil,
-                    announced: harness.notices?.announcements(to: profile.key))
+                    announced: harness.notices?.announcements(to: profile.key),
+                    saved: store(for: profile.key)?.savedResets,
+                    asksForSaved: profile.savedResetsIdentityKey != nil)
             }
+        }
+    }
+
+    /// The accounts the Alerts card speaks of.
+    var resetWatches: [ResetWatch] {
+        harnesses.filter(\.shown).flatMap { harness in
+            profiles(ofHarness: harness.id)
+                .filter { $0.isEnrolled && $0.enabled && provider(for: $0).savedResets != nil }
+                .map { ResetWatch(name: ProfileFacts.privateName($0), isOn: $0.savedResetsIdentityKey != nil) }
         }
     }
 

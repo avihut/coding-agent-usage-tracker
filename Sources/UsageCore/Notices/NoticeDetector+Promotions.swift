@@ -106,7 +106,7 @@ extension Notice {
 
     /// Off the list without anybody's click, which `isWavedAway` tells apart
     /// by the missing `seenAt`.
-    fileprivate mutating func withdraw(at now: Date) {
+    mutating func withdraw(at now: Date) {
         dismissedAt = now
         seenAt = nil
     }

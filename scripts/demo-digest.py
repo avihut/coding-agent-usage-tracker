@@ -48,10 +48,12 @@ vendor's name (2026-12-25).
 `--saved-resets` turns saved resets on for it: one weekly and two Fable ones
 (2026-12-25; invented). `--resets-off` shows the switch off, `--resets-refused`
 a request that was refused two days in, with two known from before.
+`--reset-notices` (with `--saved-resets`) lets the weekly one end in under three
+days and adds the panel's two rows about them.
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
 
-usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets | --resets-off | --resets-refused] [--focus-codex] <out.json>
+usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets [--reset-notices] | --resets-off | --resets-refused] [--focus-codex] <out.json>
 """
 
 import copy
@@ -137,7 +139,7 @@ AGENT_SHADES = {
 HOUR_SPAN_DAYS = 8  # AllAgentsDigest.hourSpanDays
 
 
-def saved_resets(now, form):
+def saved_resets(now, form, soon=False):
     """SavedResetsStatus, in the three forms a face draws. Invented."""
     if form == "--resets-off":
         return {"state": "off", "groups": []}
@@ -154,7 +156,8 @@ def saved_resets(now, form):
             "shortCaption": f"{count} {model}", "endsCaption": f"until {clock(ends)}",
             "detail": effect[0].upper() + effect[1:] + "."}
 
-    weekly = group("weekly", "weekly", 1, "clears your weekly limit", now + timedelta(days=19, hours=5))
+    weekly = group("weekly", "weekly", 1, "clears your weekly limit",
+                   now + (timedelta(days=2, hours=20) if soon else timedelta(days=19, hours=5)))
     fable = group("model", "Fable", 2, "refills your Fable limit, not your whole week",
                   now + timedelta(days=44, hours=7))
     if form == "--saved-resets":
@@ -170,6 +173,26 @@ def saved_resets(now, form):
             "detail": f"Anthropic refused the request. Next try {again.astimezone():%a %H:%M}.",
             "shortReason": "refused", "nextTryCaption": f"next try {again.astimezone():%a %H:%M}",
             "lastKnown": f"Last known: 2 Fable resets, {fable['endsCaption']}."}}
+
+
+def reset_rows(now, groups, account):
+    """The notices about saved resets: one ends soon, the others are there."""
+    def row(kind, group, title, text, told):
+        return {
+            "id": f"{kind}|default|{group['name']}", "kind": kind, "title": f"{title} · Claude",
+            "detail": (f"{account} · " if account else "") + text,
+            "when": f"{told.astimezone():%a %H:%M}", "occurredAt": stamp(told), "ongoing": False,
+            "dismissable": True, "seen": False, "ownsMenuBarSurface": False, "components": [],
+            "profile": "default"}
+
+    weekly, fable = groups
+    end = {g["name"]: g["endsCaption"].removeprefix("until ") for g in groups}
+    return [
+        row("resetEnding", weekly, "Weekly reset ends soon",
+            f"It's gone after {end[weekly['name']]}. It {weekly['effect']}.", now - timedelta(hours=4)),
+        row("resetAvailable", fable, "2 Fable resets available",
+            f"Use them until {end[fable['name']]}. Each {fable['effect']}.", now - timedelta(days=1, hours=6)),
+    ]
 
 
 def count_label(members):
@@ -649,7 +672,7 @@ def focus(state, section):
 
 def build(now, several=False, with_antigravity=False, scanning=False,
           old_codex=False, focus_codex=False, payment_due=False, credit=False,
-          promotion=False, resets=None):
+          promotion=False, resets=None, reset_notices=False):
     rng = random.Random(5)
     state = json.loads(GOLDEN.read_text())
     sections = {section["id"]: section for section in state["profiles"]}
@@ -692,7 +715,7 @@ def build(now, several=False, with_antigravity=False, scanning=False,
                     "Usage limits and terms apply: a.example/2x-terms"}
         claude["engine"]["promotions"][0]["words"] = words
     if resets:
-        claude["engine"]["savedResets"] = saved_resets(now, resets)
+        claude["engine"]["savedResets"] = saved_resets(now, resets, soon=reset_notices)
     codex = face(
         now, rng, sections["codex"], models=CODEX_MODELS, titles=CODEX_SESSIONS,
         typical=9e6, engine={},
@@ -724,6 +747,10 @@ def build(now, several=False, with_antigravity=False, scanning=False,
             "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
             "ongoing": False, "dismissable": True, "seen": False,
             "ownsMenuBarSurface": False, "components": [], "profile": "default"}]}
+    if reset_notices:
+        rows = reset_rows(now, claude["engine"]["savedResets"]["groups"], "Client work" if several else None)
+        old = quiet["items"]
+        quiet = {"indicator": True, "pendingCount": len(rows + old), "items": rows + old}
     state["notices"] = quiet
     for key in ("serviceStatus", "outages", "appUpdate", "accountPresence"):
         state.pop(key, None)
@@ -780,7 +807,7 @@ def build(now, several=False, with_antigravity=False, scanning=False,
 def main():
     flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex",
              "--payment-due", "--credit", "--promotion", "--saved-resets", "--resets-off",
-             "--resets-refused")
+             "--resets-refused", "--reset-notices")
     args = sys.argv[1:]
     paths = [a for a in args if a not in flags]
     if len(paths) != 1 or paths[0].startswith("-"):
@@ -791,7 +818,8 @@ def main():
                    old_codex="--old-codex" in args, focus_codex="--focus-codex" in args,
                    payment_due="--payment-due" in args, credit="--credit" in args,
                    promotion="--promotion" in args,
-                   resets=next((a for a in args if "resets" in a and a in flags), None))
+                   resets=next((a for a in args if "resets" in a and a in flags), None),
+                   reset_notices="--reset-notices" in args and "--saved-resets" in args)
     Path(paths[0]).write_text(json.dumps(digest, indent=1, sort_keys=True) + "\n")
 
 

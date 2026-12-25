@@ -164,6 +164,7 @@ private struct ProviderPreferenceRow: View {
 struct GeneralSettingsPane: View {
     var store: UsageStore
     var registry: ProviderRegistry
+    var onOpenAccounts: () -> Void = {}
     /// Idle tolerance for the popover activity strips.
     @AppStorage(ActivityGrace.storageKey)
     private var graceSeconds = ActivityGrace.defaultSeconds
@@ -284,7 +285,9 @@ struct GeneralSettingsPane: View {
                 note("Where the percent scale itself turns worrying: meters and the menu bar wear the warning color from the first cutoff and the error color from the second. The exhaustion forecast colors on its own yellow→red ramp and isn't affected. The two keep at least 5% apart.")
             }
             if let announcer = registry.providers.lazy.compactMap(\.announcer).first {
-                AlertsCard(desk: registry.alerts, announcer: announcer, onOpenAtLogin: openAtLogin)
+                AlertsCard(
+                    desk: registry.alerts, announcer: announcer, watches: registry.resetWatches,
+                    onOpenAccounts: onOpenAccounts, onOpenAtLogin: openAtLogin)
             }
             SettingsCard("Activity") {
                 VStack(alignment: .leading, spacing: 4) {

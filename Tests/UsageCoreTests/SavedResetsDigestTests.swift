@@ -250,20 +250,32 @@ struct SavedResetsDigestTests {
         NoticeDetector.compare(announcedWith: .init(), now: now + 7300, into: &ledger)
         #expect(try card(ledger).resetKey != nil)
 
-        let checked = { (resets: [SavedReset]) in
-            SavedResetsLedger.Answer(resets: resets, checkedAt: now + 7400)
+        let checked = { (resets: [SavedReset], newAt: Date?) in
+            SavedResetsLedger.Answer(resets: resets, checkedAt: now + 7400, newAt: newAt)
         }
-        NoticeDetector.compare(announcedWith: checked([]), now: now + 7400, into: &ledger)
+        NoticeDetector.compare(announcedWith: checked([], nil), now: now + 7400, into: &ledger)
         // Quiet, not gone.
         #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         #expect(try card(ledger).note
-            == "Claude's list for this account doesn't show one: used, or never given.")
-        NoticeDetector.compare(announcedWith: checked([reset(.session)]), now: now + 7400, into: &ledger)
-        #expect(try card(ledger).quiet == nil && card(ledger).resetKey != nil)
+            == "Claude's list for this account shows no new one: used, or never given.")
+        // One it had long before the announcement is not the announced one.
+        NoticeDetector.compare(
+            announcedWith: checked([reset(.session)], now - 2 * day), now: now + 7400, into: &ledger)
+        #expect(ledger.pending.first?.listVerdict == "notListed")
+        // The list tells it, so the announcement needn't.
+        NoticeDetector.compare(
+            announcedWith: checked([reset(.session)], now + 7400), now: now + 7400, into: &ledger)
+        #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         #expect(try card(ledger).note == "Your saved resets are listed under the limits.")
         // One that hasn't started is there, so it isn't "never given".
         let soon = SavedReset(kind: .weekly, count: 1, startsAt: now + day, endsAt: now + 9 * day)
-        #expect(!NoticeDetector.compare(announcedWith: checked([soon]), now: now + 7400, into: &ledger))
+        #expect(!NoticeDetector.compare(
+            announcedWith: checked([soon], now - 0.5 * day), now: now + 7400, into: &ledger))
+        // Used since, or run out: still quiet, and it says so.
+        NoticeDetector.compare(announcedWith: checked([], now), now: now + 7400, into: &ledger)
+        #expect(try card(ledger).quiet == true)
+        #expect(try card(ledger).note
+            == "Claude's list for this account no longer shows one: used, or over.")
         // Switched off: back to not knowing, on a dismissed row too.
         var dismissed = ledger
         dismissed.dismissAll(at: now + 7400)
@@ -287,5 +299,9 @@ struct SavedResetsDigestTests {
         NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 2 * day, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == nil)
         #expect(try card(ledger).resetKey != nil)
+        // One that has told of a new reset stands for good, also in vain.
+        let told = SavedResetsLedger.Answer(resets: [reset(.weekly)], checkedAt: now + 60, newAt: now + 60)
+        NoticeDetector.compare(announcedWith: told, isStuck: true, now: now + 5 * day, into: &ledger)
+        #expect(ledger.pending.first?.listVerdict == "listed")
     }
 }

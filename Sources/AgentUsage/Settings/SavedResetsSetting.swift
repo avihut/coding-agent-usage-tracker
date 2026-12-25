@@ -10,6 +10,7 @@ struct SavedResetsSetting: View {
     let status: SavedResetsStatus
     /// Nobody signed in: there is nobody to turn it on for.
     let canTurnOn: Bool
+    var desk: AlertDesk
     /// Returns whether the click was saved.
     let onChange: (Bool) -> Bool
     /// A click the host hasn't published yet.
@@ -33,7 +34,13 @@ struct SavedResetsSetting: View {
             } else {
                 note(words.withoutIt)
             }
+            if let missing = AlertsPhrasing.missing(
+                forRemindersWith: isOn, alertsOn: desk.isOn, permission: desk.permission,
+                app: AppIdentity.displayName) {
+                note(missing)
+            }
         }
+        .task { if desk.isOn { await desk.readPermission() } }
         .onChange(of: status) { clicked = nil }
     }
 

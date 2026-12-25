@@ -8,10 +8,26 @@ struct AlertsCard: View {
     var desk: AlertDesk
     /// Whose announcements are told (`UsageProvider.announcer`).
     let announcer: String
+    /// The accounts whose saved resets the app can ask for.
+    let watches: [ResetWatch]
+    /// To their switches.
+    let onOpenAccounts: () -> Void
     /// Nil hides the offer: it opens at login already, or can't.
     var onOpenAtLogin: (() -> Void)?
 
     private var app: String { AppIdentity.displayName }
+
+    private var hasReminders: Bool { watches.contains(where: \.isOn) }
+    private var lines: [AlertsPhrasing.Line] {
+        AlertsPhrasing.lines(
+            for: watches, announcer: announcer, app: app,
+            isSending: desk.isOn && desk.permission == .allowed)
+    }
+    private var whenTold: String {
+        hasReminders
+            ? "New resets are told while \(app) is open, otherwise the next time you open it."
+            : "You're told while \(app) is open, otherwise the next time you open it, if the offer is still on."
+    }
 
     var body: some View {
         SettingsCard("Alerts") {
@@ -37,16 +53,25 @@ struct AlertsCard: View {
                     Button("Ask macOS") { Task { await desk.setOn(true) } }
                 }
             }
-            note("Only resets \(announcer) announces. No reminder comes before a saved reset ends.")
+            ForEach(lines, id: \.isOn) { line in
+                if line.isOn || watches.isEmpty {
+                    note(line.text)
+                } else {
+                    row(note(line.text)) { Button("Accounts…", action: onOpenAccounts) }
+                }
+            }
             if !desk.isOn {
                 note("When you turn this on, macOS asks once whether \(app) may send notifications. Until then, only the panel tells you.")
             }
             if let onOpenAtLogin {
-                row(note("You're told while \(app) is open, otherwise the next time you open it, if the offer is still on. It doesn't open at login.")) {
+                row(note("\(whenTold) It doesn't open at login.")) {
                     Button("Open at Login", action: onOpenAtLogin)
                 }
             } else {
-                note("You're told while \(app) is open, otherwise the next time you open it, if the offer is still on.")
+                note(whenTold)
+            }
+            if hasReminders {
+                note("After you use a reset, a reminder can still come until the app has checked again, once an hour.")
             }
         }
         .task { await desk.readPermission() }

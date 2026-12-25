@@ -77,10 +77,15 @@ public struct AlertAccount: Sendable, Equatable {
     public let name: String?
     /// Nil when the digest says nothing about notices, which is not "none".
     public let announced: [Announcement]?
+    /// The account's own list; nil when the digest has none.
+    public let saved: SavedResetsStatus?
+    /// The person's switch for that list. Off is their word that it goes, which
+    /// the digest's `off` isn't: that also stands for somebody else's sign-in.
+    public let asksForSaved: Bool
 
     public init(
         key: String, providerID: String, agentName: String, serviceName: String, name: String?,
-        announced: [Announcement]?
+        announced: [Announcement]?, saved: SavedResetsStatus? = nil, asksForSaved: Bool = false
     ) {
         self.key = key
         self.providerID = providerID
@@ -88,11 +93,16 @@ public struct AlertAccount: Sendable, Equatable {
         self.serviceName = serviceName
         self.name = name
         self.announced = announced
+        self.saved = saved
+        self.asksForSaved = asksForSaved
     }
+
+    var title: String { [agentName, name].compactMap(\.self).joined(separator: " · ") }
 }
 
 /// What was told already, in `alerts.json`: which announcement to which
-/// account. Never the sentence.
+/// account, never the sentence, and which saved resets
+/// (`SavedResetAlerts.swift`).
 struct AlertMemory: Codable, Sendable, Equatable {
     struct Told: Codable, Sendable, Equatable {
         let account: String
@@ -106,6 +116,8 @@ struct AlertMemory: Codable, Sendable, Equatable {
         /// Its alert was taken out of Notification Center while the person
         /// still had it there.
         var isTakenBack = false
+        /// The account's own list has answered since (`settleAnnouncements`).
+        var isAnswered: Bool?
     }
 
     /// Gone this long, an announcement is over: the same words after that are
@@ -113,6 +125,9 @@ struct AlertMemory: Codable, Sendable, Equatable {
     static let forgetsAfter: TimeInterval = 24 * 3600
 
     var announcements: [Told] = []
+    /// Optional, or a file from before it couldn't be read and everything in
+    /// it would be told again.
+    var saved: [List]?
 
     func told(_ key: String, account: String) -> Told? {
         announcements.first { $0.account == account && $0.key == key }
@@ -126,6 +141,19 @@ struct AlertMemory: Codable, Sendable, Equatable {
     mutating func tell(_ key: String, account: String, at date: Date) {
         announcements.removeAll { $0.account == account && $0.key == key }
         announcements.append(Told(account: account, key: key, toldAt: date))
+    }
+
+    /// Before its switch goes off, what the account's own list had quieted:
+    /// the list told it, or there was nothing to tell. Without the list its
+    /// notice is loud again, and one that was used must not get a banner.
+    mutating func settleQuiet(_ before: [AlertAccount], _ after: [AlertAccount], now: Date) {
+        for account in after where !account.asksForSaved && lists.contains(where: { $0.account == account.key }) {
+            for reset in before.first(where: { $0.key == account.key })?.announced ?? []
+            where reset.isQuiet && told(reset.key, account: account.key) == nil {
+                announcements.append(
+                    Told(account: account.key, key: reset.key, toldAt: now, isTakenBack: true))
+            }
+        }
     }
 
     mutating func takeBack(_ ids: Set<String>) {
@@ -203,7 +231,7 @@ enum ResetAlerts {
         Alert(
             id: id(reset.key, account: account.key),
             title: NoticePhrasing.announcedReset(serviceName: account.serviceName),
-            subtitle: [account.agentName, account.name].compactMap(\.self).joined(separator: " · "),
+            subtitle: account.title,
             // The vendor's words first, in quotes because they are theirs:
             // where a banner is too short, our own line is the one cut.
             body: ["“\(reset.words.whole)”", reset.note].compactMap(\.self).joined(separator: "\n"),

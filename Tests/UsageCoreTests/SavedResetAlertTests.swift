@@ -11,6 +11,8 @@ extension ResetAlertTests {
     /// What the look at the list brought just before.
     private enum Poll {
         case list(Int)
+        /// This many of one kind and one of another.
+        case listAndWeekly(Int)
         case noConnection
         /// Nobody has asked yet.
         case nothing
@@ -36,21 +38,36 @@ extension ResetAlertTests {
 
         var told: Int { bench.macOS.shown.count }
         var isStanding: Bool { !bench.macOS.standing.isEmpty }
-        var note: String? { card.items.first?.note }
+        var note: String? { card.items.first { $0.resetKey != nil }?.note }
         private(set) var card = NoticesCard(indicator: false, pendingCount: 0, items: [])
+
+        private func held(_ count: Int) -> [SavedReset] {
+            count == 0 ? [] : [SavedReset(kind: .session, count: count, endsAt: start + 60 * 86400)]
+        }
+
+        /// The titles of the loud rows in the panel.
+        var loud: [String] { card.items.filter(\.lightsMenuBarDot).map(\.title) }
 
         func look(at hour: Double, _ poll: Poll) async {
             let now = start + hour * 3600
             switch poll {
-            case .list(let count):
-                let held = SavedReset(kind: .session, count: count, endsAt: start + 60 * 86400)
-                resets.land(.known(count == 0 ? [] : [held]), for: owner, at: now)
+            case .list(let count): resets.land(.known(held(count)), for: owner, at: now)
+            case .listAndWeekly(let count):
+                resets.land(
+                    .known(held(count) + [SavedReset(kind: .weekly, count: 1, endsAt: start + 60 * 86400)]),
+                    for: owner, at: now)
             case .noConnection: resets.noteOrdinary(.network, for: owner, at: now)
             case .nothing: break
             }
             let offer = Promotion(
                 label: "Up to 2x", startsAt: start - 3600, endsAt: start + 30 * 86400, words: words)
             NoticeDetector.apply(promotions: [offer], account: "u|o", now: now, into: &ledger)
+            let status = SavedResetsStatus(
+                SavedResetsInput(
+                    words: ResetWorld.words, owner: owner, answer: resets.answers[owner] ?? .init(),
+                    times: resets.times[owner]),
+                now: now)
+            NoticeDetector.apply(savedResets: status, now: now, into: &ledger, calendar: ResetWorld.calendar)
             NoticeDetector.compare(
                 announcedWith: resets.answers[owner] ?? .init(), isStuck: resets.isStuck(owner, at: now),
                 now: now, into: &ledger)
@@ -60,7 +77,7 @@ extension ResetAlertTests {
             await bench.desk.look(
                 at: [AlertAccount(
                     key: "default", providerID: "claude", agentName: "Claude Code", serviceName: "Claude",
-                    name: nil, announced: announced)],
+                    name: nil, announced: announced, saved: status, asksForSaved: true)],
                 now: now)
         }
     }
@@ -71,15 +88,16 @@ extension ResetAlertTests {
         try await body(account)
     }
 
-    @Test("held back for the list, then listed: told once, and it points to the list")
+    @Test("held back for the list, then listed: the list tells it, once")
     func heldBackThenListed() async {
         await onAccount { account in
             await account.look(at: 0, .nothing)
             #expect(account.told == 0)
             for hour in [0.1, 1, 30] { await account.look(at: hour, .list(2)) }
             #expect(account.told == 1 && account.isStanding)
-            #expect(account.bench.macOS.shown.first?.body
-                == "“A thank-you\nYou get a limit reset.”\nYour saved resets are listed under the limits.")
+            #expect(account.bench.macOS.shown.map(\.title) == ["2 session resets available"])
+            #expect(account.note == "Your saved resets are listed under the limits.")
+            #expect(account.loud == ["2 session resets available · Claude"])
         }
     }
 
@@ -95,7 +113,7 @@ extension ResetAlertTests {
         }
     }
 
-    @Test("told, then used, then no answer for a day and more: back without a second banner",
+    @Test("told, then used, then no answer for a day and more: it doesn't come back",
           arguments: [6.0, 100])
     func usedIsNotToldAgain(quietUntil: Double) async {
         await onAccount { account in
@@ -108,7 +126,62 @@ extension ResetAlertTests {
             for hour in stride(from: quietUntil + 1, through: quietUntil + 60, by: 1) {
                 await account.look(at: hour, .noConnection)
             }
-            #expect(account.told == 1 && account.bench.macOS.restored.count == 1 && account.isStanding)
+            #expect(account.told == 1 && account.bench.macOS.restored.isEmpty && !account.isStanding)
+            #expect(account.loud.isEmpty)
+        }
+    }
+
+    // MARK: - Announced loudly, and the list answers late
+
+    @Test("one new reset: it takes the announcement's place without a banner, and leaves once it is used")
+    func lateOne() async {
+        await onAccount { account in
+            for hour in [0.0, 1, 2] { await account.look(at: hour, .noConnection) }
+            #expect(account.told == 1)
+            for hour in [3.0, 4] { await account.look(at: hour, .list(1)) }
+            #expect(account.told == 1 && account.bench.macOS.restored.count == 1)
+            #expect(account.bench.macOS.standing == Set(account.bench.macOS.restored))
+            #expect(account.loud == ["Session reset available · Claude"])
+            await account.look(at: 5, .list(0))
+            #expect(!account.isStanding)
+            for hour in stride(from: 6.0, through: 60, by: 1) { await account.look(at: hour, .noConnection) }
+            #expect(account.told == 1 && !account.isStanding)
+        }
+    }
+
+    @Test("two new ones: both have a banner, because the announced one can't be told apart")
+    func lateTwo() async {
+        await onAccount { account in
+            for hour in [0.0, 1, 2] { await account.look(at: hour, .noConnection) }
+            for hour in [3.0, 4] { await account.look(at: hour, .listAndWeekly(1)) }
+            #expect(account.told == 3 && account.bench.macOS.restored.isEmpty)
+            #expect(account.bench.macOS.standing.count == 2)
+        }
+    }
+
+    @Test("a reset the list had for days isn't the announced one")
+    func nothingNew() async {
+        await onAccount { account in
+            account.words = Account.plain
+            await account.look(at: 0, .list(1))
+            account.words = Account.reset
+            await account.look(at: 48, .nothing)
+            await account.look(at: 48.1, .list(1))
+            #expect(account.told == 1, "the one it had")
+            #expect(account.note == "Claude's list for this account shows no new one: used, or never given.")
+            await account.look(at: 49, .listAndWeekly(1))
+            #expect(account.told == 2 && account.note == "Your saved resets are listed under the limits.")
+        }
+    }
+
+    @Test("the list had it just before the announcement: told once")
+    func listedFirst() async {
+        await onAccount { account in
+            account.words = Account.plain
+            await account.look(at: 0, .list(1))
+            account.words = Account.reset
+            for hour in [2.0, 3] { await account.look(at: hour, .list(1)) }
+            #expect(account.told == 1)
         }
     }
 

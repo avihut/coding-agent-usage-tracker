@@ -273,11 +273,14 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   children to catch them), and any real user click dismisses the panel —
   don't AX-verify it while the user is mousing.
 - ALERTS (General, `AlertsCard`, 2026-12-25): one switch, and the only way to
-  macOS's prompt (§10). On or off, the card says what an alert doesn't do: only
-  announced resets, and no reminder before a saved one ends. The
+  macOS's prompt (§10). On or off, the card says what comes for which account, one
+  line for those with "Show saved resets" on and one for those without, named only
+  when there are both (`AlertsPhrasing`, tested in core). A line promises reminders
+  outright only while alerts are on and allowed; beside the account's own switch a
+  line says what a reminder still needs. "Accounts…" leads to those switches. The
   vendor's name in that line is `UsageProvider.announcer`. The card reads
   `registry.alerts`, an `AlertDesk`; `--snapshot` writes its states as
-  `alerts-*.png`, from desks that can't send. The rest: `docs/NOTICES.md`.
+  `alerts-*.png`, from desks that can't send and with invented accounts. The rest: `docs/NOTICES.md`.
 - Plan identity: `CredentialsParser` also surfaces `subscriptionType` /
   `rateLimitTier` (`PlanInfo` — metadata beside the token, never the
   refresh token); it rides `Snapshot.plan` and renders under the panel

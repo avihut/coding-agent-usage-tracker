@@ -53,6 +53,34 @@ struct ResetAlertTests {
 
         func delivered() async -> Set<String> { standing }
         func withdraw(_ ids: Set<String>) { standing.subtract(ids) }
+
+        // MARK: What macOS holds for later
+
+        var held: [String: PlannedAlert] = [:]
+        var handedOver = 0
+        /// How often it was asked what it holds.
+        var looks = 0
+
+        func schedule(_ planned: PlannedAlert) async throws {
+            await Task.yield()
+            if fails { throw Failure() }
+            held[planned.alert.id] = planned
+            handedOver += 1
+        }
+        func waiting() async -> [PlannedAlert] {
+            looks += 1
+            return Array(held.values)
+        }
+        func cancel(_ ids: Set<String>) { ids.forEach { held[$0] = nil } }
+
+        /// The clock moves on, and what falls due is shown.
+        func run(to date: Date) {
+            for planned in held.values.sorted(by: { $0.at < $1.at }) where planned.at <= date {
+                held[planned.alert.id] = nil
+                shown.append(planned.alert)
+                standing.insert(planned.alert.id)
+            }
+        }
     }
 
     /// One Mac's alerts: a folder and settings of its own.
@@ -65,15 +93,18 @@ struct ResetAlertTests {
 
         var file: URL { folder.appending(path: "alerts.json") }
 
-        init(isOn: Bool = true) {
+        init(isOn: Bool = true, startedAt: Date = .distantPast) {
             let defaults = UserDefaults(suiteName: suite)!
             if isOn { defaults.set(true, forKey: AlertDesk.onKey) }
             desk = AlertDesk(
-                defaults: defaults, fileURL: folder.appending(path: "alerts.json"), delivery: macOS)
+                defaults: defaults, fileURL: folder.appending(path: "alerts.json"), delivery: macOS,
+                startedAt: startedAt, calendar: { ResetWorld.calendar }, locale: ResetWorld.locale)
         }
 
-        func restart() {
-            desk = AlertDesk(defaults: UserDefaults(suiteName: suite)!, fileURL: file, delivery: macOS)
+        func restart(at date: Date = .distantPast) {
+            desk = AlertDesk(
+                defaults: UserDefaults(suiteName: suite)!, fileURL: file, delivery: macOS, startedAt: date,
+                calendar: { ResetWorld.calendar }, locale: ResetWorld.locale)
         }
 
         func close() {

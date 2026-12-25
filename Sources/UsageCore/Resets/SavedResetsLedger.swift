@@ -34,6 +34,8 @@ public final class SavedResetsLedger {
         /// The first failure since then, and the newest one's cause.
         var failingSince: Date?
         var failure: SavedResetsFailure?
+        /// The last clear answer with a reset the one before it didn't have.
+        var newAt: Date?
     }
 
     private struct File<Entry: Codable>: Codable {
@@ -126,7 +128,10 @@ public final class SavedResetsLedger {
         switch outcome {
         case .known(let resets):
             failing[owner] = nil
-            change(answer: owner) { $0 = Answer(resets: resets, checkedAt: now) }
+            change(answer: owner) {
+                let isNew = SavedReset.isMore(in: resets, than: $0.resets)
+                $0 = Answer(resets: resets, checkedAt: now, newAt: isNew ? now : $0.newAt)
+            }
         case .failed(let failure, _): fail(failure, for: owner, at: now)
         case .signInRefused: fail(.refused, for: owner, at: now)
         }

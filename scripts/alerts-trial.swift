@@ -41,6 +41,12 @@ final class Trial {
     /// Which invented announcement runs now; nil = none.
     private var number: Int? = 1
     private var withdrawn: Int?
+    /// The end of the invented saved reset, kept over a restart: 0 once it is
+    /// used up, nil before there ever was one.
+    private var end: Double? {
+        get { UserDefaults.standard.object(forKey: "end") as? Double }
+        set { UserDefaults.standard.set(newValue, forKey: "end") }
+    }
 
     init() {
         let folder = URL.applicationSupportDirectory.appending(path: "io.github.avihut.AlertsTrial")
@@ -50,6 +56,30 @@ final class Trial {
             delivery: AlertSender { [weak self] _ in
                 self?.note("Clicked. The app would open the usage page now.")
             })
+    }
+
+    /// Three hours before the end is the last reminder, and it comes at night
+    /// too.
+    func remind() async {
+        end = Date().addingTimeInterval(3 * 3600 + 120).timeIntervalSinceReferenceDate
+        await look()
+        note("One reset. Told now, and again in two minutes: quit, sleep or restart meanwhile.")
+    }
+
+    func useUp() async {
+        end = 0
+        await look()
+        note("It is used up. Its alert is gone, and no reminder may come.")
+    }
+
+    /// What the app reads from its digest.
+    private var saved: SavedResetsStatus? {
+        guard let end else { return nil }
+        let group = end == 0 ? nil : try? JSONDecoder().decode(SavedResetGroup.self, from: Data("""
+            {"kind": "weekly", "name": "weekly reset", "count": 1, "availability": "now",
+             "endsAt": \(end), "effect": "clears your weekly limit", "caption": "", "shortCaption": ""}
+            """.utf8))
+        return SavedResetsStatus(state: .known, groups: [group].compactMap(\.self), checkedAt: Date(), owner: "trial")
     }
 
     func look() async {
@@ -63,7 +93,7 @@ final class Trial {
         await desk.look(at: [
             AlertAccount(
                 key: "trial", providerID: "trial", agentName: "Claude Code", serviceName: "Claude",
-                name: "Client work", announced: announced ?? []),
+                name: "Client work", announced: announced ?? [], saved: saved, asksForSaved: true),
         ])
     }
 
@@ -101,12 +131,18 @@ struct TrialView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            AlertsCard(desk: trial.desk, announcer: "Anthropic")
+            AlertsCard(
+                desk: trial.desk, announcer: "Anthropic", watches: [ResetWatch(name: nil, isOn: true)],
+                onOpenAccounts: {})
             HStack {
                 Button("Announce one more") { Task { await trial.announce() } }
                 Button("Look again") { Task { await trial.lookAgain() } }
                 Button("Withdraw it") { Task { await trial.withdraw() } }
                 Button("Bring it back") { Task { await trial.bringBack() } }
+            }
+            HStack {
+                Button("Remind me in 2 minutes") { Task { await trial.remind() } }
+                Button("Use it up") { Task { await trial.useUp() } }
             }
             Text("Everything here is invented.")
                 .font(.caption)

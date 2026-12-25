@@ -1,0 +1,172 @@
+import Foundation
+import Testing
+
+@testable import UsageCore
+
+/// When a saved reset is said to end soon, and every sentence about one.
+/// Invented dates; the night is 22 to 8.
+@Suite("Saved resets: times and words")
+struct ResetRemindersTests {
+    private typealias World = ResetWorld
+
+    private func times(
+        seen: String, end: String, told: Bool = true, in calendar: Calendar = World.calendar
+    ) -> [String] {
+        ResetReminders.times(
+            seenAt: World.at(seen, in: calendar), wasTold: told, endsAt: World.at(end, in: calendar),
+            calendar: calendar).map { "\($0.step) \(World.stamp($0.at, in: calendar))" }
+    }
+
+    @Test("three days, one day and three hours before the end")
+    func steps() {
+        #expect(times(seen: "2026-12-28 10:00", end: "2027-01-10 14:15")
+            == ["72 Jan 7 14:15", "24 Jan 9 14:15", "3 Jan 10 11:15"])
+    }
+
+    @Test("never at night: the evening before instead")
+    func nights() {
+        #expect(times(seen: "2026-12-28 10:00", end: "2027-01-10 02:00")
+            == ["72 Jan 6 21:00", "24 Jan 8 21:00", "3 Jan 9 21:00"])
+        // That evening is over: its own time, night or not.
+        #expect(times(seen: "2027-01-09 22:30", end: "2027-01-10 04:00") == ["3 Jan 10 01:00"])
+    }
+
+    @Test("what was just told isn't repeated, except by the last one")
+    func soonAfterTelling() {
+        #expect(times(seen: "2027-01-09 06:00", end: "2027-01-10 14:15") == ["3 Jan 10 11:15"])
+        // Nobody was told (it can't be used yet): then the one-day one comes.
+        #expect(times(seen: "2027-01-09 06:00", end: "2027-01-10 14:15", told: false)
+            == ["24 Jan 9 14:15", "3 Jan 10 11:15"])
+        #expect(times(seen: "2027-01-10 11:20", end: "2027-01-10 14:15").isEmpty)
+    }
+
+    @Test("the clocks change in between")
+    func clockChange() {
+        #expect(times(
+            seen: "2027-03-20 10:00", end: "2027-04-05 10:30", in: World.calendar("Pacific/Auckland"))
+            == ["72 Apr 2 11:30", "24 Apr 4 10:30", "3 Apr 4 21:00"])
+    }
+
+    @Test("at every minute of a day: in order, after the telling and before the end")
+    func order() {
+        let calendar = World.calendar("Pacific/Auckland")
+        let seen = World.at("2027-03-20 10:00", in: calendar)
+        for quarter in 0..<96 {
+            let end = World.at("2027-04-04 00:00", in: calendar).addingTimeInterval(Double(quarter) * 900)
+            let times = ResetReminders.times(seenAt: seen, wasTold: true, endsAt: end, calendar: calendar)
+            #expect(times.map(\.step) == [72, 24, 3])
+            #expect(zip(times, times.dropFirst()).allSatisfy { $0.at < $1.at })
+            #expect(times.allSatisfy { $0.at > seen && $0.at < end })
+            #expect(times.allSatisfy { (8..<22).contains(calendar.component(.hour, from: $0.at)) })
+        }
+    }
+
+    // MARK: - Words
+
+    private func texts(
+        _ reset: SavedReset, seen: String = "2027-01-02 10:00", read: String? = nil
+    ) -> (title: String, text: String, endTitle: String, endText: String) {
+        let checked = World.at(seen), readAt = read.map { World.at($0) } ?? checked
+        let held = World.held([reset], at: checked)[0]
+        let moment = { (date: Date) in ResetWords.moment(date, calendar: World.calendar, locale: World.locale) }
+        return (
+            ResetWords.available(held),
+            ResetWords.availableText(held, readAt: readAt, checkedAt: checked, moment: moment),
+            ResetWords.ending(held),
+            ResetWords.endingText(
+                held, endsAt: reset.endsAt ?? readAt, readAt: readAt, checkedAt: checked, moment: moment))
+    }
+
+    @Test("every kind, one and several, in the provider's own words")
+    func kinds() {
+        #expect(texts(World.weekly()) == (
+            "Weekly reset available", "Use it until Sunday, Jan 10 at 14:15. It clears your weekly limit.",
+            "Weekly reset ends soon", "It's gone after Sunday, Jan 10 at 14:15. It clears your weekly limit."))
+        #expect(texts(World.fable(2)) == (
+            "2 Fable resets available",
+            "Use them until Sunday, Feb 14 at 14:15. Each refills your Fable limit, not your whole week.",
+            "2 Fable resets end soon",
+            "They're gone after Sunday, Feb 14 at 14:15. Each refills your Fable limit, not your whole week."))
+        let session = texts(SavedReset(
+            kind: .session, count: 1, endsAt: World.weeklyEnd, availability: .whenLimitFull))
+        #expect(session.title == "Session reset available" && session.text
+            == "Use it until Sunday, Jan 10 at 14:15. It clears your 5-hour limit, once that limit is full.")
+        let unknown = { (availability: SavedReset.Availability) in
+            texts(SavedReset(kind: .unknown, count: 1, endsAt: World.weeklyEnd, availability: availability))
+        }
+        #expect(unknown(.now).title == "Reset available")
+        #expect(unknown(.now).text == "Use it until Sunday, Jan 10 at 14:15.")
+        #expect(unknown(.whenLimitFull).text
+            == "Use it until Sunday, Jan 10 at 14:15. It can be used once the limit is full.")
+        #expect(texts(World.weekly(end: nil)).text == "When it ends isn't known. It clears your weekly limit.")
+        #expect(texts(World.weekly(2, end: nil)).text
+            == "When they end isn't known. Each clears your weekly limit.")
+    }
+
+    @Test("an answer over a day old says when it is from, and never that a reset was used")
+    func oldAnswers() {
+        #expect(texts(World.weekly(), seen: "2027-01-07 09:10", read: "2027-01-09 14:15").endText
+            == "It's gone after Sunday, Jan 10 at 14:15. Last checked on Thursday, Jan 7 at 09:10, so you may have used it already.")
+        #expect(texts(World.weekly(2), seen: "2027-01-07 09:10", read: "2027-01-09 14:15").endText
+            == "They're gone after Sunday, Jan 10 at 14:15. Last checked on Thursday, Jan 7 at 09:10, so you may have used one already.")
+        #expect(texts(World.heldBack, seen: "2027-01-07 09:10", read: "2027-01-09 14:15").endText
+            == "It's gone after Sunday, Jan 10 at 14:15. It couldn't be used when last checked, on Thursday, Jan 7 at 09:10.")
+        // A day old exactly still counts as fresh.
+        #expect(texts(World.weekly(), seen: "2027-01-08 14:15", read: "2027-01-09 14:15").endText
+            == "It's gone after Sunday, Jan 10 at 14:15. It clears your weekly limit.")
+    }
+
+    @Test("held back or not started: it ends all the same, and says what can't be done")
+    func blocked() {
+        #expect(texts(World.heldBack).endText
+            == "It's gone after Sunday, Jan 10 at 14:15. It can't be used right now.")
+        let starts = World.at("2027-01-09 18:00")
+        #expect(texts(World.weekly(startsAt: starts), read: "2027-01-07 14:15").endText
+            == "It's gone after Sunday, Jan 10 at 14:15. It can't be used before Saturday, Jan 9 at 18:00.")
+        #expect(texts(World.weekly(startsAt: starts), seen: "2027-01-09 17:00", read: "2027-01-10 11:15").endText
+            == "It's gone after Sunday, Jan 10 at 14:15. It clears your weekly limit.")
+    }
+
+    // MARK: - What the settings promise
+
+    private func lines(_ watches: [ResetWatch], isSending: Bool = true) -> [String] {
+        AlertsPhrasing.lines(for: watches, announcer: "Anthropic", app: "Agent Usage", isSending: isSending)
+            .map(\.text)
+    }
+
+    private let promise = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends, even while Agent Usage is closed."
+
+    @Test("no line promises a reminder without all three yeses")
+    func promises() {
+        #expect(lines([.init(name: "Client work", isOn: true)]) == [
+            "You hear of each new reset, and again 3 days, 1 day and 3 hours before it ends, even while Agent Usage is closed.",
+        ])
+        #expect(lines([.init(name: "Client work", isOn: true)], isSending: false)
+            == ["With alerts on and allowed by macOS, \(promise)"])
+        for none in [[], [ResetWatch(name: "Personal", isOn: false)]] {
+            #expect(lines(none) == ["Only resets Anthropic announces. No reminder comes before a saved reset ends."])
+        }
+        #expect(lines([
+            .init(name: "Client work", isOn: true), .init(name: "Personal", isOn: false), .init(name: nil, isOn: false),
+        ]) == [
+            "Client work: \(promise)",
+            "Personal and the account without a nickname: only resets Anthropic announces. No reminder comes before a saved reset ends.",
+        ])
+    }
+
+    @Test("beside the account's switch stands what a reminder still needs")
+    func missing() {
+        func missing(_ isOn: Bool, _ alertsOn: Bool, _ permission: AlertPermission) -> String? {
+            AlertsPhrasing.missing(
+                forRemindersWith: isOn, alertsOn: alertsOn, permission: permission, app: "Agent Usage")
+        }
+        #expect(missing(true, false, .allowed)
+            == "To be reminded before one ends, turn on “Send alerts” in General.")
+        #expect(missing(false, false, .unknown) == "A reminder also needs “Send alerts” in General.")
+        for answer in [AlertPermission.refused, .notAsked] {
+            #expect(missing(true, true, answer) == "macOS doesn't let Agent Usage remind you yet. See Alerts in General.")
+            #expect(missing(false, true, answer) == "A reminder also needs macOS's permission. See Alerts in General.")
+        }
+        #expect(missing(true, true, .allowed) == nil && missing(false, true, .allowed) == nil)
+    }
+}

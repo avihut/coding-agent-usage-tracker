@@ -182,19 +182,33 @@ user-directed).
 ## Alerts: one question from macOS, only when you ask for it
 
 When Anthropic announces a limit reset, the app can tell you through macOS and
-not only in its panel. This is off until you turn on **Send alerts** in
+not only in its panel. For an account where you also turned on **Show saved
+resets** (below), it tells you when a reset is there to use, and reminds you 3
+days, 1 day and 3 hours before one ends. A reminder needs both switches and
+macOS's permission. Alerts are off until you turn on **Send alerts** in
 Settings → General. Only that click makes macOS ask whether the app may send
 notifications. Say no, and everything else works as before; the app doesn't ask
 again by itself.
 
 - **What an alert says.** The agent, your nickname for the account (or the word
-  in its folder's name) where you have several, the announcement's own
-  sentence, and the line the panel has under it.
-- **What it never says.** Your email or an account id. Others may see your
-  screen.
+  in its folder's name) where you have several, and then either the
+  announcement's own sentence with the line the panel has under it, or the kind
+  of the saved reset, how many there are, when they end, what they do, and
+  sometimes when the list was last checked.
+- **What it never says.** Your email, an account id or the token. Others may see
+  your screen: these texts can stand on the lock screen, as macOS's own setting
+  for previews says.
+- **What macOS keeps.** Reminders are handed to macOS ahead of time, so that they
+  come with the app closed. Until then macOS keeps their text itself, and
+  afterwards in Notification Center. The app takes them back when the reset is
+  gone from the list, and when you turn either switch off.
 - **What is kept.** One file, `alerts.json`, in the app's own Application
-  Support folder: which announcement was told to which account, as codes, when,
-  and since when it is gone, so a restart doesn't repeat it.
+  Support folder. For announcements: which one was told to which account, as
+  codes, when, and since when it is gone. For saved resets: a code for each, a code
+  for whose it is, **when it ends and how many you were told of**, when, and which
+  reminders were handed over. So a restart doesn't repeat anything. Turn "Show
+  saved resets" off and that account's part is deleted, by the app, while it
+  runs.
 - **What it costs.** No request, nothing more read from an agent's files, no
   entitlement. A click opens the provider's usage page in your browser. The app
   can't use a reset.
@@ -231,14 +245,18 @@ digest. The answer itself is never stored, and the ids in it are dropped as it
 is read. `resets-request.json`, beside it, holds when the app last asked. In
 both files the account is a short code, not its name. The switch is kept in the
 app's settings, with the sign-in's own id as Claude Code's file has it, not a
-short code. While the switch is on, the notice about an announced reset
-(`notices.json`) also says whether the list had one.
+short code. While the switch is on, `notices.json` also holds a notice for each
+reset (its kind, how many, and when it ends), and the notice about an announced
+reset says whether the list had one. If alerts are on too, `alerts.json` and
+macOS hold what [Alerts](#alerts-one-question-from-macos-only-when-you-ask-for-it)
+says.
 
 **What it never does.** It never uses a reset, and has no code that could. If
 Anthropic refuses, it doesn't ask again for a day. If somebody else signs in to
 the same folder, it is off for them.
 
-**How to stop it.** Turn the switch off. The list is deleted at once; the time of
+**How to stop it.** Turn the switch off. The list and its notices are deleted at
+once, and the reminders are taken back; the time of
 the last request stays, so that switching off and on can't ask more often.
 
 This amends spec §10 (2026-12-25, user-directed).

@@ -87,6 +87,8 @@ extension ProviderRegistry {
         let signIn = provider(for: record).accountIdentity?.currentIdentity()?.key
         guard !on || signIn != nil else { return false }
         edit(id) { $0.savedResetsIdentityKey = on ? signIn : nil }
+        // Off takes the reminders back at once, not at the next digest.
+        lookForAlerts()
         return true
     }
 
