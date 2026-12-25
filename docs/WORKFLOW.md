@@ -327,8 +327,10 @@ published ([Releasing the app](#releasing-the-app) has what is).
   THE STEPS: `mise run publish` creates the release → release.yml checks the
   tag against AppIdentity, runs `mise run package`, attests the archive,
   attaches it, then writes `Formula/agent-usage.rb` to avihut/homebrew-tap
-  with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token: that
-  repository, Contents read and write, nothing else). Re-run a failed job
+  with the `HOMEBREW_TAP_KEY` secret: a deploy key that can write to that
+  repository and nothing else. `mise run tap-key` makes it, stores it and
+  never shows it; the maintainer runs it once, and again to replace it. A
+  personal token would have to be copied by hand, and would expire. Re-run a failed job
   from the Actions page; every step can run twice. Started by hand the
   workflow builds and publishes nothing.
   NOTHING ON A RELEASE IS EVER A .zip, the app included: through 0.103.0
@@ -617,7 +619,7 @@ newer version is tagged, and the way to get it is another `mise run dist`.
   action pinned to a commit SHA (a repo setting refuses anything else), no
   event text interpolated into a shell line, fork PRs wait for approval, and
   NO SECRET A PULL REQUEST CAN REACH: CI never signs with a real identity or
-  publishes, and the two secrets, the tap's token and the team id, are
+  publishes, and the two secrets, the tap's key and the team id, are
   release.yml's. RULESETS
   live as text in `.github/rulesets/` (README there): main's integrity rules
   and the tag immutability rule have NO bypass, the maintainer included — a

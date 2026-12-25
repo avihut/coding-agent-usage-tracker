@@ -13,7 +13,7 @@
 #
 # Each job holds only what its step needs: the one that runs the build can
 # write nothing, the one that writes the release runs no code of ours, and
-# the tap's token reaches one command.
+# the tap's key opens one repository and runs none of our scripts.
 name: Release package
 
 on:
@@ -154,20 +154,32 @@ jobs:
         with:
           name: package
 
+      - name: The tap's key is set
+        env:
+          KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: '[ -n "$KEY" ] || { echo "::error::the HOMEBREW_TAP_KEY secret is not set: mise run tap-key"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: avihut/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
+          path: tap
+
       - name: Commit the formula
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
-          FILE: repos/avihut/homebrew-tap/contents/Formula/agent-usage.rb
         run: |
           set -euo pipefail
-          [ -n "$GH_TOKEN" ] || { echo "::error::the HOMEBREW_TAP_TOKEN secret is not set"; exit 1; }
-          # Updating a file needs the blob it replaces; the first release has none.
-          current=$(gh api "$FILE" --jq .sha 2>/dev/null) || current=""
-          gh api --method PUT "$FILE" \
-            -f message="agent-usage ${TAG#v}" \
-            -f content="$(base64 -w0 agent-usage.rb)" \
-            ${current:+-f sha="$current"} --jq .commit.html_url
+          mkdir -p tap/Formula
+          cp agent-usage.rb tap/Formula/
+          cd tap
+          git add Formula/agent-usage.rb
+          # A job that is run again finds its own commit already there.
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "agent-usage ${TAG#v}"
+          git push
 
   tap-app:
     name: Update the Homebrew tap (menu bar app)
@@ -182,17 +194,29 @@ jobs:
         with:
           name: cask
 
+      - name: The tap's key is set
+        env:
+          KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: '[ -n "$KEY" ] || { echo "::error::the HOMEBREW_TAP_KEY secret is not set: mise run tap-key"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: avihut/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
+          path: tap
+
       - name: Commit the cask
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
-          FILE: repos/avihut/homebrew-tap/contents/Casks/agent-usage-app.rb
         run: |
           set -euo pipefail
-          [ -n "$GH_TOKEN" ] || { echo "::error::the HOMEBREW_TAP_TOKEN secret is not set"; exit 1; }
-          # Updating a file needs the blob it replaces; the first release has none.
-          current=$(gh api "$FILE" --jq .sha 2>/dev/null) || current=""
-          gh api --method PUT "$FILE" \
-            -f message="agent-usage-app ${TAG#v}" \
-            -f content="$(base64 -w0 agent-usage-app.rb)" \
-            ${current:+-f sha="$current"} --jq .commit.html_url
+          mkdir -p tap/Casks
+          cp agent-usage-app.rb tap/Casks/
+          cd tap
+          git add Casks/agent-usage-app.rb
+          # A job that is run again finds its own commit already there.
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "agent-usage-app ${TAG#v}"
+          git push
