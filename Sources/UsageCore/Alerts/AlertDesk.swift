@@ -155,6 +155,12 @@ public final class AlertDesk {
         await tell(now: now)
     }
 
+    /// Whose saved resets it still knows of for an account
+    /// (`SavedResetsStatus.owner`), also after somebody else signed in there.
+    public func savedOwners(of account: String) -> [String] {
+        memory.lists.filter { $0.account == account }.map(\.owner)
+    }
+
     /// Longer than macOS ever takes to answer.
     static let givesUpAfter: TimeInterval = 600
 

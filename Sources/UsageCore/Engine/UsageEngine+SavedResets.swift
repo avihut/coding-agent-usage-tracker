@@ -1,26 +1,48 @@
 import Foundation
 
 /// The account's saved limit resets (spec §10 amendment 2026-12-25): asked
-/// for only while a person's switch is on for whoever is signed in, right
-/// after this account's own ordinary request went well, and at most once an
-/// hour. Two requests in a row, then; the ordinary ones keep their rhythm,
+/// for only while the switch is on for whoever is signed in, which it isn't
+/// before a person was shown the notice (`SavedResetsSwitch`), right after this
+/// account's own ordinary request went well, and at most once an hour. Two requests in a row, then; the ordinary ones keep their rhythm,
 /// except while the first answer is owed (`UsageEngine+SavedResetsWait`).
 extension UsageEngine {
-    /// The host passes on the person's switch for this folder.
-    func allowSavedResets(for identityKey: String?, now: Date = Date()) {
-        guard provider.savedResets != nil, savedResetsAllowed != identityKey else { return }
-        savedResetsAllowed = identityKey
-        if identityKey != nil { startWaitingForSavedResets(now: now) }
+    /// Somebody may have used the switch, been shown the notice, or signed in.
+    /// The first look, at the start, only takes note.
+    func lookAtSavedResetsSwitch(now: Date = Date()) {
+        guard provider.savedResets != nil else { return }
+        let look = SavedResetsLook(owner: savedResetsSignIn, standing: savedResetsStanding)
+        guard look != savedResetsKnown else { return }
+        let isFirst = savedResetsKnown == nil
+        savedResetsKnown = look
+        guard !isFirst else { return }
+        if look.standing?.isOn == true { startWaitingForSavedResets(now: now) }
         noteSavedResets(now: Date())
         publishNow()
     }
 
-    /// Nil while the switch is off for whoever is signed in now.
+    /// Whoever is signed in now, as `SavedResetsLedger` knows them.
+    var savedResetsSignIn: String? {
+        guard provider.savedResets != nil else { return nil }
+        return (presence?.timeline.current?.account.key).map(SavedResetsLedger.owner)
+    }
+
+    var savedResetsStanding: SavedResetsSwitch.Standing? {
+        savedResetsSignIn.map(savedResetsSwitch.standing)
+    }
+
+    /// Nil while they may not be asked for, whoever is signed in now.
     private var savedResetsOwner: String? {
-        guard provider.savedResets != nil, let allowed = savedResetsAllowed,
-              presence?.timeline.current?.account.key == allowed
-        else { return nil }
-        return SavedResetsLedger.owner(of: allowed)
+        savedResetsStanding?.isOn == true ? savedResetsSignIn : nil
+    }
+
+    /// When nothing holds the request back any more, the time to read the
+    /// notice included.
+    func savedResetsSoonest(_ owner: String, at now: Date) -> Date? {
+        services.savedResets.soonest(owner, from: savedResetsSwitch.standing(of: owner).from, at: now)
+    }
+
+    private func mayAskForSavedResets(_ owner: String, at now: Date) -> Bool {
+        services.savedResets.mayAsk(owner, from: savedResetsSwitch.standing(of: owner).from, at: now)
     }
 
     /// Nil while the switch is off, empty before the first answer.
@@ -36,10 +58,11 @@ extension UsageEngine {
     func savedResetsStatus(now: Date) -> SavedResetsStatus? {
         provider.savedResets.map { source in
             let owner = savedResetsOwner, ledger = services.savedResets
-            let soonest = owner.flatMap { ledger.soonest($0, at: now) }
+            let soonest = owner.flatMap { savedResetsSoonest($0, at: now) }
             return SavedResetsStatus(
                 SavedResetsInput(
-                    words: source.words, owner: owner, answer: savedResetsAnswer ?? .init(),
+                    words: source.words, owner: owner, standing: savedResetsStanding,
+                    answer: savedResetsAnswer ?? .init(),
                     times: owner.flatMap { ledger.times[$0] },
                     askedSince: owner.flatMap { savedResetsAskedSince($0, at: now) },
                     nextCheckAt: nextRefreshAt.map { max($0, soonest ?? $0) }),
@@ -55,19 +78,20 @@ extension UsageEngine {
         let now = Date()
         let before = (ledger.answers[owner], ledger.times[owner])
         ledger.noteOrdinary(state.error, for: owner, at: now)
-        if case .live = state, !sessionsIndexed, ledger.mayAsk(owner, at: now) {
+        if case .live = state, !sessionsIndexed, mayAskForSavedResets(owner, at: now) {
             holdSavedResets(for: owner, at: now)
         }
         // Before the first scan "no version" would only mean "not looked yet".
         // One still out from before the Mac slept is as old as the night.
-        if case .live(let snapshot) = state, sessionsIndexed, ledger.mayAsk(owner, at: now),
+        if case .live(let snapshot) = state, sessionsIndexed, mayAskForSavedResets(owner, at: now),
            !ledger.asking.contains(owner) {
             if let version = source.agentVersion(in: sessions, now: now) {
                 willAskForSavedResets?()
-                // Read again: somebody else may have signed in a moment ago,
-                // and this is the one request they haven't agreed to.
-                let isTheirs: @Sendable () -> Bool = { [identitySource, savedResetsAllowed] in
-                    identitySource?.currentIdentity()?.key == savedResetsAllowed
+                // Read again, last of all before it is sent: somebody else may
+                // have signed in a moment ago, or a person turned it off.
+                let isTheirs: @Sendable () -> Bool = { [identitySource, savedResetsSwitch] in
+                    (identitySource?.currentIdentity()?.key).map(SavedResetsLedger.owner) == owner
+                        && savedResetsSwitch.mayAsk(owner, at: Date())
                 }
                 guard !isShutDown, savedResetsOwner == owner, isTheirs(), ledger.begin(owner, at: now)
                 else { return }
@@ -105,6 +129,12 @@ extension UsageEngine {
                 announcedWith: answer, isStuck: isStuck, now: now, into: &$0, profileID: profileID) || changed
         }
     }
+}
+
+/// Who was signed in at the last look, and what the switch said for them.
+struct SavedResetsLook: Equatable {
+    let owner: String?
+    let standing: SavedResetsSwitch.Standing?
 }
 
 extension SavedResetsOutcome {

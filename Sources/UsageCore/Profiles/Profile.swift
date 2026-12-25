@@ -45,8 +45,8 @@ public struct Profile: Codable, Sendable, Equatable {
     /// not a profile the engine meters (`isDismissed`).
     public var ignoredIdentityKey: String?
     /// The sign-in (`AccountIdentity.key`) whose saved limit resets a person
-    /// turned on (spec §10 amendment 2026-12-25). A sign-in and not a yes, so
-    /// it is off for anybody else who signs in to this folder.
+    /// turned on while that was still off from the start. No longer written:
+    /// `SavedResetsSwitch` counts it as on until the switch is next used.
     public var savedResetsIdentityKey: String?
 
     enum CodingKeys: String, CodingKey {

@@ -206,7 +206,8 @@ struct MeteringHostTests {
         let status = { (key: String) in host.engines[key]?.lastPublished?.engine.savedResets }
         let other = fixture.personalID
         #expect(await eventually { status("default") != nil && status(other) != nil })
-        for engine in host.engines.values { engine.allowSavedResets(for: "u-default|o") }
+        SavedResetsSwitch(fixture.defaults).turnOn(SavedResetsLedger.owner(of: "u-default|o"))
+        host.reloadProfiles()
         #expect(status(other)?.stateValue == .waiting)
         let ledger = try #require(host.serviceRegistry["claude"]).savedResets
         ledger.land(

@@ -26,13 +26,13 @@ extension ProviderRegistry {
         return listed.filter(\.shown).flatMap { harness -> [AlertAccount] in
             let mine = profiles(ofHarness: harness.id).filter { $0.isEnrolled && $0.enabled }
             return mine.map { profile in
-                AlertAccount(
+                let saved = savedResets(of: profile.key)
+                return AlertAccount(
                     key: profile.key, providerID: harness.id, agentName: harness.agentName,
                     serviceName: harness.serviceName,
                     name: mine.count > 1 ? ProfileFacts.privateName(profile) : nil,
                     announced: harness.notices?.announcements(to: profile.key),
-                    saved: savedResets(of: profile.key),
-                    asksForSaved: profile.savedResetsIdentityKey != nil)
+                    saved: saved, asksForSaved: asksForSaved(of: profile.key, status: saved))
             }
         }
     }
@@ -44,15 +44,25 @@ extension ProviderRegistry {
         return feed.digest?.viewing(profile: key)?.engine.savedResets
     }
 
+    /// Read from the switches themselves, so that "off" takes the reminders back
+    /// at once and not at the next digest. Without anybody to look up, what the
+    /// digest says; and without a word from it nothing is taken back.
+    private func asksForSaved(of key: String, status: SavedResetsStatus?) -> Bool {
+        let owners = [status?.owner].compactMap(\.self) + alerts.savedOwners(of: key)
+        guard !owners.isEmpty else { return status?.stateValue != .off }
+        let switches = SavedResetsSwitch(.standard)
+        return owners.contains { switches.standing(of: $0).isOn }
+    }
+
     /// The accounts the Alerts card speaks of.
     var resetWatches: [ResetWatch] {
         harnesses.filter(\.shown).flatMap { harness in
             profiles(ofHarness: harness.id)
                 .filter { $0.isEnrolled && $0.enabled && provider(for: $0).savedResets != nil }
                 .map {
-                    ResetWatch(
-                        name: ProfileFacts.privateName($0), isOn: $0.savedResetsIdentityKey != nil,
-                        list: store(for: $0.key)?.savedResets)
+                    let list = store(for: $0.key)?.savedResets
+                    return ResetWatch(
+                        name: ProfileFacts.privateName($0), isOn: asksForSaved(of: $0.key, status: list), list: list)
                 }
         }
     }

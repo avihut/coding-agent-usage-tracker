@@ -87,7 +87,7 @@ struct SavedResetsDigestTests {
 
     @Test("off, waiting, none and can't check are four different things")
     func states() {
-        #expect(status(.init(), owner: nil) == SavedResetsStatus(state: .off))
+        #expect(status(.init(), owner: nil) == SavedResetsStatus(state: .off, offBecause: .noSignIn))
         #expect(status(.init()) == SavedResetsStatus(state: .waiting, owner: "mark"))
         #expect(known([]).stateValue == .known && !known([]).isShown(at: now))
         // An old "none" nobody has checked since, and one in a digest nobody

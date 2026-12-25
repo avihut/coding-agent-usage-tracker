@@ -39,7 +39,7 @@ struct SavedResetsWaitTests {
     func atOnce() async throws {
         try await quietRig { rig in
             rig.waits.value = []
-            rig.engine.allowSavedResets(for: Rig.signIn, now: Date() + TriggerGate.floor + 1)
+            rig.allow(Rig.signIn, now: Date() + TriggerGate.floor + 1)
             #expect(rig.status?.waitCaption == "checking…")
             #expect(await eventually { rig.status?.stateValue == .known })
             #expect(rig.ordinaryAsked == 2 && rig.resetsAsked == 1)
@@ -54,7 +54,7 @@ struct SavedResetsWaitTests {
     func insideTheFloor() async throws {
         try await quietRig { rig in
             #expect(self.wait(rig) > hour)
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             #expect(rig.requests.value.count == 1 && !rig.engine.isRefreshing)
             #expect(self.wait(rig) <= TriggerGate.floor + 1 && self.wait(rig) > TriggerGate.floor - 60)
             #expect(rig.status?.nextCheckAt == rig.engine.nextRefreshAt)
@@ -70,7 +70,7 @@ struct SavedResetsWaitTests {
             #expect(await eventually { rig.published.value?.engine.backoffUntil != nil })
             #expect(await eventually { rig.engine.savedResetsTurn == nil })
             let until = try #require(rig.published.value?.engine.backoffUntil)
-            rig.engine.allowSavedResets(for: Rig.signIn, now: until - 1)
+            rig.allow(Rig.signIn, now: until - 1)
             #expect(rig.ordinaryAsked == 2 && !rig.engine.isRefreshing)
             let next = try #require(rig.status?.nextCheckAt)
             #expect(abs(next.timeIntervalSince(until)) < 2)
@@ -86,7 +86,7 @@ struct SavedResetsWaitTests {
             let status = engine.savedResetsStatus(now: Date())
             #expect(engine.savedResetsTurn != nil && status?.waitLine(at: Date()) == "not checked yet")
         }
-        rig.engine.allowSavedResets(for: Rig.signIn, now: Date() + hour)
+        rig.allow(Rig.signIn, now: Date() + hour)
         await rig.follow()
         #expect(await eventually { rig.status?.stateValue == .known })
         #expect(rig.ordinaryAsked == 1 && rig.resetsAsked == 1)
@@ -100,9 +100,9 @@ struct SavedResetsWaitTests {
         await rig.follow()
         #expect(await eventually { rig.engine.savedResetsTurn == nil && rig.status?.stateValue == .known })
         let next = rig.engine.nextRefreshAt
-        rig.engine.allowSavedResets(for: nil, now: Date() + hour)
+        rig.allow(nil, now: Date() + hour)
         #expect(rig.ordinaryAsked == 1 && !rig.engine.isRefreshing && rig.engine.nextRefreshAt == next)
-        #expect(rig.status == SavedResetsStatus(state: .off))
+        #expect(rig.status == SavedResetsStatus(state: .off, offBecause: .turnedOff))
     }
 
     // MARK: - Hurrying never holds the limits up
@@ -119,7 +119,7 @@ struct SavedResetsWaitTests {
             rig.engine.setActiveInterval(900)
             let next = try #require(rig.engine.nextRefreshAt)
             try await Task.sleep(for: .milliseconds(50))
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             #expect(rig.status?.stateValue == .waiting && rig.engine.nextRefreshAt == next)
             for _ in 0..<3 {
                 try await Task.sleep(for: .milliseconds(50))
@@ -134,7 +134,7 @@ struct SavedResetsWaitTests {
     @Test("the refresh that brings the answer isn't followed by one in a hurry")
     func noSecondHurry() async throws {
         try await quietRig { rig in
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             rig.services.savedResets.fail(.stillReading, for: self.owner, at: Date())
             rig.engine.refresh(.activity, now: Date() + TriggerGate.floor + 1)
             #expect(await eventually { rig.status?.stateValue == .known && rig.engine.savedResetsTurn == nil })
@@ -153,7 +153,7 @@ struct SavedResetsWaitTests {
                 return rig.waits.value.count - before
             }
             #expect(turn() == 0)
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             await rig.follow()
             #expect(rig.status?.stateValue == .known)
             #expect(turn() == 0)
@@ -168,7 +168,7 @@ struct SavedResetsWaitTests {
             let ledger = rig.services.savedResets, asked = Date() - 600
             #expect(ledger.begin(self.owner, at: asked))
             ledger.finish(self.owner)
-            rig.engine.allowSavedResets(for: Rig.signIn, now: Date() + TriggerGate.floor + 1)
+            rig.allow(Rig.signIn, now: Date() + TriggerGate.floor + 1)
             #expect(rig.ordinaryAsked == 1 && !rig.engine.isRefreshing)
             let next = try #require(rig.status?.nextCheckAt)
             #expect(abs(next.timeIntervalSince(asked + hour)) < 2)
@@ -199,7 +199,7 @@ struct SavedResetsWaitTests {
                 bundleID: "com.test.resets", providerID: "claude", roots: rig.roots)
             try FileManager.default.createDirectory(
                 at: folder.appending(path: "resets-request.json/in-the-way"), withIntermediateDirectories: true)
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             await rig.follow()
             rig.engine.endSavedResetsTurn()
             #expect(rig.resetsAsked == 0)
@@ -210,7 +210,7 @@ struct SavedResetsWaitTests {
     @Test("the first scan: a start, then after ten minutes the reason, and not a refresh more than needed")
     func firstScan() async throws {
         try await quietRig { rig in
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             let now = Date()
             rig.engine.holdSavedResets(for: self.owner, at: now)
             rig.engine.holdSavedResets(for: self.owner, at: now + UsageEngine.scanPatience - 1)
@@ -252,7 +252,7 @@ struct SavedResetsWaitTests {
     @Test("a request still out is joined by no other, however long ago it began")
     func oneAtATime() async throws {
         try await quietRig { rig in
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             #expect(rig.services.savedResets.begin(self.owner, at: Date() - 9 * hour))
             await rig.follow()
             #expect(rig.resetsAsked == 0)
@@ -267,7 +267,7 @@ struct SavedResetsWaitTests {
         try await quietRig { rig in
             rig.services.savedResets.land(.known([]), for: self.owner, at: Date() - 3 * 86400)
             rig.waits.value = []
-            rig.engine.allowSavedResets(for: Rig.signIn, now: Date() + TriggerGate.floor + 1)
+            rig.allow(Rig.signIn, now: Date() + TriggerGate.floor + 1)
             #expect(rig.status?.waitLine(at: Date()) == "checking…")
             #expect(await eventually { rig.status?.stateValue == .known })
             #expect(rig.status?.isKnown(at: Date()) == true && rig.resetsAsked == 1)
@@ -281,7 +281,7 @@ struct SavedResetsWaitTests {
             .keychainDenied, .credentialsUnreadable, .schema, .paymentLapsed,
         ] {
             try await quietRig { rig in
-                rig.engine.allowSavedResets(for: Rig.signIn)
+                rig.allow(Rig.signIn)
                 #expect(rig.status?.stateValue == .waiting)
                 await rig.follow(.unavailable(error))
                 #expect(rig.status?.stateValue == .cantCheck, "\(error)")
@@ -293,7 +293,7 @@ struct SavedResetsWaitTests {
     func signInMeanwhile() async throws {
         try await quietRig { rig in
             rig.delay.value = 0.4
-            rig.engine.allowSavedResets(for: Rig.signIn)
+            rig.allow(Rig.signIn)
             let asking = Task { await rig.follow() }
             #expect(await eventually { rig.resetsAsked == 1 })
             rig.engine.publishSavedResetsChange()

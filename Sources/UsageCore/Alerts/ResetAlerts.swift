@@ -86,8 +86,9 @@ public struct AlertAccount: Sendable, Equatable {
     public let announced: [Announcement]?
     /// The account's own list; nil when the digest has none.
     public let saved: SavedResetsStatus?
-    /// The person's switch for that list. Off is their word that it goes, which
-    /// the digest's `off` isn't: that also stands for somebody else's sign-in.
+    /// The switch for that list, of whoever it belongs to. Off is a person's
+    /// word that it goes, which the digest's `off` isn't: that also stands for
+    /// somebody else's sign-in.
     public let asksForSaved: Bool
 
     public init(

@@ -130,7 +130,7 @@ struct SavedResetNoticeTests {
         #expect(apply([World.weekly()], at: "2027-01-07 14:20", checkedAt: "2026-12-28 10:00", to: &ledger))
         #expect(apply([], at: "2027-01-07 14:21", owner: "owner-b", to: &ledger))
         #expect(ledger.notices.map(\.profileIDOrDefault) == ["ab12cd34"])
-        #expect(NoticeDetector.forgetSavedResets(except: ["default"], in: &ledger))
+        #expect(NoticeDetector.forgetSavedResets(in: &ledger) { id, _ in id != "default" })
         #expect(ledger.notices.isEmpty)
     }
 

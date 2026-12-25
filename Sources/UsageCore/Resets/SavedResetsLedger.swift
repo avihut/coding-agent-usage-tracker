@@ -6,8 +6,8 @@ import Foundation
 /// and the answer. One writer, the engine host, like the notices beside it.
 ///
 /// Two files, because they end differently. `resets-request.json` outlives the
-/// switch, so turning it off and on can't beat the hour; `saved-resets.json`
-/// goes with it.
+/// switch (`SavedResetsSwitch`), so turning it off and on can't beat the hour;
+/// `saved-resets.json` goes with it.
 @MainActor
 public final class SavedResetsLedger {
     /// Never two requests for a sign-in closer than this.
@@ -69,26 +69,28 @@ public final class SavedResetsLedger {
 
     /// A sign-in in these files and in the digest: the same for the same one,
     /// and no way back to the account.
-    static func owner(of identityKey: String) -> String {
+    nonisolated public static func owner(of identityKey: String) -> String {
         SHA256.hash(data: Data("saved-resets\n\(identityKey)".utf8))
             .prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - Asking
 
-    func mayAsk(_ owner: String, at now: Date) -> Bool {
+    /// `from` is the switch's own date (`SavedResetsSwitch.Standing`).
+    func mayAsk(_ owner: String, from: Date?, at now: Date) -> Bool {
         followClock(owner, at: now)
-        return soonest(owner, at: now).map { now >= $0 } ?? true
+        return soonest(owner, from: from, at: now).map { now >= $0 } ?? true
     }
 
-    /// When the hour, a pause and unreadable times are all over; nil when
-    /// nothing holds the request back. For the digest too, so it changes
-    /// nothing, and reckons with a clock set back as `followClock` does.
-    func soonest(_ owner: String, at now: Date) -> Date? {
+    /// When the time to read the notice, the hour, a pause and unreadable
+    /// times are all over; nil when nothing holds the request back. For the
+    /// digest too, so it changes nothing, and reckons with a clock set back as
+    /// `followClock` does.
+    func soonest(_ owner: String, from: Date?, at now: Date) -> Date? {
         let known = times[owner]
         let ahead = max(0, known?.askedAt.timeIntervalSince(now) ?? 0)
         return [
-            heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
+            from, heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
             known?.pausedUntil.map { $0 - ahead },
         ].compactMap(\.self).max()
     }
@@ -212,9 +214,12 @@ public final class SavedResetsLedger {
         }
     }
 
-    /// The answers of every switch that is off are deleted.
-    func keep(only owners: Set<String>) {
-        let kept = answers.filter { owners.contains($0.key) }
+    /// Every other answer is deleted: of a switch that is off, and of a sign-in
+    /// nobody has seen here for long.
+    func keep(where isKept: (_ owner: String, _ lastTried: Date) -> Bool) {
+        let kept = answers.filter { owner, answer in
+            isKept(owner, max(answer.checkedAt ?? .distantPast, answer.failingSince ?? .distantPast))
+        }
         guard kept.count != answers.count else { return }
         answers = kept
         if kept.isEmpty {

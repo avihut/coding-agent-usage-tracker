@@ -414,23 +414,33 @@ public final class MeteringHost {
         for key in revivalWatchers.keys where !known.contains(key) { revivalWatchers[key] = nil }
     }
 
-    /// Every engine learns whose saved resets it may ask for, and the answers
-    /// and notices kept for a switch that is off now are deleted.
-    private func reconcileSavedResets() {
-        for profile in enrolledProfiles {
-            engines[profile.key]?.allowSavedResets(for: profile.savedResetsIdentityKey)
+    /// Every engine looks at its switch again, and the answers and notices kept
+    /// for one that is off now are deleted.
+    private func reconcileSavedResets(now: Date = Date()) {
+        let switches = SavedResetsSwitch(defaults)
+        for engine in engines.values where engine.provider.savedResets != nil {
+            // Whoever signed in a moment ago is the one a click was for.
+            engine.observeAccountIdentity(now: now)
+            if let signIn = engine.savedResetsSignIn { switches.followClock(signIn, at: now) }
+            engine.lookAtSavedResetsSwitch(now: now)
         }
         for (providerID, services) in serviceRegistry.all {
-            let on = enrolledProfiles.filter {
-                $0.providerID == providerID && $0.savedResetsIdentityKey != nil
+            let signedIn = Set(engines.values.filter { $0.services === services }.compactMap(\.savedResetsSignIn))
+            services.savedResets.keep { owner, lastTried in
+                switches.standing(of: owner).isOn
+                    && (signedIn.contains(owner) || now.timeIntervalSince(lastTried) < Self.keepsAnswersFor)
             }
-            services.savedResets.keep(
-                only: Set(on.compactMap { $0.savedResetsIdentityKey.map(SavedResetsLedger.owner(of:)) }))
+            let enrolled = Set(enrolledProfiles.filter { $0.providerID == providerID }.map(\.id))
             services.notices.mutate {
-                NoticeDetector.forgetSavedResets(except: Set(on.map(\.id)), in: &$0)
+                NoticeDetector.forgetSavedResets(in: &$0) { profileID, owner in
+                    !enrolled.contains(profileID) || !switches.standing(of: owner).isOn
+                }
             }
         }
     }
+
+    /// How long the answers for somebody who isn't signed in here are kept.
+    private static let keepsAnswersFor: TimeInterval = 30 * 86400
 
     private func startEngine(for profile: Profile, launchDelay: TimeInterval) {
         let key = profile.key
@@ -441,16 +451,16 @@ public final class MeteringHost {
             bundleID: configuration.bundleID, roots: configuration.roots,
             host: configuration.kind, gateSeed: gateSeeds[key], systemAccent: systemAccent,
             launchDelay: launchDelay, agentCommandRunner: configuration.agentCommandRunner,
-            savedResetsAllowed: profile.savedResetsIdentityKey, clock: configuration.clock
+            clock: configuration.clock
         ) { [weak self] state in
             self?.sink(key, state)
         }
         engine.onAgentActivity = { [weak self] at in self?.noteActivity(key, at: at) }
         engine.willAskForSavedResets = { [weak self] in self?.reloadProfiles() }
         engine.didAskForSavedResets = { [weak self, weak engine] in
-            guard let self, let engine, engine.savedResetsAllowed != nil else { return }
+            guard let self, let engine, let owner = engine.savedResetsSignIn else { return }
             for other in engines.values where other !== engine && other.services === engine.services
-                && other.savedResetsAllowed == engine.savedResetsAllowed {
+                && other.savedResetsSignIn == owner {
                 other.publishSavedResetsChange()
             }
         }

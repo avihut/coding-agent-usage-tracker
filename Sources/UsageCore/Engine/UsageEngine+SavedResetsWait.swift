@@ -35,7 +35,7 @@ extension UsageEngine {
     func savedResetsAskedSince(_ owner: String, at now: Date) -> Date? {
         let ledger = services.savedResets
         if ledger.asking.contains(owner) { return savedResetsTurn ?? ledger.times[owner]?.askedAt }
-        guard sessionsIndexed, ledger.soonest(owner, at: now) ?? now <= now else { return nil }
+        guard sessionsIndexed, savedResetsSoonest(owner, at: now) ?? now <= now else { return nil }
         return savedResetsTurn
     }
 
@@ -49,10 +49,10 @@ extension UsageEngine {
                 || status.problem?.cause == SavedResetsFailure.stillReading.rawValue,
               savedResetsAskedSince(owner, at: now) == nil
         else { return nil }
-        return services.savedResets.soonest(owner, at: now) ?? now
+        return savedResetsSoonest(owner, at: now) ?? now
     }
 
-    /// A person turned it on.
+    /// It may be asked for from now on, or from when the notice was read.
     func startWaitingForSavedResets(now: Date) {
         // Whoever signed in a moment ago is the one the switch is on for.
         observeAccountIdentity(now: now)

@@ -163,6 +163,14 @@ if hits=$("${grep_tree[@]}" -niE 'reset_rate_limit|redeem' -- Sources tui/src); 
         "$(cut -d: -f1,2 <<<"$hits")"
 fi
 
+# 9. That request goes out for nobody who wasn't shown the notice about it, and
+#    one value says so. Only the type that holds the rule may write it.
+switch=Sources/UsageCore/Resets/SavedResetsSwitch.swift
+if hits=$("${grep_tree[@]}" -n 'savedResetsFrom' -- Sources tui/src ":!$switch"); then
+    fail "'savedResetsFrom' outside $switch (spec §10: nobody is asked about before the notice was shown)" \
+        "$(cut -d: -f1,2 <<<"$hits")"
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf '\nguard: %d rule(s) tripped\n' "$failures" >&2
     exit 1

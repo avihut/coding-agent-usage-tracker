@@ -42,7 +42,7 @@ extension AppDelegate {
                     SavedResetsSetting(
                         words: words, status: SavedResetsStatus(state: state), canTurnOn: true,
                         isStillOn: isStillOn, isShown: true, desk: desk,
-                        onChange: { _ in false })
+                        onChange: { _ in false }, onEndEarlier: {})
                 })))
             }
         }
