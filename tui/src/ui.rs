@@ -454,10 +454,12 @@ pub fn wrap_words(text: &str, width: usize) -> Vec<String> {
     if width == 0 {
         return Vec::new();
     }
+    // In columns: a name in Chinese takes two for each letter.
+    let columns = |text: &str| Span::raw(text).width();
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         match lines.last_mut() {
-            Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
+            Some(line) if columns(line) + 1 + columns(word) <= width => {
                 line.push(' ');
                 line.push_str(word);
             }
@@ -2213,8 +2215,8 @@ fn footer<'a>(
     // `u` only where there is a total to switch to.
     let agents = digest.all_agents.is_some();
     let keys = match app.surface {
-        Surface::Dashboard if app.resets_in_footer => {
-            "saved resets not asked yet: make this window taller / q quit / ? help"
+        Surface::Dashboard if app.resets_in_footer.is_some() => {
+            app.resets_in_footer.unwrap_or_default()
         }
         Surface::Dashboard if app.resets_drawn.is_some() => {
             "q quit / r refresh / o turn off saved resets / x OK / ? help"

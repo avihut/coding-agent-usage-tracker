@@ -5,30 +5,54 @@
 //! tmux): a key has to follow, `App::shown_by_key`.
 
 use super::*;
-use crate::digest::NoticeCard;
+use crate::digest::{NoticeCard, Rgb};
 use crate::state::{ResetsDrawn, ResetsNotice};
 
 /// The first text there is, once, and the accounts it's about.
 struct Notice<'a> {
     title: &'a str,
     text: &'a str,
+    accent: Rgb,
     cards: Vec<&'a NoticeCard>,
 }
 
+impl Notice<'_> {
+    fn is_shown(&self) -> bool {
+        self.cards.iter().all(|card| card.seen)
+    }
+}
+
 fn notice(digest: &LiveState) -> Option<Notice<'_>> {
-    let cards = || {
-        let items = digest.notices.iter().flat_map(|card| &card.items);
-        items.filter(|item| item.is_about_saved_resets_on() && item.owner.is_some())
-    };
+    let all = digest.saved_resets_notices();
     // One still to be shown goes before one that was.
-    let first = cards().find(|item| !item.seen).or(cards().next())?;
-    let mut same: Vec<&NoticeCard> = cards().filter(|item| item.detail == first.detail).collect();
-    same.sort_by_key(|item| item.occurred_at);
+    let (accent, first) = *all.iter().find(|(_, item)| !item.seen).or(all.first())?;
     Some(Notice {
         title: &first.title,
         text: first.detail.as_deref()?,
-        cards: same,
+        accent,
+        cards: all
+            .iter()
+            .map(|(_, item)| *item)
+            .filter(|item| item.detail == first.detail)
+            .collect(),
     })
+}
+
+/// Cut to so many columns: one long name must not keep the notice from ever
+/// being whole.
+fn fitted(name: &str, room: usize) -> String {
+    let columns = |text: &str| Span::raw(text).width();
+    if columns(name) <= room {
+        return name.to_owned();
+    }
+    let mut cut = String::new();
+    for letter in name.chars() {
+        if columns(&cut) + columns(letter.encode_utf8(&mut [0; 4])) >= room {
+            break;
+        }
+        cut.push(letter);
+    }
+    format!("{cut}{}", glyphs().ellipsis)
 }
 
 /// The whole block in a pane this wide.
@@ -44,10 +68,12 @@ fn lines(notice: &Notice, accent: Color, width: u16) -> Vec<Line<'static>> {
         .into_iter()
         .map(|line| vec![Span::styled(line, bold)])
         .collect();
-    let names: Vec<&str> = notice
+    let names: Vec<String> = notice
         .cards
         .iter()
         .filter_map(|card| card.account.as_deref())
+        // "For " before it and a comma or a full stop after it.
+        .map(|name| fitted(name, room.saturating_sub(5).min(24)))
         .collect();
     if !names.is_empty() {
         rows.extend(
@@ -86,11 +112,11 @@ pub(super) fn render(
     now: OffsetDateTime,
 ) -> Rect {
     let before = app.resets_drawn.take();
-    app.resets_in_footer = false;
+    app.resets_in_footer = None;
     let Some(notice) = notice(digest).filter(|_| app.surface == Surface::Dashboard) else {
         return area;
     };
-    let accent = rgb(digest.engine.accent);
+    let accent = rgb(notice.accent);
     let block = lines(&notice, accent, area.width);
     let below = |rows: u16| {
         let taken = (rows + 1).min(area.height);
@@ -109,8 +135,12 @@ pub(super) fn render(
         let lines = no_room(&notice, accent, area.width);
         let rows = lines.len() as u16;
         let rest = below(rows);
-        if rows == 0 || layout::shape(rest) == Shape::Strip {
-            app.resets_in_footer = rows > 0;
+        if layout::shape(rest) == Shape::Strip {
+            app.resets_in_footer = Some(if notice.is_shown() {
+                "saved resets are on, with a risk: make this window larger / q quit / ? help"
+            } else {
+                "saved resets not asked yet: make this window larger / q quit / ? help"
+            });
             return area;
         }
         frame.render_widget(
@@ -151,13 +181,15 @@ pub(super) fn render(
     rest
 }
 
-/// What a pane too small for the notice says, while it still has to be shown.
+/// What a pane too small for the notice says until it is answered: that it
+/// counts as shown proves nobody either.
 fn no_room(notice: &Notice, accent: Color, width: u16) -> Vec<Line<'static>> {
     const NAME: &str = "saved resets";
-    if notice.cards.iter().all(|card| card.seen) {
-        return Vec::new();
-    }
-    let text = format!("{NAME} not asked yet. Make this window taller, or run: agent-usage resets");
+    let text = if notice.is_shown() {
+        format!("{NAME} are on, and that has a risk. Make this window larger to read about it.")
+    } else {
+        format!("{NAME} not asked yet. Make this window larger, or run: agent-usage resets")
+    };
     let mut lines: Vec<Line> = wrap_words(&text, usize::from(width))
         .into_iter()
         .map(Line::from)
@@ -181,7 +213,7 @@ pub(super) fn render_strip(frame: &mut Frame, app: &mut App, digest: &LiveState,
         return;
     };
     let rect = Rect::new(area.x, area.y + 1, area.width, area.height - 1);
-    let lines = no_room(&notice, rgb(digest.engine.accent), area.width);
+    let lines = no_room(&notice, rgb(notice.accent), area.width);
     frame.render_widget(Paragraph::new(lines), rect);
 }
 
@@ -212,8 +244,10 @@ mod tests {
             .join("../Tests/UsageCoreTests/Fixtures/digest/live-state-v1-harnesses.json");
         let bytes = std::fs::read(path).expect("golden");
         let mut digest: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-        digest["notices"] =
+        let card =
             serde_json::json!({ "indicator": true, "pendingCount": cards.len(), "items": cards });
+        digest["harnesses"][0]["notices"] = card.clone();
+        digest["notices"] = card;
         let socket = Some(PathBuf::from("/nonexistent/control.sock"));
         let mut app = App::new(
             PathBuf::from("/nonexistent/live-state.json"),
@@ -272,15 +306,45 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_without_the_room_says_so_and_reports_nothing() {
-        // 80x14 has a line above the dashboard, 60x10 only the footer, 40x4
+    fn a_pane_without_the_room_says_so_until_it_is_answered_and_reports_nothing() {
+        // 80x14 has a line above the dashboard, 72x10 only the footer, 56x4
         // the strip and what follows it.
         for (width, height) in [(80, 14), (72, 10), (56, 4)] {
-            let mut app = app_with(vec![card("a", None, false, 0)]);
+            for seen in [false, true] {
+                let mut app = app_with(vec![card("a", None, seen, 0)]);
+                let shown = screen(&mut app, width, height, 0).join("\n");
+                // Shown, as far as anybody can tell: it is asked for by then.
+                let said = [
+                    "saved resets not asked yet",
+                    "saved resets are on, and that has a risk",
+                    "saved resets are on, with a risk",
+                ];
+                let found: Vec<bool> = said.iter().map(|text| shown.contains(text)).collect();
+                assert_eq!(found[0], !seen, "{shown}");
+                assert_eq!(found[1] || found[2], seen, "{shown}");
+                assert!(shown.contains("larger") && !shown.contains("Once an hour"));
+                assert!(app.resets_drawn.is_none() && key(&mut app, 60).is_empty());
+            }
+            let mut app = app_with(Vec::new());
             let shown = screen(&mut app, width, height, 0).join("\n");
-            assert!(shown.contains("saved resets not asked yet"), "{shown}");
-            assert!(shown.contains("taller") && !shown.contains("Once an hour"));
-            assert!(app.resets_drawn.is_none() && key(&mut app, 60).is_empty());
+            assert!(!shown.contains("saved resets"), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_long_name_is_cut_and_the_notice_is_whole_all_the_same() {
+        for name in ["a".repeat(200), "名前".repeat(60), "two words ".repeat(20)] {
+            let mut app = app_with(vec![
+                card("a", Some(&name), false, 0),
+                card("b", Some("personal"), false, 1),
+            ]);
+            let shown = screen(&mut app, 80, 24, 0).join("\n");
+            assert!(app.resets_drawn.is_some(), "{shown}");
+            assert!(
+                shown.contains('…') && shown.contains("personal."),
+                "{shown}"
+            );
+            assert_eq!(key(&mut app, 3).len(), 2);
         }
     }
 
@@ -305,6 +369,9 @@ mod tests {
         app.environment.insert("AN_AGENT".into());
         screen(&mut app, 80, 24, 0);
         assert!(app.resets_drawn.is_some() && key(&mut app, 60).is_empty());
+        // The variables stand beside the notice, whichever agent is in focus.
+        app.digest.as_mut().expect("digest").notices = None;
+        assert!(app.is_agents_shell() && key(&mut app, 90).is_empty());
     }
 
     #[test]
@@ -322,6 +389,32 @@ mod tests {
             owners.iter().map(|n| n.owner.as_str()).collect::<Vec<_>>(),
             ["a", "b"]
         );
+    }
+
+    #[test]
+    fn the_accounts_stand_in_the_digests_order_not_as_they_came() {
+        let mut cards = vec![
+            card("a", Some("Client work"), false, 1),
+            card("b", Some("personal"), false, 9),
+        ];
+        cards[0]["profile"] = "codex".into();
+        cards[1]["profile"] = "default".into();
+        let mut app = app_with(cards);
+        let shown = screen(&mut app, 100, 40, 0).join("\n");
+        assert!(shown.contains("For personal, Client work."), "{shown}");
+    }
+
+    #[test]
+    fn another_agent_in_focus_doesnt_hide_it_but_a_hidden_agent_does() {
+        let mut app = app_with(vec![card("a", None, false, 0)]);
+        let digest = app.digest.as_mut().expect("digest");
+        digest.notices = None;
+        screen(&mut app, 80, 24, 0);
+        assert_eq!(key(&mut app, 3), ["savedResetsOn|a"]);
+        let digest = app.digest.as_mut().expect("digest");
+        digest.harnesses.as_mut().expect("harnesses")[0].shown = false;
+        screen(&mut app, 80, 24, 4);
+        assert!(app.resets_drawn.is_none());
     }
 
     #[test]

@@ -230,9 +230,14 @@ fn main() {
     app.environment = std::env::vars_os()
         .map(|(name, _)| name.to_string_lossy().into_owned())
         .collect();
-    let result = run(terminal, app, args.may_ensure);
+    let result = run(terminal, &mut app, args.may_ensure);
     let _ = execute!(std::io::stdout(), DisableMouseCapture);
     ratatui::restore();
+    // The key that left the pane counts too. Told only now: an engine that
+    // doesn't answer mustn't hold the terminal.
+    if !app.pending_shown.is_empty() {
+        let _ = socket::notices_shown(app.socket_path.as_deref(), &app.pending_shown);
+    }
     if let Err(error) = result {
         eprintln!("usage-tui: {error}");
         std::process::exit(1);
@@ -241,7 +246,7 @@ fn main() {
 
 fn run(
     mut terminal: ratatui::DefaultTerminal,
-    mut app: App,
+    app: &mut App,
     may_ensure: bool,
 ) -> std::io::Result<()> {
     let (reply_tx, reply_rx) = mpsc::channel::<Echo>();
@@ -265,11 +270,11 @@ fn run(
             }
         }
         if let Some(id) = app.pending_dismiss.take() {
-            dismiss_notice(&mut app, id, &reply_tx);
+            dismiss_notice(app, id, &reply_tx);
             dirty = true;
         }
         if let Some(ask) = app.pending_focus.take() {
-            request_focus(&mut app, ask, &reply_tx);
+            request_focus(app, ask, &reply_tx);
             dirty = true;
         }
         let shown = std::mem::take(&mut app.pending_shown);
@@ -288,7 +293,7 @@ fn run(
                 }
                 Echo::Focus(answer) => {
                     if let Some(next) = app.focus_answered(answer, Instant::now()) {
-                        send_focus(&app, next, &reply_tx);
+                        send_focus(app, next, &reply_tx);
                     }
                 }
             }
@@ -299,7 +304,7 @@ fn run(
         }
         // A 1s tick redraws clocks and countdowns even when nothing moved.
         if dirty || last_draw.elapsed() >= Duration::from_secs(1) {
-            draw(&mut terminal, &mut app, OffsetDateTime::now_utc())?;
+            draw(&mut terminal, app, OffsetDateTime::now_utc())?;
             last_draw = Instant::now();
         }
 
@@ -310,11 +315,11 @@ fn run(
         let event = event::read()?;
         // Before the event changes what is on screen.
         if is_somebody(&event) {
-            mark_seen(&app, &mut seen_sent);
+            mark_seen(app, &mut seen_sent);
         }
         match event {
             Event::Key(key) if key.kind == KeyEventKind::Press => {
-                handle_key(&mut app, key.code, &reply_tx);
+                handle_key(app, key.code, &reply_tx);
             }
             Event::Mouse(mouse) => match mouse.kind {
                 MouseEventKind::Moved => {
@@ -329,24 +334,20 @@ fn run(
                 MouseEventKind::Down(MouseButton::Left) => {
                     let hit = app.hits.at(mouse.column, mouse.row).cloned();
                     if let Some(hit) = hit {
-                        activate(&mut app, hit);
+                        activate(app, hit);
                     }
                 }
-                MouseEventKind::ScrollUp => scroll(&mut app, -1),
-                MouseEventKind::ScrollDown => scroll(&mut app, 1),
+                MouseEventKind::ScrollUp => scroll(app, -1),
+                MouseEventKind::ScrollDown => scroll(app, 1),
                 _ => redraw = false,
             },
             Event::Resize(..) => {}
             _ => redraw = false,
         }
         if redraw {
-            draw(&mut terminal, &mut app, OffsetDateTime::now_utc())?;
+            draw(&mut terminal, app, OffsetDateTime::now_utc())?;
             last_draw = Instant::now();
         }
-    }
-    // The key that left the pane counts too.
-    if !app.pending_shown.is_empty() {
-        let _ = socket::notices_shown(app.socket_path.as_deref(), &app.pending_shown);
     }
     Ok(())
 }
@@ -761,14 +762,14 @@ fn resets_off(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
             .iter()
             .filter(|notice| !is_off(notice))
             .count();
-        let _ = tx.send(Echo::Notice(
-            if failed == 0 {
-                "saved resets are off"
-            } else {
-                "not turned off. Run: agent-usage resets off"
+        let said = match failed {
+            0 => "saved resets are off",
+            _ if failed < drawn.notices.len() => {
+                "not turned off for all. Run: agent-usage resets off"
             }
-            .into(),
-        ));
+            _ => "not turned off. Run: agent-usage resets off",
+        };
+        let _ = tx.send(Echo::Notice(said.into()));
     });
 }
 
@@ -782,7 +783,12 @@ fn resets_ok(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
     };
     let is_seen = drawn.notices.iter().all(|notice| notice.seen);
     if !is_seen && !app.may_answer_resets(OffsetDateTime::now_utc()) {
-        app.notice = Some("read the notice first, then x".into());
+        let why = if app.is_agents_shell() {
+            "an agent started this shell. In your own, run: agent-usage resets"
+        } else {
+            "read the notice first, then x"
+        };
+        app.notice = Some(why.into());
         return;
     }
     // Sent here instead: it can't be dismissed before it was shown.

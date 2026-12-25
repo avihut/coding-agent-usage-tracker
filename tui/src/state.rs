@@ -507,8 +507,8 @@ pub struct App {
     pub pending_dismiss: Option<String>,
     /// The notice about saved resets, while the whole of it is on the screen.
     pub resets_drawn: Option<ResetsDrawn>,
-    /// It still has to be shown, and only the footer has room to say so.
-    pub resets_in_footer: bool,
+    /// What the footer says of it, where only the footer has room.
+    pub resets_in_footer: Option<&'static str>,
     /// Notices a person was shown, waiting for the loop to tell the engine.
     pub pending_shown: Vec<String>,
     /// The variables this pane was started with; empty in tests.
@@ -564,14 +564,11 @@ impl App {
     }
 
     /// The engine lists the variables beside a notice still to be shown.
-    fn is_agents_shell(&self) -> bool {
-        let cards = self
-            .digest
+    pub fn is_agents_shell(&self) -> bool {
+        self.digest
             .iter()
-            .filter_map(|state| state.notices.as_ref());
-        cards
-            .flat_map(|card| &card.items)
-            .filter_map(|item| item.agent_variables.as_ref())
+            .flat_map(|digest| digest.saved_resets_notices())
+            .filter_map(|(_, item)| item.agent_variables.as_ref())
             .flatten()
             .any(|name| self.environment.contains(name))
     }
@@ -590,7 +587,7 @@ impl App {
             notice: None,
             pending_dismiss: None,
             resets_drawn: None,
-            resets_in_footer: false,
+            resets_in_footer: None,
             pending_shown: Vec::new(),
             environment: HashSet::new(),
             pending_focus: None,
