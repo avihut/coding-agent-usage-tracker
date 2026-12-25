@@ -4,6 +4,27 @@
 use super::*;
 use crate::notices::{Notice, Pending};
 
+/// The menu bar's dot, one cell and a space, lit by the digest's `indicator`
+/// (any shown agent's) and nothing else, so the app and the pane can never
+/// disagree about it.
+pub fn notice_dot(pending: &Pending) -> Option<Span<'static>> {
+    pending.indicator.then(|| {
+        Span::styled(
+            format!("{} ", glyphs().live.trim_end()),
+            style(Color::Reset).add_modifier(Modifier::BOLD),
+        )
+    })
+}
+
+/// How many the section would list, drawn or not: "2 notices". The outage in
+/// the banner isn't one.
+pub fn notice_count(pending: &Pending) -> Option<String> {
+    match pending.listed().len() {
+        0 => None,
+        count => Some(counted(count, "notice")),
+    }
+}
+
 /// The rows the section asks for: a title, then one for each notice, at most
 /// four, so a pile-up can't push the meters off a small pane.
 pub(super) fn rows(listed: usize) -> u16 {

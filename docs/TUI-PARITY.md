@@ -450,7 +450,9 @@ gives each stack band its own density glyph.
   12.5-step label slots — ratatui spreads labels EVENLY over bounds,
   keep labels honest), stretch track, render_day (hourly ≤8d +
   models ≤35d with labeled degrade), neighbor_day, split_viable
-  (landscape ≥84 cols side-by-side, else push with back).
+  (landscape ≥84 cols side-by-side, else push with back). `back_line`:
+  the pushed chart's top line, with the notices' dot and count; `Title`
+  is cut for the count, in whole parts.
 - socket.rs: NDJSON one-shot; `refresh` + `set_interval` (wire shape
   `{"setInterval":{"seconds":300}}`, reply {ok,message} — verified
   against the live daemon); `focus_profile` (`{"focusProfile":{"id":k}}`,

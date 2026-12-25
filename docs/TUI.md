@@ -47,7 +47,8 @@ accounts on the strip (the digest's `allAgents` section), and `u`
 switches to the focused account and back. The header always shows the
 focused account's limits — limits never add up. NOTIFICATIONS are every
 shown agent's too, whoever is in focus, resets first; the last row counts
-what doesn't fit, and `X` dismisses only the rows on screen
+what doesn't fit, and `X` dismisses only the rows on screen. A chart that
+fills the pane has no such list; its top line has the header's dot and count
 ([NOTICES.md](NOTICES.md), "TUI"). Under the
 meters come the extra lines (`ui/extras.rs`): the saved resets, if a person turned
 them on ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
