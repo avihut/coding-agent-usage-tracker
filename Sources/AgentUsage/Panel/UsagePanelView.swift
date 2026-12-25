@@ -186,6 +186,12 @@ struct UsagePanelView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 14)
                 .padding(.bottom, 10)
+                // Exactly the width on offer, even around a row too wide for
+                // it: what the scroll view keeps for itself is the bar.
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { content in
+                    max(0, (content.bounds(of: .scrollView)?.width ?? 0) - content.size.width)
+                } action: { scrollBarWidth = $0 }
             }
             // Content that fits must feel static — no rubber-band stretch
             // on a panel that has nothing to scroll.
@@ -195,7 +201,7 @@ struct UsagePanelView: View {
             footer
         }
         // Wide enough that the breakdown grid never truncates model names.
-        .frame(width: 360)
+        .frame(width: 360 + scrollBarWidth)
         // On a tall enough screen the ScrollView's ideal height IS the
         // content height, so nothing changes; past the cap the popover
         // stops growing and the content scrolls instead of clipping.
@@ -271,6 +277,13 @@ struct UsagePanelView: View {
             LoginItemState.shared.refresh()
         }
     }
+
+    /// What a permanent scroll bar (a mouse, or System Settings) takes from the
+    /// content on a screen too short for it. The panel grows by that much, so
+    /// the content keeps the width every row is laid out for. Measured, never
+    /// asked of `NSScroller.preferredScrollerStyle`: on a Mac with no trackpad
+    /// that says "floating" at launch and corrects itself after the layout.
+    @State private var scrollBarWidth: CGFloat = 0
 
     /// The tallest the panel may grow on the screen it's on, with a little
     /// air; beyond it the content scrolls. Screens the panel has always fit

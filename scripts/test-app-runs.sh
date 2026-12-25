@@ -49,7 +49,8 @@ within 120 "$programs/AgentUsage" --demo-digest "$work/demo.json" --snapshot "$p
     fail "the app doesn't run, or didn't finish in two minutes (exit $?)"
 
 # A picture that is there can still be empty: one colour, or a bare ground
-# with nothing on it. The panel is 360pt wide, drawn at two pixels a point.
+# with nothing on it. The panel is drawn at two pixels a point: 360pt wide,
+# and a scroll bar wider on a small screen where bars always show (CI's).
 for name in panel-dark panel-light; do
     picture=$pictures/$name.png
     [ -s "$picture" ] || fail "the app ran and drew no $name.png"
@@ -67,7 +68,7 @@ rows = [data[start + row * stride:][:width * size] for row in range(height)]
 colours = {row[at:at + size] for row in rows for at in range(0, len(row), size)}
 drawn = sum(row != row[:size] * width for row in rows)
 print(f"{sys.argv[2]}: {width}x{height}, {len(colours)} colours, {drawn * 100 // height}% of its rows drawn on")
-sys.exit(not (width == 720 and height >= 1000 and len(colours) >= 200 and drawn * 4 >= height))
+sys.exit(not (720 <= width <= 800 and height >= 1000 and len(colours) >= 200 and drawn * 4 >= height))
 PY
 done
 echo "test-app-runs: the app and both tools run here; $(find "$pictures" -name '*.png' | wc -l | tr -d ' ') pictures drawn"
