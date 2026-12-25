@@ -641,6 +641,18 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
 
 ## Above and under the meters
 
+- THE ACCOUNT CHIPS NEVER WIDEN THE PANEL (2026-12-25, user-directed: shorten
+  the names, chosen over marks and letters only). `SegmentedPicker` gives
+  every chip the widest one's width and never shrinks, so a long nickname
+  pushed the whole panel off both edges. `AccountStrip.chips` keeps it while
+  it fits; when it doesn't, `AccountChips` gives each chip its own name's
+  width, and only when that is too wide are names cut: in the MIDDLE, the
+  widest first, a character at a time (core `NameShortening`), never to a
+  fixed length. A cut name is whole on hover, and always for VoiceOver.
+  `AccountChips` is an `NSSegmentedControl` because of VoiceOver: a SwiftUI
+  segmented picker passes `.help` on to its segments and drops
+  `.accessibilityLabel`, so the cut name would be read out. Two names can
+  still be cut to the same letters; the hover tells them apart.
 - `PromotionRows` (2026-12-24; on top since 2026-12-25, user-directed) puts
   the vendor's running promotions ("Up to 2x usage · ends Jan 4, 02:00") at
   the top of the account, above the limits they change: under its own header

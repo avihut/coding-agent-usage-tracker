@@ -292,7 +292,8 @@ are produced is in [MEASUREMENT.md](MEASUREMENT.md).
   crossing gets a red nub of its own ("unreachable" in the readout).
   Segmented pickers are built ONLY through the shared `SegmentedPicker`
   (Sources/AgentUsage/Components/SegmentedPicker.swift — mini/bare/semibold, one
-  place for the style; settings panes pass size: .regular). Hover-driven stats lines are fixed-height by
+  place for the style; settings panes pass size: .regular; the one exception is
+  the account chips when they don't fit, UI.md). Hover-driven stats lines are fixed-height by
   design — swapping text must never reflow the layout under the cursor —
   and today's cell/bar carries a subtle ring (grids only — the 7D bar's
   bold weekday label suffices). A Tokens|Cost segmented picker beside the
