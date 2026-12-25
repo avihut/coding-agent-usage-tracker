@@ -195,6 +195,9 @@ mod tests {
         let text = screen(golden(), 140, 40, NOW);
         assert!(text.contains("More usage and a gift · Claude"), "{text}");
         assert!(!text.contains("a.example"), "{text}");
+        // One that speaks of a reset says so in the writer's title.
+        assert!(text.contains("Claude announced a reset"), "{text}");
+        assert!(digest.notices.as_ref().expect("notices").indicator);
         let line = text
             .lines()
             .find(|line| line.contains("One more thing for you") && !line.contains("Claude"))

@@ -104,6 +104,12 @@ struct NoticeRow: View {
                     }
                 }
                 if let words = card.words {
+                    // Under a title of ours the headline is part of the quote.
+                    if card.note != nil {
+                        Text(verbatim: words.headline)
+                            .font(.caption2.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     VendorWordsText(words: words)
                 } else if let detail = card.detail, !detail.isEmpty {
                     Text(detail)
@@ -115,6 +121,13 @@ struct NoticeRow: View {
                 whenLine
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                // Below whose words those were: this line is the app's own.
+                if let note = card.note {
+                    Text(verbatim: note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !card.components.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(card.components.prefix(4), id: \.self) { name in

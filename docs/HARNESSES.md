@@ -764,7 +764,11 @@ grant ids have to be cut out before the response leaves `UsageClient`.
   a file, so Markdown marks, control and invisible characters and direction
   marks go, later line breaks become spaces, a letter keeps three accents at
   most (a pile is drawn over the lines above), and it is cut at a word with "…"
-  (80 characters for the headline, 400 in all). NOTHING READS IT.
+  (80 characters for the headline, 400 in all). NOTHING READS IT, but for
+  one yes or no: whether a word in it begins with "reset"
+  (`VendorWords.speaksOfReset`, 2026-12-25), which decides only that it is told
+  loudly ([NOTICES.md](NOTICES.md)). The check is on what is kept, so on what a
+  person can read.
 - `to` IS THE END OF THE AMOUNT, NOT OF WHAT ELSE IT BRINGS: the capture's offer
   announces a free reset that had to be used ten days before its `to`. So a
   face prints the end only beside a label that states an amount

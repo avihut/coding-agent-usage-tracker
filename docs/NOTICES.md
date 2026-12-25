@@ -152,6 +152,17 @@ indicator means, or touching the status poller's cadence.
   sentence has the end in its id
   (`promotion|<profile>|<start>|<end minute>`), so it can't hide behind one that
   began the same minute; given another end, it is told again.
+  ANNOUNCED RESETS ARE LOUD (2026-12-25, user-directed: "so I'll never miss
+  it"). Where the sentence speaks of a reset (`Notice.announcesReset`, one yes or
+  no), the `promotion` row isn't quiet, so it lights the dot, and its title is
+  ours: "Claude announced a reset". The panel then shows the headline too, the
+  sentence, whose words they are, and last, so that it isn't taken for theirs,
+  `NoticeCard.note`: "This app can't see whether you still have it." No date, amount, kind or count of ours. `promotionEnding` stays quiet.
+  Told once per sentence and account: the row keeps the keys of the sentences it
+  told (`toldResets`), so another sentence about a reset raises it again and one
+  that comes back doesn't, and an offer given another start inherits what a
+  person did with the old row. The exception is one withdrawn before anybody saw
+  it: back again, it is told.
   IDs: `promotion|<profile>|<start minute>`, so an extended offer isn't
   announced twice, and `promotionEnding|<profile>|<start>|<end minute>`, so an
   extension gets its own. The vendor's id is never read. With several

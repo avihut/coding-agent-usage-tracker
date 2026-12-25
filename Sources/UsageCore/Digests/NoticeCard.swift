@@ -57,6 +57,10 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     /// The vendor's own sentence behind the title (2026-12-25, additive); the
     /// title is then its headline and `detail` says whose words they are.
     public let words: VendorWords?
+    /// What the app itself can't tell about it, for the line after the
+    /// sentence (2026-12-25, additive). The title is then ours and the
+    /// sentence's headline is still to be shown.
+    public let note: String?
 
     /// THE dot rule: some pending notice is news the menu bar doesn't show
     /// yet.
@@ -67,7 +71,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         when: String, occurredAt: Date, endedAt: Date?, ongoing: Bool, dismissable: Bool,
         seen: Bool, ownsMenuBarSurface: Bool, url: String?, components: [String],
         meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil,
-        words: VendorWords? = nil
+        words: VendorWords? = nil, note: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -87,6 +91,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         self.profile = profile
         self.quiet = quiet
         self.words = words
+        self.note = note
     }
 }
 
@@ -127,8 +132,12 @@ public enum NoticePhrasing {
             ownsMenuBarSurface: notice.kindValue == .outage && notice.ongoing,
             url: notice.url, components: notice.components,
             meterLabel: notice.meterLabel, profile: notice.profileID,
-            quiet: notice.isPromotion ? true : nil, words: notice.words)
+            // A reset can be gone before anybody looks: that one is news.
+            quiet: notice.isPromotion && !notice.announcesReset ? true : nil,
+            words: notice.words, note: notice.announcesReset ? resetNote : nil)
     }
+
+    static let resetNote = "This app can't see whether you still have it."
 
     struct Words: Equatable {
         let title: String
@@ -191,7 +200,9 @@ public enum NoticePhrasing {
             // The vendor's headline can name more than one thing (an amount
             // and a reset), each with its own end: no date of ours beside it.
             return Words(
-                title: "\(notice.words?.headline ?? "") · \(serviceName)",
+                title: notice.announcesReset
+                    ? "\(serviceName) announced a reset"
+                    : "\(notice.words?.headline ?? "") · \(serviceName)",
                 detail: [accountLabel, notice.words?.source].compactMap(\.self)
                     .joined(separator: " · "),
                 when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))

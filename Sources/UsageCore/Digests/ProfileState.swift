@@ -343,7 +343,7 @@ public enum MeteringDigest {
                         : item.profile.map {
                             ProfileKey.make(providerID: providerID, profileID: $0)
                         },
-                    quiet: item.quiet)
+                    quiet: item.quiet, words: item.words, note: item.note)
             })
     }
 }

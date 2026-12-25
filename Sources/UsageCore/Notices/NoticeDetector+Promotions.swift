@@ -1,9 +1,10 @@
 import Foundation
 
 /// The vendor's promotions as notices: one while an offer is on, one shortly
-/// before it ends. Both are quiet (no menu bar dot) and leave by themselves
-/// when the offer is over. The first carries the vendor's own sentence; the
-/// second never does, because its date is the end of the amount alone.
+/// before it ends. Both leave by themselves when the offer is over, and both
+/// are quiet (no menu bar dot), unless the first one's sentence speaks of a
+/// reset. That one carries the vendor's own sentence; the second never does,
+/// because its date is the end of the amount alone.
 extension NoticeDetector {
     /// How long before its end an offer is "about to end": a day, or the
     /// last quarter of one shorter than four days.
@@ -34,6 +35,7 @@ extension NoticeDetector {
             current.formUnion([on, ending])
             // A version from before promotions titles the row with this.
             let subject = promotion.label ?? promotion.words?.headline
+            let reset = promotion.words?.resetKey
             if ledger.notice(id: on) != nil {
                 changed = ledger.update(id: on) {
                     $0.expiresAt = promotion.endsAt
@@ -43,7 +45,16 @@ extension NoticeDetector {
                     // before 2026-12-25, or a sentence added later): told
                     // again, once. What it says may be all there is about
                     // something free, and nobody has seen it.
-                    if $0.words == nil {
+                    var isNews = $0.words == nil
+                    // The same for a sentence about a reset: each is told
+                    // once, and again if the offer was withdrawn before
+                    // anybody saw it (a person's dismissal marks it seen).
+                    if let reset {
+                        let told = $0.toldResets ?? []
+                        isNews = isNews || !told.contains(reset) || $0.seenAt == nil
+                        if !told.contains(reset) { $0.toldResets = told + [reset] }
+                    }
+                    if isNews {
                         $0.dismissedAt = nil
                         $0.seenAt = nil
                     }
@@ -54,11 +65,21 @@ extension NoticeDetector {
             // First seen this late, an offer gets the one notice that
             // matters, and its sentence if it has one.
             if !isEnding || promotion.words != nil {
+                // An offer given another start is a new row; the reset it
+                // announces was told by the old one.
+                let teller = reset.flatMap { reset in
+                    ledger.notices.first {
+                        $0.profileIDOrDefault == profileID && $0.seenAt != nil
+                            && $0.toldResets?.contains(reset) == true
+                    }
+                }
                 changed = ledger.record(
                     Notice(
                         id: on, kind: Notice.Kind.promotion.rawValue, occurredAt: promotion.startsAt,
+                        seenAt: teller?.seenAt, dismissedAt: teller?.dismissedAt,
                         recordedAt: now, subject: subject, profileID: profileID,
-                        expiresAt: promotion.endsAt, words: promotion.words),
+                        expiresAt: promotion.endsAt, words: promotion.words,
+                        toldResets: reset.map { [$0] }),
                     now: now) || changed
             }
             if isEnding {

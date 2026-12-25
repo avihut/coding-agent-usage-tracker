@@ -223,6 +223,12 @@ Contents, by section:
   the end of what the caption names; print no date then.
   Same golden as the credit, with the offer's notice (`notices.items[].quiet`,
   additive: listed, but not counted by the dot; absent means it is).
+- `engine.announcedResets[]` (2026-12-25, additive): the sentences among those
+  that speak of a reset, each once: `key` (the same for the same sentence, for
+  telling it once per account) and `words`. No date: the app knows none. Absent
+  when there are none. Its notice has no `quiet`, and a `note`
+  (`notices.items[]`, additive): what the app can't tell, for the line after the
+  sentence; the title is then the app's and `words.headline` is still to be shown.
 - `models[]` — today's models, heaviest first: id, display name, ledger
   color (ModelColorMath — same math as the app's palette), tally, cost
   (null = unpriced).

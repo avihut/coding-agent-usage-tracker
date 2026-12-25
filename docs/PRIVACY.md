@@ -164,7 +164,8 @@ who is signed in now also looks there.
 - **What is never read.** The offer also carries an id tied to your account.
   The app has no field for it, so it can't be stored, shown or logged. And the
   app takes no date, amount or promise out of the sentence: it is there for you
-  to read. The other texts Claude Code keeps, such as its banners and letters,
+  to read. It only checks whether the sentence says "reset", so that it can tell
+  you about that one more clearly, and nothing else in it. The other texts Claude Code keeps, such as its banners and letters,
   are neither shown nor kept.
 - **What it costs.** No other file read, no request, nothing written to the
   agent's folder, and nothing sent anywhere.

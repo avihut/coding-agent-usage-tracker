@@ -224,6 +224,9 @@ public struct EngineStatus: Codable, Sendable, Equatable {
     /// The promotions running for this account (2026-12-24, additive);
     /// absent when there are none and from writers that predate it.
     public let promotions: [PromotionStatus]?
+    /// Those of them whose sentence speaks of a reset (2026-12-25, additive);
+    /// absent when none does.
+    public let announcedResets: [AnnouncedReset]?
 
     public init(
         providerID: String, serviceName: String, agentName: String, glyph: String,
@@ -270,6 +273,7 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         self.forecastProfile = forecastProfile
         self.promoCredit = promoCredit
         self.promotions = promotions
+        self.announcedResets = AnnouncedReset.among(promotions)
     }
 }
 

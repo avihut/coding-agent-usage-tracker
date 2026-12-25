@@ -439,7 +439,11 @@ Non-negotiable; flag rather than work around:
   most 400 characters, marked as Anthropic's words. The app reads no date,
   amount or promise out of it. The account-tied id is still never decoded.
   (That sentence: amendment 2026-12-25, user-directed; until then the text
-  was neither shown nor kept.) Read-only, no new destination,
+  was neither shown nor kept.) Of that sentence the app reads one thing
+  (amendment 2026-12-25, user-directed: "so I'll never miss it"): only whether
+  it speaks of a reset, so that the announcement is told loudly. No date,
+  amount, kind or count is read out of it, and no line, notice or reminder of
+  the app's own gives a last day for an announced reset. Read-only, no new destination,
   no other file read, no timer of its own, nothing sent anywhere. The privacy card
   names it on its own line.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —
