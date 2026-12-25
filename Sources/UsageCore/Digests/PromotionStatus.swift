@@ -9,7 +9,7 @@ public struct PromotionStatus: Codable, Sendable, Equatable {
     public let endsAt: Date
     /// "Up to 2x usage", else the sentence's headline
     public let caption: String
-    /// "ends Jan 4, 02:00", in the writer's time zone; empty when `endsAt`
+    /// "ends Jan 4, 13:00", in the writer's time zone; empty when `endsAt`
     /// isn't the end of anything the caption names.
     public let endsCaption: String
     /// The vendor's own sentence (2026-12-25, additive), absent without one.

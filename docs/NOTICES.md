@@ -89,7 +89,7 @@ alert.
   `seen`, `ownsMenuBarSurface`, `meterLabel`. Faces print verbatim; the
   ONE exception is the ongoing row's running clock ("Ongoing · N min"),
   which ticks locally like the incident banner's. Pinned by
-  NoticePhrasingTests (Jerusalem-offset fixture) and the golden.
+  NoticePhrasingTests (Auckland-offset fixture) and the golden.
 - MENU BAR RULE (`NoticesCard.indicator`, decided by the WRITER so app and
   TUI can't disagree): a pending notice with no surface of its own lights
   a white 6pt dot at the glyph's top-right (`StatusItemRenderer` `.indicator`
@@ -134,7 +134,7 @@ alert.
   spells "Limit reset · ~Fri 23:06 · from 30%"; the pointer taking the
   chart ends the pin.
 - PROMOTIONS (2026-12-24, user-directed: quiet, no badge): two kinds,
-  `promotion` ("Up to 2x usage · Claude", "Runs until Jan 4, 02:00.") and
+  `promotion` ("Up to 2x usage · Claude", "Runs until Jan 4, 13:00.") and
   `promotionEnding`, a day before the end or in the last quarter of an offer
   shorter than four days; first seen that late, an offer without a sentence
   gets only that one.

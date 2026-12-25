@@ -4,14 +4,14 @@ import Testing
 
 @Suite("Profile formatting")
 struct ProfileFormattingTests {
-    private let timeZone = TimeZone(identifier: "Asia/Jerusalem")!
+    private let timeZone = TimeZone(identifier: "Pacific/Auckland")!
     private let locale = Locale(identifier: "en_US_POSIX")
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         return calendar
     }
-    /// Saturday 2026-09-05 08:42 local.
+    /// Saturday 2026-09-05 17:42 local.
     private let now = FlexibleISO8601.date(from: "2026-09-05T05:42:00Z")!
 
     private func meter(_ rank: Int, label: String, resetsIn: TimeInterval?) -> Meter {
@@ -53,11 +53,11 @@ struct ProfileFormattingTests {
         ]
         #expect(UsageFormatting.accountStripCaption(
             meters: meters, predictions: [:], now: now, timeZone: timeZone, locale: locale)
-            == "S resets in 2h 10m · W resets Tue 08:42")
+            == "S resets in 2h 10m · W resets Tue 17:42")
         #expect(UsageFormatting.accountStripCaption(
             meters: meters, predictions: ["Weekly": prediction(exhaustsIn: 26 * 3600)],
             now: now, timeZone: timeZone, locale: locale)
-            == "S resets in 2h 10m · W runs out Sun 10:42")
+            == "S resets in 2h 10m · W runs out Sun 19:42")
         #expect(UsageFormatting.accountStripCaption(
             meters: [meter(0, label: "Session", resetsIn: nil)], predictions: [:], now: now) == nil)
         #expect(UsageFormatting.accountStripCaption(meters: [], predictions: [:], now: now) == nil)
@@ -71,12 +71,12 @@ struct ProfileFormattingTests {
                 fetchedAt: fetched.map { now.addingTimeInterval($0) }, now: now,
                 calendar: calendar, timeZone: timeZone, locale: locale)
         }
-        #expect(line(12 * 60) == "Active · last used 12 min ago · Updated 08:02")
-        #expect(line(30) == "Active · last used just now · Updated 08:02")
-        #expect(line(3 * 3600) == "Quiet · last used 3 hr ago · Updated 08:02")
-        #expect(line(36 * 3600) == "Quiet · last used yesterday · Updated 08:02")
-        #expect(line(3 * 86400) == "Quiet · last used 3 days ago · Updated 08:02")
-        #expect(line(34 * 86400) == "Dormant · last used Aug 2 · Updated 08:02")
+        #expect(line(12 * 60) == "Active · last used 12 min ago · Updated 17:02")
+        #expect(line(30) == "Active · last used just now · Updated 17:02")
+        #expect(line(3 * 3600) == "Quiet · last used 3 hr ago · Updated 17:02")
+        #expect(line(36 * 3600) == "Quiet · last used yesterday · Updated 17:02")
+        #expect(line(3 * 86400) == "Quiet · last used 3 days ago · Updated 17:02")
+        #expect(line(34 * 86400) == "Dormant · last used Aug 2 · Updated 17:02")
         #expect(line(nil, fetched: nil) == "No sessions yet")
         #expect(line(5 * 60, fetched: nil) == "Active · last used 5 min ago")
     }
@@ -86,7 +86,7 @@ struct ProfileFormattingTests {
 struct ProfileFoundPhrasingTests {
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Jerusalem")!
+        calendar.timeZone = TimeZone(identifier: "Pacific/Auckland")!
         return calendar
     }()
     private let locale = Locale(identifier: "en_US_POSIX")
@@ -103,7 +103,7 @@ struct ProfileFoundPhrasingTests {
             notice, serviceName: "Claude", now: now, calendar: calendar, locale: locale)
         #expect(words.title == "Another Claude account")
         #expect(words.detail == "p@example.com · ~/.claude-personal — add it in Settings → Accounts to meter it.")
-        #expect(words.when == "08:04")
+        #expect(words.when == "17:04")
 
         let card = NoticePhrasing.card(notice, serviceName: "Claude", now: now, calendar: calendar, locale: locale)
         #expect(card.severity == nil)

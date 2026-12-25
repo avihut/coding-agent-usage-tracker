@@ -274,7 +274,7 @@ Mac its view IS that account's, so 28 applies there too.
   is the digest's whole `engine.savedResets`, `--raw` is kind, count, end and
   availability as TSV (`--header`, `--unix`). Takes `--account`. Always exit 0.
 - `promotions` (2026-12-24): the vendor's offers running for the account, one a
-  line: "Up to 2x usage · ends Jan 4, 02:00". None prints nothing and exits 0.
+  line: "Up to 2x usage · ends Jan 4, 13:00". None prints nothing and exits 0.
   A list like `limits`, so no fields: `--json` is an array (`[]` for none),
   `--raw` is label, start and end as TSV (`--header`, `--unix`). An offer known
   only by the vendor's sentence prints that sentence's headline without an end,

@@ -25,7 +25,7 @@ struct GeminiQuotaDayTests {
     /// on 17 August 2026, read a second before it and a second after. The
     /// host's zone never enters.
     @Test("another zone's midnight is not a reset; Los Angeles's is", arguments: [
-        ("Asia/Jerusalem", "2026-08-16T21:00:00Z", 50),
+        ("Pacific/Auckland", "2026-08-16T12:00:00Z", 50),
         ("UTC", "2026-08-17T00:00:00Z", 50),
         ("America/Los_Angeles", "2026-08-17T07:00:00Z", 0),
     ])
@@ -79,24 +79,24 @@ struct GeminiQuotaDayTests {
         #expect(try #require(after.resetsAt) > end)
     }
 
-    /// Ten minutes either side of midnight in Jerusalem: one Pacific day to
+    /// Ten minutes either side of midnight in Auckland: one Pacific day to
     /// the meter, two days to the heatmap, and one prompt for "today".
     @Test("the heatmap and today's totals stay on local days")
     func activityStaysLocal() throws {
-        var jerusalem = Calendar(identifier: .gregorian)
-        jerusalem.timeZone = try #require(TimeZone(identifier: "Asia/Jerusalem"))
-        let midnight = try Self.date("2026-08-16T21:00:00Z")
+        var auckland = Calendar(identifier: .gregorian)
+        auckland.timeZone = try #require(TimeZone(identifier: "Pacific/Auckland"))
+        let midnight = try Self.date("2026-08-16T12:00:00Z")
         let now = midnight.addingTimeInterval(660)
         let prompts = [midnight.addingTimeInterval(-600), midnight.addingTimeInterval(600)]
         let fixture = try GeminiFixture()
         defer { fixture.tearDown() }
         try fixture.writeLog(prompts: prompts)
 
-        let days = GeminiTraces.promptDays(root: fixture.root, calendar: jerusalem)
-        #expect(days == [jerusalem.startOfDay(for: prompts[0]): 1, midnight: 1])
+        let days = GeminiTraces.promptDays(root: fixture.root, calendar: auckland)
+        #expect(days == [auckland.startOfDay(for: prompts[0]): 1, midnight: 1])
         let today = LiveStateBuilder.activity(
             ActivityMerge.merge(transcripts: [], prompts: days), timeline: [],
-            pricing: GeminiProvider().bundledRates, now: now, calendar: jerusalem, rows: { _ in [] })
+            pricing: GeminiProvider().bundledRates, now: now, calendar: auckland, rows: { _ in [] })
         #expect(today.rollup.todayPrompts == 1)
         #expect(try Self.meter(prompts: prompts, now: now).percent == 20)
 

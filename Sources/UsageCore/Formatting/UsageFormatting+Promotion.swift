@@ -15,7 +15,7 @@ extension UsageFormatting {
         label.firstMatch(of: /\d\s?[x×]$/.ignoresCase()) == nil ? label : "\(label) usage"
     }
 
-    /// "ends Jan 4, 02:00". Date and time however near: an offer ends at an
+    /// "ends Jan 4, 13:00". Date and time however near: an offer ends at an
     /// hour, and a phrase that names its day can't go stale in a digest.
     public static func promotionEndsText(
         _ endsAt: Date, timeZone: TimeZone = .current, locale: Locale = .current
