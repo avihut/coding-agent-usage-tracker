@@ -746,12 +746,29 @@ grant ids have to be cut out before the response leaves `UsageClient`.
   reads both the sign-in and the offers in ONE pass
   (`AccountIdentitySource.currentRecord()`); no read or timer of its own.
 - RECOGNISED BY SHAPE (`ClaudePromotions`), because the entry's code name
-  changes: `from` + `to` + `label`, dates in order and at most 92 days apart,
-  a label of one plain line up to 24 characters with no link, and either an
-  amount in it ("2x", "50%") or a banner list that isn't empty. The capture
-  (`real-2026-12-24-promotion.json`, ids made up) holds two dated look-alikes
-  that must not match: the snow has no label, the holiday letter no `to`.
-  Shown as `partialLabel` ("Up to 2x"), the more careful claim.
+  changes: `from` + `to`, in order and at most 92 days apart, and then either
+  - a `label` of one plain line up to 24 characters with no link, that has an
+    amount in it ("2x", "50%") or stands beside a banner list that isn't
+    empty; or
+  - a `notice` of three words or more (2026-12-25), so that something announced
+    without a "2x" is not passed over. Such an offer has no label. KNOWN AND
+    ACCEPTED: a dated `notice` that is no offer matches too. Nothing reads the
+    text to tell, and missing a gift is the worse mistake. So nothing of ours
+    calls it an offer: it is the headline, whose words they are, and no date.
+  The capture (`real-2026-12-24-promotion.json`, ids made up) holds two dated
+  look-alikes that must not match: the snow has neither a label nor a `notice`,
+  the holiday letter no `to`. Shown as `partialLabel` ("Up to 2x"), the more
+  careful claim.
+- THE SENTENCE (`VendorWords`, 2026-12-25) is that `notice`, word for word: the
+  first line is the headline, the rest its text. It comes from a server through
+  a file, so Markdown marks, control and invisible characters and direction
+  marks go, later line breaks become spaces, a letter keeps three accents at
+  most (a pile is drawn over the lines above), and it is cut at a word with "…"
+  (80 characters for the headline, 400 in all). NOTHING READS IT.
+- `to` IS THE END OF THE AMOUNT, NOT OF WHAT ELSE IT BRINGS: the capture's offer
+  announces a free reset that had to be used ten days before its `to`. So a
+  face prints the end only beside a label that states an amount
+  (`Promotion.tellsEnd`), and an offer without one never "ends soon".
 - UNDOCUMENTED: absent, malformed or renamed is "none", never an error, and
   never costs the sign-in.
 - THREE THINGS, THREE RULES (`UsageEngine+Promotions`). The ROW needs a cache
@@ -762,7 +779,9 @@ grant ids have to be cut out before the response leaves `UsageClient`.
   2; `ClaudePromotions.multiplier`, nil unless plain), go to the account's
   `promotions.json` from any cache of this sign-in, however old, because the
   forecast needs them for as long as those days' samples are kept ([MEASUREMENT.md](MEASUREMENT.md)). An
-  offer can also be pulled early, by moving its end or by dropping its entry:
+  offer known only by its sentence leaves no dates there: nothing says it
+  changes how the limits count.
+  An offer can also be pulled early, by moving its end or by dropping its entry:
   a cache recent enough for the notices that no longer lists a running offer
   ends its span at that cache's time, and an older one ends nothing. If the
   entry returns, the start matches and the end is put back.

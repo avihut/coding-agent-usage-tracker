@@ -43,7 +43,8 @@ levels read 38 minutes ago, cache-served with the typed error, no forecast.
 `--credit` gives the Claude Code account a promotional credit: $75 of $100
 left, sixteen days to go (2026-12-24).
 `--promotion` runs a vendor offer on it: "Up to 2x", three days in, eleven to
-go, with its quiet notice (2026-12-24).
+go, with its quiet notice (2026-12-24) and an invented sentence in the
+vendor's name (2026-12-25).
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
 
@@ -645,6 +646,13 @@ def build(now, several=False, with_antigravity=False, scanning=False,
         claude["engine"]["promotions"] = [{
             "label": "Up to 2x", "startsAt": stamp(starts), "endsAt": stamp(ends),
             "caption": "Up to 2x usage", "endsCaption": f"ends {at}"}]
+        soon = (now + timedelta(days=4)).astimezone()
+        words = {
+            "headline": "2x usage and a free reset", "source": "Anthropic's words, from Claude Code",
+            "text": f"As a thank-you, you get up to 2x usage until {ends.astimezone():%b} {ends.astimezone().day}, "
+                    f"plus a limit reset to use by {soon:%b} {soon.day} at a.example/reset. "
+                    "Usage limits and terms apply: a.example/2x-terms"}
+        claude["engine"]["promotions"][0]["words"] = words
     codex = face(
         now, rng, sections["codex"], models=CODEX_MODELS, titles=CODEX_SESSIONS,
         typical=9e6, engine={},
@@ -668,7 +676,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
     if promotion:
         quiet = {"indicator": False, "pendingCount": 1, "items": [{
             "id": "promotion|default|0", "kind": "promotion",
-            "title": "Up to 2x usage · Claude", "detail": ("dev@example.com · " if several else "") + f"Runs until {at}.",
+            "title": words["headline"] + " · Claude", "words": words,
+            "detail": ("dev@example.com · " if several else "") + words["source"],
             "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
             "ongoing": False, "dismissable": True, "seen": False, "quiet": True,
             "ownsMenuBarSurface": False, "components": [], "profile": "default"}]}

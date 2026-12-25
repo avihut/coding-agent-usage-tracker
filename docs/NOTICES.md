@@ -135,7 +135,23 @@ indicator means, or touching the status poller's cadence.
 - PROMOTIONS (2026-12-24, user-directed: quiet, no badge): two kinds,
   `promotion` ("Up to 2x usage · Claude", "Runs until Jan 4, 02:00.") and
   `promotionEnding`, a day before the end or in the last quarter of an offer
-  shorter than four days; first seen that late, an offer gets only that one.
+  shorter than four days; first seen that late, an offer without a sentence
+  gets only that one.
+  THE VENDOR'S SENTENCE (`NoticeCard.words`, 2026-12-25, user-directed; how it
+  is made plain: [HARNESSES.md](HARNESSES.md)). Where an offer has one, its
+  headline is the title of the `promotion` row, `detail` says whose words they
+  are, and the panel shows the text in quotes. NO DATE OF OURS stands in that
+  row: the headline can name a reset, whose last day isn't the offer's.
+  `promotionEnding` is about the amount alone, so it never carries the sentence.
+  TOLD AGAIN ONCE: a row recorded without a sentence (by an app from before
+  2026-12-25, say) comes back, dismissed or not, when one arrives, because
+  nobody has seen what it says. After that a dismissal holds, also when the
+  sentence is edited. (An older version that takes over the file for a while
+  drops the sentence, and then it is told once more.) The arrow on the offer's
+  line opens it at any time ([UI.md](UI.md)). An offer known only by its
+  sentence has the end in its id
+  (`promotion|<profile>|<start>|<end minute>`), so it can't hide behind one that
+  began the same minute; given another end, it is told again.
   IDs: `promotion|<profile>|<start minute>`, so an extended offer isn't
   announced twice, and `promotionEnding|<profile>|<start>|<end minute>`, so an
   extension gets its own. The vendor's id is never read. With several

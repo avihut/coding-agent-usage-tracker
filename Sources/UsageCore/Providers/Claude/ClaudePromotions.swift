@@ -6,7 +6,14 @@ import Foundation
 /// is recognised by its SHAPE and its name is never looked at. Anything
 /// absent, malformed or renamed reads as "no promotion", never as an error.
 ///
-/// Only the four fields in `Entry` are decoded. An offer also carries an id
+/// TWO SHAPES. Both have a `from` and a `to`, in order and at most
+/// `longestOffer` apart, and then
+/// - a short plain `label` that states an amount, or stands beside a banner; or
+/// - a `notice`: a sentence of three words or more (`VendorWords`). It counts
+///   without a label, because something free may be announced that way.
+/// The snow has two dates and neither; the letter has no `to`.
+///
+/// Only the five fields in `Entry` are decoded. An offer also carries an id
 /// tied to the account: it has no property here on purpose, so it can't
 /// reach the digest, a file or a log.
 struct ClaudePromotions: Decodable {
@@ -23,7 +30,7 @@ struct ClaudePromotions: Decodable {
         promotions = flags.allKeys
             .compactMap { try? flags.decode(Entry.self, forKey: $0) }
             .compactMap { $0.promotion(hasBanner: hasBanner) }
-            .sorted { ($0.startsAt, $0.endsAt, $0.label) < ($1.startsAt, $1.endsAt, $1.label) }
+            .sorted { ($0.startsAt, $0.endsAt, $0.caption) < ($1.startsAt, $1.endsAt, $1.caption) }
     }
 
     private struct FlagKey: CodingKey {
@@ -35,37 +42,46 @@ struct ClaudePromotions: Decodable {
     }
 
     private struct Entry: Decodable {
-        /// All three together are what makes an entry an offer: the banner
-        /// animation has no label, the holiday letter no `to`.
         let from: String
         let to: String
-        let label: String
+        let label: String?
         let partialLabel: String?
+        let notice: String?
 
-        private enum CodingKeys: String, CodingKey { case from, to, label, partialLabel }
+        private enum CodingKeys: String, CodingKey { case from, to, label, partialLabel, notice }
 
         init(from decoder: any Decoder) throws {
             let entry = try decoder.container(keyedBy: CodingKeys.self)
             from = try entry.decode(String.self, forKey: .from)
             to = try entry.decode(String.self, forKey: .to)
-            label = try entry.decode(String.self, forKey: .label)
+            label = try? entry.decode(String.self, forKey: .label)
             partialLabel = try? entry.decode(String.self, forKey: .partialLabel)
+            notice = try? entry.decode(String.self, forKey: .notice)
         }
 
         func promotion(hasBanner: Bool) -> Promotion? {
             guard let startsAt = FlexibleISO8601.date(from: from),
                   let endsAt = FlexibleISO8601.date(from: to),
                   endsAt > startsAt,
-                  endsAt.timeIntervalSince(startsAt) <= ClaudePromotions.longestOffer,
-                  let label = ClaudePromotions.plain(label),
-                  hasBanner || ClaudePromotions.statesAnAmount(label)
+                  endsAt.timeIntervalSince(startsAt) <= ClaudePromotions.longestOffer
             else { return nil }
+            let words = notice.flatMap {
+                VendorWords(untrusted: $0, source: "Anthropic's words, from Claude Code")
+            }
+            guard let label = label.flatMap(ClaudePromotions.plain),
+                  hasBanner || ClaudePromotions.statesAnAmount(label)
+            else {
+                return words.map {
+                    Promotion(label: nil, startsAt: startsAt, endsAt: endsAt, words: $0)
+                }
+            }
             // "Up to 2x" is the more careful claim of the two.
+            let partial = partialLabel.flatMap(ClaudePromotions.plain)
+            let shown = partial ?? label
             return Promotion(
-                label: partialLabel.flatMap(ClaudePromotions.plain) ?? label,
-                startsAt: startsAt, endsAt: endsAt,
-                multiplier: ClaudePromotions.multiplier(
-                    [label, partialLabel.flatMap(ClaudePromotions.plain)].compactMap { $0 }))
+                label: shown, startsAt: startsAt, endsAt: endsAt,
+                multiplier: ClaudePromotions.multiplier([label, partial].compactMap { $0 }),
+                tellsEnd: ClaudePromotions.statesAnAmount(shown), words: words)
         }
     }
 

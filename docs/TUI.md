@@ -48,7 +48,9 @@ switches to the focused account and back. The header always shows the
 focused account's limits — limits never add up. Under the
 meters come the credit lines (`ui/extras.rs`): paid credits, a promotional
 credit, which drops its "of $100" in a narrow column, then the vendor's
-running promotions. The last two give their rows up rather than cost the
+running promotions. One known only by the vendor's sentence shows that
+sentence's headline; the rest of it is in the panel and in `usage-cli
+promotions --json`. The last two give their rows up rather than cost the
 pane a section. Under All agents the
 table is the agent ▸ model outline (`ALL AGENTS · 7D`, or `AGENTS · 7D`
 where the longer title would push the column labels out): every agent

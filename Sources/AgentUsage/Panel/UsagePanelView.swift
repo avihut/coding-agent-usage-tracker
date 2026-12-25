@@ -650,6 +650,9 @@ struct UsagePanelView: View {
                 Text("Loading…").font(.callout).foregroundStyle(.secondary)
             }
         case .live(let snapshot), .cached(let snapshot, _):
+            PromotionRows(
+                promotions: owner.promotions,
+                onOpen: owner.provider.links.usageSettings.map { url in { NSWorkspace.shared.open(url) } })
             ForEach(snapshot.meters) { meter in
                 MeterRow(
                     meter: meter,
@@ -666,7 +669,7 @@ struct UsagePanelView: View {
             if snapshot.meters.isEmpty {
                 Text("No limits reported").font(.callout).foregroundStyle(.secondary)
             }
-            CreditRows(snapshot: snapshot, promotions: owner.promotions, divided: profileID == nil)
+            CreditRows(snapshot: snapshot, divided: profileID == nil)
         case .unavailable:
             EmptyView() // the account's error lines already say why
         }

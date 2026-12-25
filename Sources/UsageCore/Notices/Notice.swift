@@ -81,6 +81,8 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     /// When the notice stops being true and leaves by itself — a promotion's
     /// end. Nil for everything a person has to dismiss.
     public var expiresAt: Date?
+    /// The vendor's own sentence about a promotion (2026-12-25).
+    public var words: VendorWords?
 
     public init(
         id: String, kind: String, occurredAt: Date, endedAt: Date? = nil,
@@ -89,7 +91,7 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         subject: String? = nil, impact: String? = nil, phase: String? = nil,
         message: String? = nil, components: [String] = [], url: String? = nil,
         meterLabel: String? = nil, fromPercent: Int? = nil, profileID: String? = nil,
-        expiresAt: Date? = nil
+        expiresAt: Date? = nil, words: VendorWords? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -110,6 +112,7 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         self.fromPercent = fromPercent
         self.profileID = profileID
         self.expiresAt = expiresAt
+        self.words = words
     }
 
     public var kindValue: Kind? { Kind(rawValue: kind) }
@@ -146,6 +149,16 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     /// extended doesn't announce itself twice.
     public static func promotionID(profileID: String, startsAt: Date) -> String {
         "promotion|\(profileID)|\(Int(startsAt.timeIntervalSince1970) / 60 * 60)"
+    }
+
+    /// An offer known only by its sentence. Not the id above: it may start at
+    /// the same minute as one with a label. Its end is in here because it is
+    /// all that tells two of them apart.
+    public static func announcementID(
+        profileID: String, startsAt: Date, endsAt: Date
+    ) -> String {
+        "promotion|\(profileID)|\(Int(startsAt.timeIntervalSince1970) / 60 * 60)"
+            + "|\(Int(endsAt.timeIntervalSince1970) / 60 * 60)"
     }
 
     /// "About to end" is about one particular end, so an extension gets its

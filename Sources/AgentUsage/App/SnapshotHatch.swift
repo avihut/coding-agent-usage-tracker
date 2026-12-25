@@ -98,6 +98,13 @@ extension AppDelegate {
                 canOpen: { store.provider.noticeDestination(for: $0) != nil }, onOpen: { _ in })
             write(ImageRenderer(content: section.padding(14).frame(width: 360)), "notices.png")
         }
+        // An offer's own sentence, opened from its line.
+        if store.promotions.contains(where: { $0.words != nil }) {
+            write(
+                ImageRenderer(content: PromotionRows(promotions: store.promotions, opened: true)
+                    .padding(14).frame(width: 360)),
+                "offer-words.png")
+        }
         // The account strip, both selector forms — the panel can't be
         // rendered whole (ImageRenderer leaves a ScrollView's content
         // blank), and with `--fake-profiles` this is the only way to see

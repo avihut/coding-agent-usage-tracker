@@ -82,7 +82,28 @@
             "components" : [
 
             ],
-            "detail" : "ab12cd34@example.com · Runs until Jan 4, 00:00.",
+            "detail" : "ab12cd34@example.com · Anthropic's words, from Claude Code",
+            "dismissable" : true,
+            "id" : "promotion|ab12cd34|1797966000|1799020800",
+            "kind" : "promotion",
+            "occurredAt" : "2026-12-22T19:00:00Z",
+            "ongoing" : false,
+            "ownsMenuBarSurface" : false,
+            "profile" : "ab12cd34",
+            "quiet" : true,
+            "seen" : false,
+            "title" : "One more thing for you · Claude",
+            "when" : "Tue 19:00",
+            "words" : {
+              "headline" : "One more thing for you",
+              "source" : "Anthropic's words, from Claude Code"
+            }
+          },
+          {
+            "components" : [
+
+            ],
+            "detail" : "ab12cd34@example.com · Anthropic's words, from Claude Code",
             "dismissable" : true,
             "id" : "promotion|ab12cd34|1797879600",
             "kind" : "promotion",
@@ -92,11 +113,16 @@
             "profile" : "ab12cd34",
             "quiet" : true,
             "seen" : false,
-            "title" : "Up to 2x usage · Claude",
-            "when" : "Mon 19:00"
+            "title" : "More usage and a gift · Claude",
+            "when" : "Mon 19:00",
+            "words" : {
+              "headline" : "More usage and a gift",
+              "source" : "Anthropic's words, from Claude Code",
+              "text" : "You get up to 2x usage, plus something to use by Dec 28 at a.example\/gift."
+            }
           }
         ],
-        "pendingCount" : 1
+        "pendingCount" : 2
       },
       "outages" : [
 
@@ -194,7 +220,28 @@
         "components" : [
 
         ],
-        "detail" : "ab12cd34@example.com · Runs until Jan 4, 00:00.",
+        "detail" : "ab12cd34@example.com · Anthropic's words, from Claude Code",
+        "dismissable" : true,
+        "id" : "promotion|ab12cd34|1797966000|1799020800",
+        "kind" : "promotion",
+        "occurredAt" : "2026-12-22T19:00:00Z",
+        "ongoing" : false,
+        "ownsMenuBarSurface" : false,
+        "profile" : "ab12cd34",
+        "quiet" : true,
+        "seen" : false,
+        "title" : "One more thing for you · Claude",
+        "when" : "Tue 19:00",
+        "words" : {
+          "headline" : "One more thing for you",
+          "source" : "Anthropic's words, from Claude Code"
+        }
+      },
+      {
+        "components" : [
+
+        ],
+        "detail" : "ab12cd34@example.com · Anthropic's words, from Claude Code",
         "dismissable" : true,
         "id" : "promotion|ab12cd34|1797879600",
         "kind" : "promotion",
@@ -204,11 +251,16 @@
         "profile" : "ab12cd34",
         "quiet" : true,
         "seen" : false,
-        "title" : "Up to 2x usage · Claude",
-        "when" : "Mon 19:00"
+        "title" : "More usage and a gift · Claude",
+        "when" : "Mon 19:00",
+        "words" : {
+          "headline" : "More usage and a gift",
+          "source" : "Anthropic's words, from Claude Code",
+          "text" : "You get up to 2x usage, plus something to use by Dec 28 at a.example\/gift."
+        }
       }
     ],
-    "pendingCount" : 1
+    "pendingCount" : 2
   },
   "outages" : [
 
@@ -369,7 +421,23 @@
             "endsAt" : "2027-01-04T00:00:00Z",
             "endsCaption" : "ends Jan 4, 00:00",
             "label" : "Up to 2x",
-            "startsAt" : "2026-12-21T19:00:00Z"
+            "startsAt" : "2026-12-21T19:00:00Z",
+            "words" : {
+              "headline" : "More usage and a gift",
+              "source" : "Anthropic's words, from Claude Code",
+              "text" : "You get up to 2x usage, plus something to use by Dec 28 at a.example\/gift."
+            }
+          },
+          {
+            "caption" : "One more thing for you",
+            "endsAt" : "2027-01-04T00:00:00Z",
+            "endsCaption" : "",
+            "label" : "",
+            "startsAt" : "2026-12-22T19:00:00Z",
+            "words" : {
+              "headline" : "One more thing for you",
+              "source" : "Anthropic's words, from Claude Code"
+            }
           }
         ],
         "providerID" : "claude",
