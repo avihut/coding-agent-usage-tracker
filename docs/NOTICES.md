@@ -278,8 +278,8 @@ alert.
   sign-in, not the notice's id. It is forgotten once the announcement has been
   gone for a day, counted from the first digest without it (a closed app counts
   too): the same words after that are a later offer, and told. A shorter gap
-  never tells twice. An announcement made while the
-  app was closed is told when it opens, because its notice is still pending then.
+  never tells twice. An announcement made while the app was closed is told when
+  it opens, because its notice is still pending then.
 - GONE FROM THE PANEL, GONE FROM NOTIFICATION CENTER: dismissed, or withdrawn by
   the vendor. A digest that says nothing about notices takes nothing back.
 - TELLING TWICE BEATS NOT TELLING: a lost `alerts.json` tells again, a refused or

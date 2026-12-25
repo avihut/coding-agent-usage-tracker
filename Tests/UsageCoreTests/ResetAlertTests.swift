@@ -310,19 +310,30 @@ struct ResetAlertTests {
     func input() throws {
         var ledger = NoticeLedger()
         let now = PromotionTests.now
-        for profile in ["default", "ab12cd34"] {
+        func announce(to profile: String, signedIn account: String) {
             NoticeDetector.apply(
                 promotions: [Promotion(
                     label: "Up to 2x", startsAt: PromotionTests.offer.startsAt,
                     endsAt: PromotionTests.offer.endsAt, words: gift)],
-                now: now, into: &ledger, profileID: profile)
+                account: account, now: now, into: &ledger, profileID: profile)
         }
+        announce(to: "default", signedIn: "one")
+        announce(to: "ab12cd34", signedIn: "two")
         func card() -> NoticesCard {
             NoticePhrasing.card(pending: ledger.pending, serviceName: "Claude", now: now)
         }
         #expect(card().announcements(to: "default").map(\.words) == [gift])
         #expect(card().announcements(to: "ab12cd34").count == 1)
         #expect(card().announcements(to: "ef56ab78").isEmpty)
+
+        // Somebody else signs in to the same home: a reset of their own.
+        let first = card().announcements(to: "default").map(\.key)
+        announce(to: "default", signedIn: "one")
+        #expect(card().announcements(to: "default").map(\.key) == first)
+        announce(to: "default", signedIn: "three")
+        let second = card().announcements(to: "default").map(\.key)
+        #expect(first.count == 1 && second.count == 1 && first != second)
+
         ledger.dismissAll(at: now)
         #expect(card().announcements(to: "default").isEmpty)
 

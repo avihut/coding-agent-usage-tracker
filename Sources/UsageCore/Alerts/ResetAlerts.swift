@@ -41,8 +41,7 @@ extension NoticesCard {
     /// withdrawn is no longer in the card.
     public func announcements(to account: String) -> [Announcement] {
         items.compactMap { item in
-            guard item.profile == account, item.note != nil, let words = item.words,
-                  let key = words.resetKey
+            guard item.profile == account, let key = item.resetKey, let words = item.words
             else { return nil }
             return Announcement(key: key, words: words)
         }
