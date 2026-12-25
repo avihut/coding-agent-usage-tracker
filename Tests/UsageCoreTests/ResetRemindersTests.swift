@@ -134,12 +134,12 @@ struct ResetRemindersTests {
             .map(\.text)
     }
 
-    private let promise = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends, even while Agent Usage is closed."
+    private let promise = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. These reminders come even while Agent Usage is closed."
 
     @Test("no line promises a reminder without all three yeses")
     func promises() {
         #expect(lines([.init(name: "Client work", isOn: true)]) == [
-            "You hear of each new reset, and again 3 days, 1 day and 3 hours before it ends, even while Agent Usage is closed.",
+            "You hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. These reminders come even while Agent Usage is closed.",
         ])
         #expect(lines([.init(name: "Client work", isOn: true)], isSending: false)
             == ["With alerts on and allowed by macOS, \(promise)"])

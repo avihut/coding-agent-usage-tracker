@@ -33,7 +33,7 @@ public enum AlertsPhrasing {
         let isMixed = !on.isEmpty && !off.isEmpty
         var lines: [Line] = []
         if !on.isEmpty {
-            let what = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends, even while \(app) is closed."
+            let what = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. These reminders come even while \(app) is closed."
             lines.append(Line(
                 text: sentence(
                     isSending ? what : "with alerts on and allowed by macOS, \(what)", about: isMixed ? on : []),
