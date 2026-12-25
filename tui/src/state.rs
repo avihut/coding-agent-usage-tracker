@@ -2,6 +2,7 @@
 //! freshness, and the one-line reply channel for socket commands.
 
 use crate::digest::{ActivityRollup, AllAgentsState, LiveState, ProfileState};
+use crate::meter::MeterName;
 use ratatui::layout::Rect;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,8 +38,9 @@ pub fn look() -> &'static Look {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Surface {
     Dashboard,
-    /// A meter's chart, by index into `digest.meters`.
-    Meter(usize),
+    /// A meter's chart. It stays with its limit, wherever that is in
+    /// `digest.meters` and even while it isn't there.
+    Meter(MeterName),
     /// One day's drill, by its digest dayKey ("2026-08-16").
     Day(String),
 }
@@ -478,7 +480,7 @@ pub struct App {
     /// END of `meter::view(...).points`, never the whole series — the
     /// cursor must not reach a sample the span isn't drawing).
     pub scrub: Option<usize>,
-    /// Each meter's span and zoom rung, by meter id. The app persists these
+    /// Each meter's span and zoom rung, by its label. The app persists these
     /// per meter; the pane holds no store of its own, so they live for the
     /// run and start where the app's fresh defaults do.
     pub meter_span: HashMap<String, (crate::meter::Span, usize)>,
@@ -510,6 +512,8 @@ pub struct App {
     pub drawn_notices: Vec<String>,
     /// The last `X`, or its answer.
     pub dismissed_at: Option<Instant>,
+    /// `n` left a chart for the first notice, whose row the next frame draws.
+    pub to_first_notice: bool,
 }
 
 impl App {
@@ -546,6 +550,7 @@ impl App {
             hits: HitMap::default(),
             drawn_notices: Vec::new(),
             dismissed_at: None,
+            to_first_notice: false,
         };
         app.reload();
         app
@@ -605,12 +610,24 @@ impl App {
     /// state (history, at the meter's native scale) until `s`/`z` say
     /// otherwise.
     pub fn meter_view(&self, meter: &crate::digest::LiveMeter) -> (crate::meter::Span, usize) {
-        self.meter_span.get(&meter.id).copied().unwrap_or_else(|| {
-            (
-                crate::meter::Span::default(),
-                crate::meter::default_rung(meter),
-            )
-        })
+        self.meter_span
+            .get(&meter.label)
+            .copied()
+            .unwrap_or_else(|| {
+                (
+                    crate::meter::Span::default(),
+                    crate::meter::default_rung(meter),
+                )
+            })
+    }
+
+    /// Opens the chart of the limit at this place in the list.
+    pub fn open_meter(&mut self, place: usize) {
+        let digest = self.digest.as_ref();
+        if let Some(name) = digest.and_then(|digest| MeterName::at(&digest.meters, place)) {
+            self.surface = Surface::Meter(name);
+            self.scrub = None;
+        }
     }
 
     /// Stat + reload when the publisher rewrote the file. Returns true when
@@ -645,15 +662,21 @@ impl App {
 
     /// A freshly decoded digest takes over. When it focuses a different
     /// account than the last one did (a key here, a click in the menu bar,
-    /// or activity), every open surface, cursor and page still indexes the
+    /// or activity), every open surface, cursor and page is still about the
     /// old account's data, so the pane goes back to the dashboard rather
-    /// than show the new account's meter at the old one's position.
+    /// than show the new account's meter of the same name.
     fn adopt(&mut self, state: LiveState) {
         let before = self
             .digest
             .as_ref()
             .and_then(|digest| digest.focused_profile.clone());
         let switched = before.is_some() && before != state.focused_profile;
+        // A limit that is gone has no points to scrub, and Esc goes back at once.
+        if let Surface::Meter(name) = &self.surface
+            && name.find(&state.meters).is_none()
+        {
+            self.scrub = None;
+        }
         self.digest = Some(state);
         self.decode_error = None;
         // Each dismissal brings a digest at once: the answer to `X` outlasts it.
@@ -1194,21 +1217,64 @@ mod tests {
     #[test]
     fn another_account_focused_returns_the_pane_to_the_dashboard() {
         let mut app = app_with(harness_digest());
-        app.surface = Surface::Meter(1);
+        app.open_meter(0);
+        let chart = app.surface.clone();
+        assert_ne!(chart, Surface::Dashboard);
         app.scrub = Some(4);
         app.heat_page = 2;
         // The same account republished: nothing moves.
         app.adopt(harness_digest());
-        assert_eq!(app.surface, Surface::Meter(1));
+        assert_eq!(app.surface, chart);
         assert_eq!(app.scrub, Some(4));
-        // Another account focused, from anywhere: the open chart indexed the
-        // old account's meters, so the pane starts over.
+        // Another account focused, from anywhere: the open chart was of the
+        // old account's meter, so the pane starts over.
         let mut moved = harness_digest();
         moved.focused_profile = Some("default".into());
         app.adopt(moved);
         assert_eq!(app.surface, Surface::Dashboard);
         assert_eq!(app.scrub, None);
         assert_eq!(app.heat_page, 0);
+    }
+
+    /// The cursor on a chart's points, and the span picked for it, are its
+    /// limit's: neither goes over to the one that takes its place.
+    #[test]
+    fn the_scrub_and_the_span_stay_with_the_limit() {
+        let with = |labels: &[&str]| {
+            let mut digest = harness_digest();
+            let limit = digest.meters[0].clone();
+            let named = |(place, label): (usize, &&str)| {
+                let mut limit = limit.clone();
+                // The bundled provider's ids hold the place.
+                (limit.id, limit.label) = (format!("{place}-limit"), (*label).into());
+                limit
+            };
+            digest.meters = labels.iter().enumerate().map(named).collect();
+            digest
+        };
+        let mut app = app_with(with(&["A", "B", "C"]));
+        app.open_meter(1);
+        let chart = app.surface.clone();
+        let picked = (crate::meter::Span::Current, 2);
+        app.meter_span.insert("B".into(), picked);
+        app.scrub = Some(4);
+        for labels in [&["B", "C"][..], &["New", "A", "B"], &["A", "B"]] {
+            app.adopt(with(labels));
+            assert_eq!((&app.surface, app.scrub), (&chart, Some(4)));
+            let meters = &app.digest.as_ref().unwrap().meters;
+            for meter in meters {
+                let theirs = app.meter_view(meter) == picked;
+                assert_eq!(theirs, meter.label == "B", "{}", meter.label);
+            }
+        }
+        // Gone: no point is picked, so Esc goes back at once.
+        app.adopt(with(&["A", "C"]));
+        assert_eq!((&app.surface, app.scrub), (&chart, None));
+        app.adopt(with(&["A", "B", "C"]));
+        assert_eq!(app.surface, chart);
+        // There is no fourth to open.
+        app.open_meter(3);
+        assert_eq!(app.surface, chart);
     }
 
     #[test]

@@ -18,6 +18,36 @@
 use crate::digest::{LiveMeter, SeriesPoint};
 use time::{Duration, OffsetDateTime};
 
+/// Which limit an open chart shows: by its label, as its history is kept
+/// (docs/HARNESSES.md). Its place in the list moves when another limit comes
+/// or goes, and its id can hold that place ("2-weekly_scoped").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeterName {
+    pub label: String,
+    /// Which of those with this label, should two have the same. When one of
+    /// them goes, nothing in the digest says which.
+    nth: usize,
+}
+
+impl MeterName {
+    pub fn at(meters: &[LiveMeter], place: usize) -> Option<Self> {
+        let label = meters.get(place)?.label.clone();
+        let before = meters[..place].iter();
+        let nth = before.filter(|meter| meter.label == label).count();
+        Some(Self { label, nth })
+    }
+
+    /// Where the limit is now. None: it is no longer reported.
+    pub fn place(&self, meters: &[LiveMeter]) -> Option<usize> {
+        let mut places = (0..meters.len()).filter(|place| meters[*place].label == self.label);
+        places.nth(self.nth)
+    }
+
+    pub fn find<'a>(&self, meters: &'a [LiveMeter]) -> Option<&'a LiveMeter> {
+        self.place(meters).map(|place| &meters[place])
+    }
+}
+
 /// The app's popover span picker: a trailing frame ending now, or the limit
 /// window itself, start to reset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -315,6 +345,38 @@ mod tests {
             stretches: vec![],
             model_series: vec![],
         }
+    }
+
+    /// Named by its label among the others, whatever its place and its id, and
+    /// two of one label are still two.
+    #[test]
+    fn a_name_finds_its_limit_at_any_place() {
+        let list = |labels: &[&str]| -> Vec<LiveMeter> {
+            let named = |(place, label): (usize, &&str)| {
+                let mut meter = meter(None, None);
+                (meter.id, meter.label) = (format!("{place}-limit"), (*label).into());
+                meter
+            };
+            labels.iter().enumerate().map(named).collect()
+        };
+        let meters = list(&["A", "B", "Twin", "Twin"]);
+        for place in 0..4 {
+            let name = MeterName::at(&meters, place).unwrap();
+            assert_eq!(name.place(&meters), Some(place));
+        }
+        assert_eq!(MeterName::at(&meters, 4), None);
+        let name = MeterName::at(&meters, 1).unwrap();
+        for (labels, place) in [
+            (&["B"][..], Some(0)),
+            (&["A", "New", "B"], Some(2)),
+            (&["A", "Twin"], None),
+            (&[], None),
+        ] {
+            assert_eq!(name.place(&list(labels)), place, "{labels:?}");
+        }
+        let second = MeterName::at(&meters, 3).unwrap();
+        assert_eq!(second.place(&list(&["Twin", "B", "Twin"])), Some(2));
+        assert_eq!(second.place(&list(&["Twin", "B"])), None);
     }
 
     #[test]

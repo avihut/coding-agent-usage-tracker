@@ -5,10 +5,11 @@
 
 use crate::activity::ModelTotal;
 use crate::digest::{DayRollup, LiveMeter, LiveState};
+use crate::meter::MeterName;
 use crate::state::{App, Dimension, Hit};
 use crate::ui::{
-    CRITICAL, DIM, FAINT, HATCH, WARNING, compact, counted, glyphs, money, notice_count,
-    notice_dot, ramp, rgb, truncate_label,
+    CRITICAL, DIM, FAINT, HATCH, WARNING, activity_scanning, compact, counted, glyphs, money,
+    notice_count, notice_dot, outage_word, ramp, rgb, truncate_label, wrap_words,
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -61,9 +62,26 @@ fn width(text: &str) -> usize {
     Span::raw(text).width()
 }
 
+/// A chart's top line: its title alone beside the dashboard, `back_line` in a
+/// pane of its own.
+fn top_line(
+    app: &mut App,
+    digest: &LiveState,
+    rect: Rect,
+    title: &Title,
+    pushed: bool,
+) -> Line<'static> {
+    if pushed {
+        return back_line(app, digest, rect, title);
+    }
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    Line::from(Span::styled(title.whole(), bold))
+}
+
 /// The top line of a chart that has the whole pane: the way back, the title
-/// and, because no dashboard stands beside it, the header's dot and count of
-/// notices. The count is at the right end and whole; the title makes room.
+/// and, because no dashboard stands beside it, what that would say: the
+/// header's dot and count of notices, and that there is an outage. The words
+/// are at the right end and whole; the title makes room.
 fn back_line(app: &mut App, digest: &LiveState, rect: Rect, title: &Title) -> Line<'static> {
     app.hits.add(Rect::new(rect.x, rect.y, 7, 1), Hit::Back);
     let bold = Style::new().add_modifier(Modifier::BOLD);
@@ -76,17 +94,25 @@ fn back_line(app: &mut App, digest: &LiveState, rect: Rect, title: &Title) -> Li
     ];
     let pending = crate::notices::pending(digest);
     spans.extend(notice_dot(&pending));
-    let Some(count) = notice_count(&pending) else {
+    let dim = crate::ui::style(DIM);
+    let mut told: Vec<Span> = outage_word(digest).into_iter().collect();
+    if let Some(count) = notice_count(&pending) {
+        if !told.is_empty() {
+            told.push(Span::styled(glyphs().sep, dim));
+        }
+        told.push(Span::styled(count, dim));
+    }
+    if told.is_empty() {
         spans.push(Span::styled(title.whole(), bold));
         return Line::from(spans);
-    };
-    let used: usize = spans.iter().map(Span::width).sum();
-    let room = usize::from(rect.width).saturating_sub(used + count.len());
+    }
+    let used: usize = spans.iter().chain(&told).map(Span::width).sum();
+    let room = usize::from(rect.width).saturating_sub(used);
     let title = title.cut(room.saturating_sub(2));
     let gap = room.saturating_sub(width(&title));
     spans.push(Span::styled(title, bold));
     spans.push(Span::raw(" ".repeat(gap)));
-    spans.push(Span::styled(count, crate::ui::style(DIM)));
+    spans.extend(told);
     Line::from(spans)
 }
 
@@ -96,12 +122,13 @@ pub fn render_meter(
     frame: &mut Frame,
     app: &mut App,
     digest: &LiveState,
-    index: usize,
+    name: &MeterName,
     rect: Rect,
     pushed: bool,
     now: OffsetDateTime,
 ) {
-    let Some(meter) = digest.meters.get(index) else {
+    let Some(meter) = name.find(&digest.meters) else {
+        render_gone(frame, app, digest, name, rect, pushed);
         return;
     };
     let accent = rgb(digest.engine.accent);
@@ -113,21 +140,13 @@ pub fn render_meter(
     let (span, rung) = app.meter_view(meter);
     let view = crate::meter::view(meter, span, rung, now);
 
-    let mut lines: Vec<Line> = Vec::new();
     let percent = meter.percent.map(|p| format!("{p}%"));
     let title = Title {
         name: format!("{} {}", meter.tag, meter.label),
         percent: format!("  {}", percent.unwrap_or_else(|| "—".into())),
         rest: vec![format!("{}{}", glyphs().sep, view.label)],
     };
-    if pushed {
-        lines.push(back_line(app, digest, rect, &title));
-    } else {
-        lines.push(Line::from(Span::styled(
-            title.whole(),
-            Style::new().add_modifier(Modifier::BOLD),
-        )));
-    }
+    let mut lines = vec![top_line(app, digest, rect, &title, pushed)];
     let mut caption: Vec<Span> = Vec::new();
     if let Some(reset) = &meter.reset_caption {
         caption.push(Span::styled(reset.clone(), crate::ui::style(DIM)));
@@ -435,6 +454,29 @@ pub fn render_meter(
     }
 }
 
+/// The chart of a limit that is no longer in the digest. It stays, because
+/// the limit can come back.
+fn render_gone(
+    frame: &mut Frame,
+    app: &mut App,
+    digest: &LiveState,
+    name: &MeterName,
+    rect: Rect,
+    pushed: bool,
+) {
+    let title = Title {
+        name: name.label.clone(),
+        percent: String::new(),
+        rest: Vec::new(),
+    };
+    let mut lines = vec![top_line(app, digest, rect, &title, pushed)];
+    let said = "This limit is no longer reported. Press Esc to go back.";
+    for row in wrap_words(said, usize::from(rect.width)) {
+        lines.push(Line::from(Span::styled(row, crate::ui::style(DIM))));
+    }
+    frame.render_widget(Paragraph::new(lines), rect);
+}
+
 // MARK: - Day surface
 
 pub fn render_day(
@@ -454,7 +496,6 @@ pub fn render_day(
     } else {
         rgb(digest.engine.accent)
     };
-    let mut lines: Vec<Line> = Vec::new();
     let pretty = Date::parse(day_key, DAY_KEY)
         .map(|d| format!("{} {} {}", d.weekday(), d.day(), d.month()))
         .unwrap_or_else(|_| day_key.to_owned());
@@ -479,15 +520,7 @@ pub fn render_day(
             .map(|fact| format!("{}{fact}", glyphs().sep))
             .collect(),
     };
-    if pushed {
-        lines.push(back_line(app, digest, rect, &title));
-    } else {
-        lines.push(Line::from(Span::styled(
-            title.whole(),
-            Style::new().add_modifier(Modifier::BOLD),
-        )));
-    }
-    lines.push(Line::default());
+    let mut lines = vec![top_line(app, digest, rect, &title, pushed), Line::default()];
 
     // The app's non-ring day drill, terminal-idiomized: the day drawn as a
     // chart with real height, then the same breakdown grid underneath —
@@ -616,6 +649,14 @@ pub fn render_day(
                 crate::ui::style(FAINT),
             )));
         }
+        // The day can be in what isn't read yet: the account's own, or that
+        // of an agent the total leaves out until then.
+        None if all.map_or_else(|| activity_scanning(digest), |all| all.partial) => {
+            lines.push(Line::from(Span::styled(
+                "scanning…",
+                crate::ui::style(FAINT),
+            )));
+        }
         None => {
             lines.push(Line::from(Span::styled(
                 "no recorded activity on this day",
@@ -669,13 +710,20 @@ pub fn meter_index_matching(meters: &[LiveMeter], digit: char) -> Option<usize> 
 mod tests {
     use super::*;
     use crate::layout::STRIP_MIN_COLS;
-    use crate::notices::tests::{NOW, codex_in_focus, notice, ongoing_outage, put, state};
+    use crate::notices::tests::{NOW, codex_in_focus, golden, notice, ongoing_outage, put, state};
     use crate::state::Surface;
     use ratatui::buffer::Buffer;
     use serde_json::Value;
 
+    fn limit(digest: &Value, place: usize) -> Surface {
+        Surface::Meter(MeterName::at(&state(digest).meters, place).expect("a limit"))
+    }
+
     fn charts() -> [Surface; 2] {
-        [Surface::Meter(0), Surface::Day("2026-09-19".into())]
+        [
+            limit(&codex_in_focus(), 0),
+            Surface::Day("2026-09-19".into()),
+        ]
     }
 
     fn draw(digest: &Value, chart: &Surface, width: u16, height: u16) -> (App, Buffer) {
@@ -692,9 +740,24 @@ mod tests {
         (app, buffer)
     }
 
+    fn row(buffer: &Buffer, y: u16, from: u16) -> String {
+        let cells = from..buffer.area.width;
+        cells.map(|x| buffer[(x, y)].symbol()).collect()
+    }
+
     fn top(buffer: &Buffer) -> String {
-        let cells = 0..buffer.area.width;
-        cells.map(|x| buffer[(x, 0)].symbol()).collect()
+        row(buffer, 0, 0)
+    }
+
+    /// The panes a chart is tried in, and where it starts there: alone, in the
+    /// smallest one and in a big one, and beside the dashboard.
+    const PANES: [(u16, u16, u16); 4] = [(40, 10, 0), (100, 60, 0), (84, 30, 43), (160, 40, 61)];
+
+    /// The chart's own rows, as words.
+    fn chart_text(buffer: &Buffer, from: u16) -> String {
+        let rows = (0..buffer.area.height).map(|y| row(buffer, y, from));
+        let words: Vec<String> = rows.map(|row| row.trim().to_owned()).collect();
+        words.join(" ")
     }
 
     fn dot() -> &'static str {
@@ -746,18 +809,24 @@ mod tests {
         }
     }
 
-    /// Cell for cell the line it was before it could count. An outage of the
-    /// agent in focus is the banner's, so the header doesn't count it either.
+    /// Cell for cell the line it was before it could tell anything. Service
+    /// news without an outage are none, here as in the footer.
     #[test]
     fn without_a_notice_the_line_is_as_it_was() {
         let quiet = with_resets(0);
-        let mut outage = quiet.clone();
-        put(
-            &mut outage,
-            "codex",
-            &[ongoing_outage("codex:outage|1", "Slow")],
-        );
-        for (digest, (chart, title)) in [quiet, outage]
+        let with = |indicator, impact| {
+            let mut digest = quiet.clone();
+            digest["serviceStatus"] = service_status(indicator, impact);
+            digest
+        };
+        // A post without an impact is no outage: nothing is down.
+        let news = [
+            with("maintenance", None),
+            with("none", Some("none")),
+            with("maintenance", Some("none")),
+        ];
+        for (digest, (chart, title)) in [&[quiet.clone()][..], &news]
+            .concat()
             .iter()
             .flat_map(|digest| charts().into_iter().zip(titles()).map(move |c| (digest, c)))
         {
@@ -782,15 +851,97 @@ mod tests {
         }
     }
 
+    /// Codex's service card, with an incident of this impact.
+    fn service_status(indicator: &str, impact: Option<&str>) -> Value {
+        let mut card = golden("live-state-v1.json")["serviceStatus"].clone();
+        card["indicator"] = indicator.into();
+        match impact {
+            Some(impact) => card["incidents"][0]["impact"] = impact.into(),
+            None => card["incidents"] = serde_json::json!([]),
+        }
+        card
+    }
+
+    /// The same digest with an outage of the agent in front.
+    fn with_outage(mut digest: Value, indicator: &str, impact: &str) -> Value {
+        digest["serviceStatus"] = service_status(indicator, Some(impact));
+        let mut outage = ongoing_outage("codex:outage|q7txxvbsftgq", "Slow");
+        outage["severity"] = impact.into();
+        put(&mut digest, "codex", &[outage]);
+        digest
+    }
+
+    /// The word is there whenever the dashboard's banner or footer tells the
+    /// outage, and in the color it has there. The dot is the notices' alone.
+    #[test]
+    fn an_outage_of_the_agent_in_front_is_said() {
+        let sep = glyphs().sep;
+        // The page's own word can be another one than the outage's.
+        for (indicator, impact) in [
+            ("minor", "minor"),
+            ("major", "minor"),
+            ("minor", "major"),
+            ("major", "critical"),
+        ] {
+            for count in [0, 2] {
+                let digest = with_outage(with_resets(count), indicator, impact);
+                // The banner's rail has the color, and the footer's last words.
+                let (_, buffer) = draw(&digest, &Surface::Dashboard, 100, 60);
+                let tells = |y: &u16| row(&buffer, *y, 0).contains("Degraded performance");
+                let y = (0..60).find(tells).expect("on the dashboard");
+                assert_eq!(y == 59, impact == "minor");
+                let there = buffer[(if y == 59 { 99 } else { 0 }, y)].fg;
+                for chart in charts() {
+                    let (app, buffer) = draw(&digest, &chart, 100, 60);
+                    let line = top(&buffer);
+                    let said = match count {
+                        0 => "  outage".to_owned(),
+                        _ => format!("  outage{sep}2 notices"),
+                    };
+                    assert!(line.ends_with(&said), "{line}");
+                    assert_eq!(line.contains(dot()), count > 0, "{line}");
+                    let start = 100 - said.chars().count() as u16 + 2;
+                    for x in start..start + 6 {
+                        assert_eq!(buffer[(x, 0)].fg, there, "{impact}");
+                    }
+                    if count > 0 {
+                        let dim = crate::ui::style(DIM).fg.unwrap_or_default();
+                        assert_eq!(buffer[(99, 0)].fg, dim);
+                    }
+                    assert!(app.drawn_notices.is_empty());
+                }
+            }
+        }
+        // Another agent's is a notice.
+        let mut other = with_resets(0);
+        put(&mut other, "claude", &[ongoing_outage("outage|1", "Slow")]);
+        for chart in charts() {
+            let line = top(&draw(&other, &chart, 100, 60).1);
+            assert!(!line.contains("outage"), "{line}");
+            assert!(line.ends_with("  1 notice"), "{line}");
+        }
+        // Beside the dashboard, that says it.
+        let digest = with_outage(with_resets(2), "major", "major");
+        for (chart, title) in charts().iter().zip(titles()) {
+            let line = row(&draw(&digest, chart, 160, 40).1, 0, 61);
+            assert_eq!(line.trim_end(), title.concat());
+        }
+    }
+
     /// From the narrowest pane with a chart to the first with a split: the
-    /// way back and the count whole, and no half of a figure between them.
+    /// way back and the words at the end whole, and no half of a figure
+    /// between them.
     #[test]
     fn the_title_makes_room_for_the_count() {
         let mut cut = 0;
         for (chart, title) in charts().iter().zip(titles()) {
-            for count in [1, 2, 12] {
-                let digest = with_resets(count);
-                let said = counted(count as i64, "notice");
+            for (count, outage) in [(1, false), (2, false), (12, false), (1, true), (12, true)] {
+                let mut digest = with_resets(count);
+                let mut said = counted(count as i64, "notice");
+                if outage {
+                    digest = with_outage(digest, "major", "major");
+                    said = format!("outage{}{said}", glyphs().sep);
+                }
                 for height in [crate::layout::STRIP_MIN_ROWS, 60] {
                     for width in STRIP_MIN_COLS..=140 {
                         if split_viable(Rect::new(0, 0, width, height)) {
@@ -807,7 +958,8 @@ mod tests {
                         let whole =
                             (1..=title.len()).any(|parts| inside == title[..parts].concat());
                         // Only the name can end in the middle, and says so.
-                        let name = inside.strip_suffix(glyphs().ellipsis);
+                        let name = inside.strip_suffix(&title[1]).unwrap_or(inside);
+                        let name = name.strip_suffix(glyphs().ellipsis);
                         assert!(
                             whole || name.is_some_and(|name| title[0].starts_with(name)),
                             "{width}x{height}: {line}"
@@ -829,7 +981,7 @@ mod tests {
         let mut digest = with_resets(12);
         digest["meters"][0]["label"] = "Everything but the smallest (5h)".into();
         for width in STRIP_MIN_COLS..=83 {
-            let line = top(&draw(&digest, &Surface::Meter(0), width, 60).1);
+            let line = top(&draw(&digest, &limit(&digest, 0), width, 60).1);
             assert!(line.contains("(5h)  13%"), "{width}: {line}");
             assert!(line.ends_with("  12 notices"), "{width}: {line}");
         }
@@ -837,9 +989,110 @@ mod tests {
         for label in ["週間", &"週間の上限".repeat(8)] {
             digest["meters"][0]["label"] = label.into();
             for width in STRIP_MIN_COLS..=83 {
-                let line = top(&draw(&digest, &Surface::Meter(0), width, 60).1);
+                let line = top(&draw(&digest, &limit(&digest, 0), width, 60).1);
                 assert!(line.contains("  13%"), "{width}: {line}");
                 assert!(line.ends_with("  12 notices"), "{width}: {line}");
+            }
+        }
+    }
+
+    /// Three limits, or those of them asked for: each with its own percent and
+    /// its own points, and the place in its id.
+    fn limits(labels: &[&str]) -> Value {
+        let mut digest = with_resets(2);
+        let first = digest["meters"][0].clone();
+        let one = |(place, label): (usize, &&str)| {
+            let percent = 10 * (1 + "SWCN".find(&label[..1]).expect("a known one"));
+            let point = |minute: usize| {
+                serde_json::json!({ "t": format!("2026-09-19T11:{minute:02}:00Z"),
+                    "percent": percent - 1 + minute / 30 })
+            };
+            let mut limit = first.clone();
+            limit["id"] = format!("{place}-limit").into();
+            limit["label"] = (*label).into();
+            limit["tag"] = label[..1].into();
+            limit["percent"] = percent.into();
+            limit["series"] = [0, 10, 20, 30].map(point).to_vec().into();
+            limit
+        };
+        digest["meters"] = labels.iter().enumerate().map(one).collect();
+        digest
+    }
+
+    const GONE: &str = "This limit is no longer reported. Press Esc to go back.";
+
+    /// The fault: a chart was remembered by its place, so it showed another
+    /// limit, or nothing at all, once the list was another one.
+    #[test]
+    fn an_open_chart_stays_with_its_limit() {
+        let whole = limits(&["Session", "Weekly", "Claude + GPT"]);
+        let chart = limit(&whole, 1);
+        for (width, height, from) in PANES {
+            let (_, first) = draw(&whole, &chart, width, height);
+            for labels in [
+                &["Session", "Weekly", "Claude + GPT"][..],
+                &["Weekly", "Claude + GPT"],
+                &["Session", "Weekly"],
+                &["New", "Session", "Weekly", "Claude + GPT"],
+            ] {
+                let (_, buffer) = draw(&limits(labels), &chart, width, height);
+                assert!(chart_text(&buffer, from).contains("Weekly  20%"));
+                for y in 0..height {
+                    for x in from..width {
+                        assert_eq!(buffer[(x, y)], first[(x, y)], "{labels:?} {x},{y}");
+                    }
+                }
+            }
+            for labels in [&["Session", "Claude + GPT"][..], &["Session"], &[]] {
+                let (app, buffer) = draw(&limits(labels), &chart, width, height);
+                let said = chart_text(&buffer, from);
+                assert!(said.contains(GONE), "{width}x{height}: {said}");
+                assert!(row(&buffer, 0, from).contains("Weekly"), "{said}");
+                assert!(!said.contains('%'), "{width}x{height}: {said}");
+                let alone = app.hits.rect_of(&Hit::Back).is_some();
+                assert_eq!(alone, from == 0);
+                // The rest of the line is that of any chart.
+                assert_eq!(top(&buffer).ends_with("  2 notices"), alone);
+            }
+        }
+    }
+
+    /// A day the digest no longer has says so, whoever's days are read, but
+    /// not that it had no work while some of that isn't read yet.
+    #[test]
+    fn a_day_that_is_gone_says_so() {
+        let [_, chart] = charts();
+        let mut digest = with_resets(0);
+        for part in ["days", "modelDays", "hourDays"] {
+            digest["activity"][part] = serde_json::json!([]);
+            digest["allAgents"]["activity"][part] = serde_json::json!([]);
+        }
+        let mut alone = digest.clone();
+        alone.as_object_mut().unwrap().remove("allAgents");
+        let mut scanned = alone.clone();
+        scanned["activityStatus"] = serde_json::json!({ "state": "scanning" });
+        let mut partial = digest.clone();
+        partial["allAgents"]["partial"] = true.into();
+        let mut no_total = partial.clone();
+        no_total["allAgents"]["activity"] = Value::Null;
+        // The account's own scan is not the total's.
+        let mut counted = digest.clone();
+        counted["activityStatus"] = scanned["activityStatus"].clone();
+        let none = "no recorded activity on this day";
+        for (digest, words) in [
+            (scanned, "scanning…"),
+            (partial, "scanning…"),
+            (no_total, "no all-agents total yet"),
+            (counted, none),
+            (alone, none),
+            (digest, none),
+        ] {
+            for (width, height, from) in PANES {
+                let (_, buffer) = draw(&digest, &chart, width, height);
+                let said = chart_text(&buffer, from);
+                assert!(said.contains("Saturday"), "{said}");
+                assert!(said.contains(words), "{width}x{height}: {said}");
+                assert_eq!(said.contains(none), words == none, "{said}");
             }
         }
     }
@@ -871,7 +1124,7 @@ mod tests {
     #[test]
     fn the_ascii_look_says_the_same() {
         if std::env::var_os("USAGE_TUI_ASCII").is_some() {
-            let line = top(&draw(&with_resets(1), &Surface::Meter(0), 60, 60).1);
+            let line = top(&draw(&with_resets(1), &charts()[0], 60, 60).1);
             assert!(line.starts_with("<- back  * S Session  13% - "), "{line}");
             return;
         }

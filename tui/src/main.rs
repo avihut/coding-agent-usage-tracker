@@ -25,6 +25,7 @@ use ratatui::crossterm::event::{
     MouseEventKind,
 };
 use ratatui::crossterm::execute;
+use ratatui::{Terminal, backend::Backend};
 use state::{App, FocusAnswer, FocusAsk, Freshness, Hit, Surface};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -132,9 +133,13 @@ struct Args {
 /// heartbeat horizon reads as offline, and an ensure could repoint the
 /// person's launch agent) nor sends a single command, the automatic
 /// "seen" marks included, unless `--socket` names one deliberately.
+///
+/// Every option counts, wherever it stands: `--status` once ended the reading,
+/// and a `--digest` after it was dropped without a word.
 fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut digest = None;
     let mut socket = None;
+    let mut status = false;
     let mut args = args;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -152,15 +157,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
                         .ok_or("--socket needs a path")?,
                 );
             }
-            "--status" => {
-                // One tmux-format line and out — no terminal takeover.
-                return Ok(Args {
-                    digest: digest.unwrap_or_else(|| support_root().join("live-state.json")),
-                    socket: None,
-                    may_ensure: false,
-                    status: true,
-                });
-            }
+            "--status" => status = true,
             "--version" | "-V" => {
                 return Err(concat!("usage-tui ", env!("AGENT_USAGE_VERSION")).to_owned());
             }
@@ -184,13 +181,16 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let explicit = digest.is_some();
     Ok(Args {
         digest: digest.unwrap_or_else(|| support_root().join("live-state.json")),
-        socket: if explicit {
+        // One tmux-format line and out — no terminal takeover, no engine.
+        socket: if status {
+            None
+        } else if explicit {
             socket
         } else {
             Some(socket.unwrap_or_else(|| support_root().join("control.sock")))
         },
-        may_ensure: !explicit,
-        status: false,
+        may_ensure: !explicit && !status,
+        status,
     })
 }
 
@@ -292,7 +292,7 @@ fn run(
         }
         // A 1s tick redraws clocks and countdowns even when nothing moved.
         if dirty || last_draw.elapsed() >= Duration::from_secs(1) {
-            terminal.draw(|frame| ui::render(frame, &mut app, OffsetDateTime::now_utc()))?;
+            draw(&mut terminal, &mut app, OffsetDateTime::now_utc())?;
             last_draw = Instant::now();
         }
 
@@ -333,9 +333,24 @@ fn run(
             _ => redraw = false,
         }
         if redraw {
-            terminal.draw(|frame| ui::render(frame, &mut app, OffsetDateTime::now_utc()))?;
+            draw(&mut terminal, &mut app, OffsetDateTime::now_utc())?;
             last_draw = Instant::now();
         }
+    }
+    Ok(())
+}
+
+/// Draws the pane. After `n` on a chart that filled it, twice: only the
+/// dashboard on screen says which row is the first, if it has room for one.
+fn draw<B: Backend>(
+    terminal: &mut Terminal<B>,
+    app: &mut App,
+    now: OffsetDateTime,
+) -> Result<(), B::Error> {
+    terminal.draw(|frame| ui::render(frame, app, now))?;
+    if std::mem::take(&mut app.to_first_notice) {
+        first_notice(app);
+        terminal.draw(|frame| ui::render(frame, app, now))?;
     }
     Ok(())
 }
@@ -429,16 +444,15 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
             if let Some(digest) = &app.digest
                 && let Some(index) = surfaces::meter_index_matching(&digest.meters, digit)
             {
-                app.surface = Surface::Meter(index);
-                app.scrub = None;
+                app.open_meter(index);
             }
         }
         KeyCode::Tab => {
-            if let (Surface::Meter(index), Some(digest)) = (&app.surface, &app.digest)
+            if let (Surface::Meter(name), Some(digest)) = (&app.surface, &app.digest)
                 && !digest.meters.is_empty()
             {
-                app.surface = Surface::Meter((index + 1) % digest.meters.len());
-                app.scrub = None;
+                let next = name.place(&digest.meters).map_or(0, |place| place + 1);
+                app.open_meter(next % digest.meters.len());
             }
         }
         KeyCode::Char('[') => page_heatmap(app, 1),
@@ -446,14 +460,12 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
         // Notifications: `n` parks the cursor on the first row, `x`
         // dismisses the focused one, `X` every one on screen. The engine owns
         // the ledger — the pane only asks, and the next digest shows.
-        KeyCode::Char('n') => {
-            if let Some(first) = app.hits.find(|hit| matches!(hit, Hit::Notice(_))) {
-                app.keyboard_mode = true;
-                app.focus_hit = Some(first);
-            } else {
-                app.notice = Some(none_drawn(app));
-            }
+        KeyCode::Char('n') if fills_pane(app) && listed(app) > 0 => {
+            app.surface = Surface::Dashboard;
+            app.scrub = None;
+            app.to_first_notice = true;
         }
+        KeyCode::Char('n') => first_notice(app),
         KeyCode::Char('x') => match app.hover_hit.clone() {
             Some(Hit::Notice(id)) | Some(Hit::NoticeDismiss(id)) => {
                 dismiss_notice(app, id, reply_tx)
@@ -507,11 +519,11 @@ fn focus_move(app: &mut App, dx: i32, dy: i32) {
 /// the history frame in. Zooming out of the Current span means leaving it,
 /// so `z` there drops to history first — every press changes the view.
 fn meter_span(app: &mut App, zoom: bool) {
-    let Surface::Meter(index) = app.surface else {
+    let Surface::Meter(name) = &app.surface else {
         app.notice = Some("open a meter first (1-3 or click one)".into());
         return;
     };
-    let Some(meter) = app.digest.as_ref().and_then(|d| d.meters.get(index)) else {
+    let Some(meter) = app.digest.as_ref().and_then(|d| name.find(&d.meters)) else {
         return;
     };
     let (span, rung) = app.meter_view(meter);
@@ -539,7 +551,7 @@ fn meter_span(app: &mut App, zoom: bool) {
     } else {
         (span.toggled(), rung)
     };
-    app.meter_span.insert(meter.id.clone(), next);
+    app.meter_span.insert(meter.label.clone(), next);
     app.notice = Some(format!(
         "span {}",
         meter::view(meter, next.0, next.1, now).label
@@ -551,13 +563,13 @@ fn meter_span(app: &mut App, zoom: bool) {
 /// scrub samples on a meter chart, calendar days on a day drill.
 fn step(app: &mut App, direction: i64) {
     match &app.surface {
-        Surface::Meter(index) => {
+        Surface::Meter(name) => {
             // Bound by the VISIBLE points, not the whole published series:
             // the cursor must never sit on a sample the span isn't drawing.
             let len = app
                 .digest
                 .as_ref()
-                .and_then(|d| d.meters.get(*index))
+                .and_then(|d| name.find(&d.meters))
                 .map(|m| {
                     let (span, rung) = app.meter_view(m);
                     meter::view(m, span, rung, OffsetDateTime::now_utc())
@@ -678,15 +690,35 @@ fn dismiss_drawn(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
     });
 }
 
+/// A chart fills the pane, so there is no dashboard beside it.
+fn fills_pane(app: &App) -> bool {
+    app.hits.find(|hit| matches!(hit, Hit::Back)).is_some()
+}
+
+fn listed(app: &App) -> usize {
+    let count = |digest| notices::pending(digest).listed().len();
+    app.digest.as_ref().map_or(0, count)
+}
+
+/// The cursor to the first notice on screen, or a word on where they are.
+fn first_notice(app: &mut App) {
+    if let Some(first) = app.hits.find(|hit| matches!(hit, Hit::Notice(_))) {
+        app.keyboard_mode = true;
+        app.focus_hit = Some(first);
+    } else {
+        app.notice = Some(none_drawn(app));
+    }
+}
+
 /// Why a screen lists no notice to go to or to dismiss, short enough for the
 /// narrowest footer. A chart that fills the pane has no footer: its answer is
 /// read back on the dashboard, which may list them all.
 fn none_drawn(app: &App) -> String {
-    let pending = |digest| notices::pending(digest).listed().len();
-    let on_chart = app.hits.find(|hit| matches!(hit, Hit::Back)).is_some();
-    match app.digest.as_ref().map_or(0, pending) {
+    match listed(app) {
         0 => "no notifications pending".into(),
-        count if on_chart => format!("{}, none on the chart", ui::counted(count, "notice")),
+        count if fills_pane(app) => {
+            format!("{}, none on the chart", ui::counted(count, "notice"))
+        }
         count => format!("{count} more: agent-usage notices"),
     }
 }
@@ -760,10 +792,7 @@ fn scroll(app: &mut App, direction: i64) {
 
 fn activate(app: &mut App, hit: Hit) {
     match hit {
-        Hit::Meter(index) => {
-            app.surface = Surface::Meter(index);
-            app.scrub = None;
-        }
+        Hit::Meter(index) => app.open_meter(index),
         Hit::HeatDay(day_key) => app.surface = Surface::Day(day_key),
         Hit::PageEarlier => page_heatmap(app, 1),
         Hit::PageLater => page_heatmap(app, -1),
@@ -814,13 +843,19 @@ mod tests {
         assert!(app.notice.is_none());
     }
 
+    /// The screen's rows after a redraw as the loop does it.
+    fn draw_in(app: &mut App, width: u16, height: u16) -> Vec<String> {
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        draw(&mut terminal, app, notices::tests::NOW).unwrap();
+        let buffer = terminal.backend().buffer();
+        let row = |y| (0..width).map(|x| buffer[(x, y)].symbol()).collect();
+        (0..height).map(row).collect()
+    }
+
     /// In a pane too narrow for a chart beside the dashboard.
-    fn draw(app: &mut App) {
-        let backend = ratatui::backend::TestBackend::new(100, 50);
-        let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal
-            .draw(|frame| ui::render(frame, app, notices::tests::NOW))
-            .unwrap();
+    fn redraw(app: &mut App) -> Vec<String> {
+        draw_in(app, 100, 50)
     }
 
     /// A pane on this digest, drawn once, with an engine that says yes to
@@ -848,7 +883,7 @@ mod tests {
             time::UtcOffset::UTC,
         );
         app.digest = Some(notices::tests::state(digest));
-        draw(&mut app);
+        redraw(&mut app);
         act(&mut app);
         let mut lines = Vec::new();
         while let Ok(line) = asked.recv_timeout(Duration::from_millis(500)) {
@@ -934,7 +969,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let sent = asked(&six_resets(), |app| {
             handle_key(app, KeyCode::Char('n'), &tx);
-            draw(app);
+            redraw(app);
             handle_key(app, KeyCode::Char('x'), &tx);
         });
         let id = "resetEnding|default|r0|29680000|24h";
@@ -947,22 +982,20 @@ mod tests {
     #[test]
     fn a_chart_marks_none_as_seen_and_dismisses_none() {
         let (tx, _rx) = mpsc::channel();
-        for chart in [Surface::Meter(0), Surface::Day("2026-09-19".into())] {
+        for open in CHARTS {
             let sent = asked(&six_resets(), |app| {
                 // The cursor is on the first row when the chart opens.
                 handle_key(app, KeyCode::Char('n'), &tx);
-                draw(app);
-                app.surface = chart;
-                draw(app);
+                redraw(app);
+                open(app);
+                redraw(app);
                 assert!(matches!(app.hover_hit, Some(Hit::Notice(_))));
                 handle_key(app, KeyCode::Char('x'), &tx);
                 mark_seen(app, &mut std::collections::HashSet::new());
-                for key in ['n', 'X'] {
-                    app.notice = None;
-                    handle_key(app, KeyCode::Char(key), &tx);
-                    let said = app.notice.as_deref();
-                    assert_eq!(said, Some("6 notices, none on the chart"));
-                }
+                app.notice = None;
+                handle_key(app, KeyCode::Char('X'), &tx);
+                let said = app.notice.as_deref();
+                assert_eq!(said, Some("6 notices, none on the chart"));
             });
             assert!(sent.is_empty(), "{sent:?}");
         }
@@ -972,6 +1005,138 @@ mod tests {
         handle_key(&mut app, KeyCode::Char('n'), &tx);
         let said = app.notice.as_deref();
         assert_eq!(said, Some("6 more: agent-usage notices"));
+    }
+
+    const CHARTS: [fn(&mut App); 2] = [
+        |app| app.open_meter(0),
+        |app| app.surface = Surface::Day("2026-09-19".into()),
+    ];
+
+    /// One press: the dashboard is back and the cursor on its first row, so
+    /// that `x` right after it takes that one.
+    #[test]
+    fn n_on_a_chart_goes_to_the_first_notice() {
+        let (tx, _rx) = mpsc::channel();
+        let first = "resetEnding|default|r0|29680000|24h";
+        for open in CHARTS {
+            let sent = asked(&six_resets(), |app| {
+                open(app);
+                app.scrub = Some(1);
+                assert!(redraw(app)[0].ends_with("6 notices"));
+                handle_key(app, KeyCode::Char('n'), &tx);
+                let rows = redraw(app);
+                assert!(rows.iter().any(|row| row.starts_with("Notifications")));
+                assert_eq!((&app.surface, app.scrub), (&Surface::Dashboard, None));
+                assert_eq!(app.hover_hit, Some(Hit::Notice(first.into())));
+                assert_eq!(app.notice, None);
+                handle_key(app, KeyCode::Char('x'), &tx);
+            });
+            let expected = serde_json::json!({ "dismissNotice": { "id": first } });
+            assert_eq!(sent, [expected]);
+
+            // A dashboard without room for the list says where they are.
+            let mut crowded = six_resets();
+            crowded["meters"] = vec![crowded["meters"][0].clone(); 5].into();
+            let mut app = App::new("/nonexistent/live-state.json".into(), None, UtcOffset::UTC);
+            app.digest = Some(notices::tests::state(&crowded));
+            open(&mut app);
+            draw_in(&mut app, 40, 10);
+            handle_key(&mut app, KeyCode::Char('n'), &tx);
+            let rows = draw_in(&mut app, 40, 10);
+            assert_eq!(app.surface, Surface::Dashboard);
+            assert!(app.drawn_notices.is_empty());
+            let said = "6 more: agent-usage notices";
+            assert!(rows[9].contains(said), "{}", rows[9]);
+
+            // Nothing to go to: the chart stays, an outage or not.
+            let mut quiet = notices::tests::codex_in_focus();
+            notices::tests::put(&mut quiet, "claude", &[]);
+            let mut outage = quiet.clone();
+            let own = notices::tests::ongoing_outage("codex:outage|1", "Slow");
+            notices::tests::put(&mut outage, "codex", &[own]);
+            for digest in [quiet, outage] {
+                app.digest = Some(notices::tests::state(&digest));
+                open(&mut app);
+                let before = redraw(&mut app);
+                handle_key(&mut app, KeyCode::Char('n'), &tx);
+                assert_eq!(redraw(&mut app), before);
+                assert_ne!(app.surface, Surface::Dashboard);
+            }
+        }
+    }
+
+    /// Beside the dashboard the list is on screen, and the chart stays.
+    #[test]
+    fn n_beside_a_chart_leaves_it_open() {
+        let (tx, _rx) = mpsc::channel();
+        let mut app = App::new("/nonexistent/live-state.json".into(), None, UtcOffset::UTC);
+        app.digest = Some(notices::tests::state(&six_resets()));
+        for open in CHARTS {
+            open(&mut app);
+            draw_in(&mut app, 160, 40);
+            handle_key(&mut app, KeyCode::Char('n'), &tx);
+            draw_in(&mut app, 160, 40);
+            assert_ne!(app.surface, Surface::Dashboard);
+            assert!(matches!(app.hover_hit, Some(Hit::Notice(_))));
+        }
+    }
+
+    /// From a limit that is gone the keys go on, or do nothing.
+    #[test]
+    fn a_chart_without_its_limit_takes_the_keys() {
+        let (tx, _rx) = mpsc::channel();
+        let mut digest = notices::tests::codex_in_focus();
+        let mut limits = vec![digest["meters"][0].clone(); 3];
+        for (limit, label) in limits.iter_mut().zip(["A", "B", "C"]) {
+            limit["label"] = label.into();
+        }
+        let mut app = App::new("/nonexistent/live-state.json".into(), None, UtcOffset::UTC);
+        let mut on = |app: &mut App, limits: &[serde_json::Value]| {
+            digest["meters"] = limits.into();
+            app.digest = Some(notices::tests::state(&digest));
+            redraw(app)[0].clone()
+        };
+        on(&mut app, &limits);
+        for (key, title) in [('1', " A  "), ('2', " B  "), ('3', " C  ")] {
+            // Picked on the limit before it.
+            app.scrub = Some(1);
+            handle_key(&mut app, KeyCode::Char(key), &tx);
+            assert_eq!(app.scrub, None);
+            assert!(redraw(&mut app)[0].contains(title), "{title}");
+        }
+        handle_key(&mut app, KeyCode::Tab, &tx);
+        handle_key(&mut app, KeyCode::Tab, &tx);
+        let second = app.surface.clone();
+        assert!(redraw(&mut app)[0].contains(" B  "));
+        // B moves up, and its zoom with it. The next one is still C.
+        handle_key(&mut app, KeyCode::Char('z'), &tx);
+        assert!(redraw(&mut app)[0].contains("last 2h"));
+        for (place, limit) in limits.iter_mut().skip(1).enumerate() {
+            limit["id"] = format!("{place}-limit").into();
+        }
+        let line = on(&mut app, &limits[1..]);
+        assert!(line.contains(" B  ") && line.contains("last 2h"), "{line}");
+        handle_key(&mut app, KeyCode::Tab, &tx);
+        let line = &redraw(&mut app)[0];
+        assert!(line.contains(" C  ") && line.contains("last 5h"), "{line}");
+
+        app.surface = second.clone();
+        let gone = [limits[0].clone(), limits[2].clone()];
+        on(&mut app, &gone);
+        for key in [
+            KeyCode::Char('s'),
+            KeyCode::Char('z'),
+            KeyCode::Left,
+            KeyCode::Right,
+        ] {
+            handle_key(&mut app, key, &tx);
+            assert_eq!((&app.surface, app.scrub), (&second, None));
+        }
+        handle_key(&mut app, KeyCode::Tab, &tx);
+        assert!(redraw(&mut app)[0].contains(" A  "));
+        app.surface = second;
+        handle_key(&mut app, KeyCode::Esc, &tx);
+        assert_eq!((&app.surface, app.quit), (&Surface::Dashboard, false));
     }
 
     #[test]
@@ -1020,6 +1185,34 @@ mod tests {
         let live = support_root().join("live-state.json");
         let args = parsed(&["--digest", live.to_str().unwrap()]);
         assert!(!args.may_ensure && args.socket.is_none());
+    }
+
+    /// The fault: `--status` ended the reading, so whatever came after it was
+    /// dropped. The line itself is in tests/status_line.rs.
+    #[test]
+    fn every_option_counts_wherever_status_stands() {
+        let demo = ["--digest", "/tmp/demo.json"];
+        for args in [
+            [demo[0], demo[1], "--status"],
+            ["--status", demo[0], demo[1]],
+        ] {
+            let args = parsed(&args);
+            assert_eq!(args.digest, PathBuf::from("/tmp/demo.json"));
+            assert!(args.status && !args.may_ensure && args.socket.is_none());
+        }
+        // The line needs no engine, named or not.
+        let args = parsed(&["--status", "--socket", "/tmp/s.sock"]);
+        assert!(args.status && !args.may_ensure && args.socket.is_none());
+        assert_eq!(args.digest, support_root().join("live-state.json"));
+        for (args, said) in [
+            (["--status", "--digets"], "unknown argument '--digets'"),
+            (["--status", "--digest"], "--digest needs a path"),
+            (["--status", "--socket"], "--socket needs a path"),
+            (["--status", "--help"], "usage-tui — terminal dashboard"),
+        ] {
+            let error = parse_args(args.iter().map(|arg| (*arg).to_owned())).unwrap_err();
+            assert!(error.starts_with(said), "{error}");
+        }
     }
 
     #[test]
