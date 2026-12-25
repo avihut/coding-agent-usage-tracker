@@ -17,6 +17,8 @@ public final class ProviderServices {
     public let provider: any UsageProvider
     /// The one writer of `<provider>/notices.json`.
     @ObservationIgnored public let notices: NoticeLedgerStore
+    /// When each sign-in's saved resets were asked for, and the answers.
+    @ObservationIgnored let savedResets: SavedResetsLedger
     /// Best pricing table available (live feed, disk cache, or bundled).
     public private(set) var pricing: PricingTable
     public private(set) var isRefreshingPricing = false
@@ -47,6 +49,7 @@ public final class ProviderServices {
             bundleID: bundleID, providerID: provider.id, roots: roots)
         self.provider = provider
         self.notices = NoticeLedgerStore(directory: directory)
+        self.savedResets = SavedResetsLedger(directory: directory)
         self.pricingService = PricingService(
             cacheDirectory: directory, fallback: provider.bundledRates,
             selector: provider.pricingSelector,

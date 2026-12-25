@@ -669,6 +669,11 @@ struct UsagePanelView: View {
             if snapshot.meters.isEmpty {
                 Text("No limits reported").font(.callout).foregroundStyle(.secondary)
             }
+            SavedResetRows(
+                status: owner.savedResets,
+                lookYourself: owner.provider.savedResets?.words.lookYourself,
+                divided: profileID == nil,
+                onOpen: owner.provider.links.usageSettings.map { url in { NSWorkspace.shared.open(url) } })
             CreditRows(snapshot: snapshot, divided: profileID == nil)
         case .unavailable:
             EmptyView() // the account's error lines already say why

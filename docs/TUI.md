@@ -46,11 +46,15 @@ does: TODAY, the model table and the activity chart total all the
 accounts on the strip (the digest's `allAgents` section), and `u`
 switches to the focused account and back. The header always shows the
 focused account's limits — limits never add up. Under the
-meters come the credit lines (`ui/extras.rs`): paid credits, a promotional
+meters come the extra lines (`ui/extras.rs`): the saved resets, if a person turned
+them on ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
+why). Where that doesn't fit beside their label, the label takes a line of its
+own: when a reset ends is never cut off, and a pane too short for all of them
+lists none. Then come paid credits, a promotional
 credit, which drops its "of $100" in a narrow column, then the vendor's
 running promotions. One known only by the vendor's sentence shows that
 sentence's headline, and an announced reset's notice quotes it; the rest of
-it is in the panel and in `usage-cli promotions --json`. The last two give their rows up rather than cost the
+it is in the panel and in `usage-cli promotions --json`. All but the paid credits give their rows up rather than cost the
 pane a section. Under All agents the
 table is the agent ▸ model outline (`ALL AGENTS · 7D`, or `AGENTS · 7D`
 where the longer title would push the column labels out): every agent

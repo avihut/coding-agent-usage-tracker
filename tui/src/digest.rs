@@ -682,6 +682,47 @@ pub struct EngineStatus {
     /// none and from writers that predate them (2026-12-24).
     #[serde(default)]
     pub promotions: Option<Vec<PromotionStatus>>,
+    /// The limit resets this account has saved; absent where the vendor has
+    /// no such list and from writers that predate it (2026-12-25).
+    #[serde(default)]
+    pub saved_resets: Option<SavedResetsStatus>,
+}
+
+/// Mirror of SavedResetsStatus, without what only alerts and scripts read.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedResetsStatus {
+    /// "off" | "waiting" | "known" | "cantCheck"
+    pub state: String,
+    #[serde(default)]
+    pub groups: Vec<SavedResetGroup>,
+    #[serde(default)]
+    pub as_of_caption: Option<String>,
+    #[serde(default)]
+    pub problem: Option<SavedResetsProblem>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedResetGroup {
+    #[serde(with = "time::serde::rfc3339::option", default)]
+    pub ends_at: Option<OffsetDateTime>,
+    /// "now" | "whenLimitFull" | "notNow" | "notYet"
+    pub availability: String,
+    /// "2 Fable"
+    pub short_caption: String,
+    /// "until Feb 14, 10:30"
+    #[serde(default)]
+    pub ends_caption: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedResetsProblem {
+    /// "can't check since Thu 14:10"
+    pub caption: String,
+    /// "refused"
+    pub short_reason: String,
 }
 
 /// Mirror of PromotionStatus — the writer's words, and the end this terminal

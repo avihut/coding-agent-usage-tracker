@@ -80,6 +80,14 @@ struct HarnessPrivacyBlock: View {
                     several || accounts.count > 1 ? "\(name) sessions" : "Transcripts",
                     "\(path) (read-only)")
             }
+            // The one request that doesn't carry this app's name, for the
+            // accounts a person turned it on for (amendment 2026-12-25).
+            if let resets = registry.provider(for: account).savedResets,
+               let state = registry.store(for: account.key)?.savedResets?.stateValue, state != .off {
+                infoRow(
+                    several || accounts.count > 1 ? "\(name) saved resets" : "Saved resets",
+                    resets.words.privacyLine)
+            }
             // The agent's own tool, run for the plan's limits — its own lines,
             // in the provider's words (spec §10 amendment 2026-11-21, second).
             let probeLines = registry.provider(for: account).quotaCommand?.privacyLines ?? []

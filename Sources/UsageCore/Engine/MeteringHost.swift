@@ -395,6 +395,7 @@ public final class MeteringHost {
                 ? Double(index ?? 0) * configuration.stagger / Double(networked.count) : 0
             startEngine(for: profile, launchDelay: delay)
         }
+        reconcileSavedResets()
         for profile in enrolledProfiles {
             let key = profile.key
             let needsWatcher = profile.enabled && dormant.contains(key)
@@ -413,6 +414,19 @@ public final class MeteringHost {
         for key in revivalWatchers.keys where !known.contains(key) { revivalWatchers[key] = nil }
     }
 
+    /// Every engine learns whose saved resets it may ask for, and the answers
+    /// kept for a switch that is off now are deleted.
+    private func reconcileSavedResets() {
+        for profile in enrolledProfiles {
+            engines[profile.key]?.allowSavedResets(for: profile.savedResetsIdentityKey)
+        }
+        for (providerID, services) in serviceRegistry.all {
+            services.savedResets.keep(only: Set(
+                enrolledProfiles.filter { $0.providerID == providerID }
+                    .compactMap { $0.savedResetsIdentityKey.map(SavedResetsLedger.owner(of:)) }))
+        }
+    }
+
     private func startEngine(for profile: Profile, launchDelay: TimeInterval) {
         let key = profile.key
         let engine = UsageEngine(
@@ -422,11 +436,12 @@ public final class MeteringHost {
             bundleID: configuration.bundleID, roots: configuration.roots,
             host: configuration.kind, gateSeed: gateSeeds[key], systemAccent: systemAccent,
             launchDelay: launchDelay, agentCommandRunner: configuration.agentCommandRunner,
-            clock: configuration.clock
+            savedResetsAllowed: profile.savedResetsIdentityKey, clock: configuration.clock
         ) { [weak self] state in
             self?.sink(key, state)
         }
         engine.onAgentActivity = { [weak self] at in self?.noteActivity(key, at: at) }
+        engine.willAskForSavedResets = { [weak self] in self?.reloadProfiles() }
         engines[key] = engine
         // Its section exists from the first digest on — the cached meters
         // and activity status it starts with — rather than after its first
@@ -586,6 +601,10 @@ public final class MeteringHost {
                         self.lastActivity[$0.key] == nil && self.identities[$0.key] == nil
                     })
                     self.log("harnesses: \(self.roster.rows.map(\.id).joined(separator: ", "))")
+                } else {
+                    // The message about a person's edit can get lost, and it
+                    // may have been a switch turned off.
+                    self.loadProfiles()
                 }
                 self.recomputeDormancy(now: Date())
                 self.reconcileEngines()

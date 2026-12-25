@@ -53,7 +53,8 @@ public enum ProfileStore {
                 menuBarForm: standard.menuBarForm, ownMenuBarItem: standard.ownMenuBarItem,
                 menuBarElements: standard.menuBarElements,
                 order: standard.order, addedAt: standard.addedAt,
-                ignoredIdentityKey: nil)
+                ignoredIdentityKey: nil,
+                savedResetsIdentityKey: standard.savedResetsIdentityKey)
             mine[index] = standard
         } else {
             let lowest = mine.map(\.order).min() ?? 1

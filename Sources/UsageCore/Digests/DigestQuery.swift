@@ -55,7 +55,7 @@ public enum DigestQuery {
     /// second copy of the list.
     public static let nouns: Set<String> = [
         "status", "health", "account", "accounts", "harnesses", "notices", "limits", "limit",
-        "headroom", "budget", "spend", "credit", "promotions",
+        "headroom", "budget", "spend", "credit", "promotions", "resets",
         "activity", "cost", "models", "model",
         "sessions", "session", "prompt", "get",
     ]
@@ -68,7 +68,7 @@ public enum DigestQuery {
     /// `CLAUDE_CONFIG_DIR` still gets its prices and its health.
     static let accountNouns: Set<String> = [
         "status", "accounts", "account", "limits", "limit", "headroom", "budget", "spend", "credit",
-        "promotions", "activity",
+        "promotions", "resets", "activity",
         "cost", "models", "model", "sessions", "session", "prompt", "get", "history", "windows",
     ]
 
@@ -239,6 +239,8 @@ public enum DigestQuery {
         case "credit": return runCredit(parsed: parsed, digest: digest, now: now, json: json)
         case "promotions":
             return runPromotions(parsed: parsed, digest: digest, now: now, json: json, raw: raw)
+        case "resets":
+            return runResets(parsed: parsed, digest: digest, now: now, json: json, raw: raw)
         case "activity":
             return runActivity(
                 parsed: parsed, digest: digest, now: now, calendar: calendar, json: json, raw: raw,

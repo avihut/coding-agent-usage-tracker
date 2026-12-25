@@ -41,6 +41,8 @@ final class DigestClient {
     private(set) var notices: NoticesCard?
     /// The account's running promotions, mirrored from the digest.
     private(set) var promotions: [Promotion] = []
+    /// The account's saved limit resets, mirrored from the digest.
+    private(set) var savedResets: SavedResetsStatus?
     /// The host engine's incidents within retention, mirrored from the
     /// digest — the charts' outage floor. Empty when the host publishes
     /// none (no status feed, or a daemon before 0.94.0).
@@ -322,6 +324,7 @@ final class DigestClient {
         accountPresence = digest.accountPresence
         notices = digest.notices
         promotions = digest.engine.promotions?.map(\.promotion) ?? []
+        savedResets = digest.engine.savedResets
         outages = digest.outages ?? []
         nextRefreshAt = digest.engine.nextPollAt
         activeInterval = digest.engine.activeIntervalSeconds

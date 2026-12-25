@@ -21,7 +21,7 @@ import UsageCore
 ///
 /// `usage-cli <noun> …` for any noun in `DigestQuery.nouns` (status, health,
 /// account, accounts, harnesses, notices, limits, limit, headroom, budget,
-/// spend, credit, promotions, activity, cost, models, model, sessions, session,
+/// spend, credit, promotions, resets, activity, cost, models, model, sessions, session,
 /// prompt, get) is
 /// the v0.81.0 query surface — the WHOLE grammar lives in
 /// core `DigestQuery`, this target only does file IO + process exit.

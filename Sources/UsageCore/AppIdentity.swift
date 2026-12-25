@@ -1,7 +1,7 @@
 import Foundation
 
-/// Identity this app presents to the network. Honest and attributable —
-/// never impersonates Claude Code or the Claude app.
+/// Identity this app presents to the network. Honest and attributable. The one
+/// request that doesn't use it is in `ClaudeSavedResets.swift`.
 public enum AppIdentity {
     /// The project's name on the wire — the `User-Agent`. The repository's
     /// name from 0.102.0 to 0.103.0, kept when the repository became

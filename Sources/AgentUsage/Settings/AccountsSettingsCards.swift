@@ -138,6 +138,13 @@ private struct AccountRow: View {
             }
             .toggleStyle(.switch)
             .controlSize(.small)
+            if profile.enabled, let words = registry.provider(for: profile).savedResets?.words,
+               let resets = store?.savedResets {
+                SavedResetsSetting(
+                    words: words, status: resets,
+                    canTurnOn: store?.accountPresence?.current != nil,
+                    onChange: { registry.setSavedResets(id: profile.key, on: $0) })
+            }
             infoRow("Activity", stateLine)
         }
     }

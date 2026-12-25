@@ -224,6 +224,9 @@ public struct EngineStatus: Codable, Sendable, Equatable {
     /// The promotions running for this account (2026-12-24, additive);
     /// absent when there are none and from writers that predate it.
     public let promotions: [PromotionStatus]?
+    /// The limit resets this account has saved (2026-12-25, additive); absent
+    /// where the provider can't list them and from writers that predate it.
+    public let savedResets: SavedResetsStatus?
 
     public init(
         providerID: String, serviceName: String, agentName: String, glyph: String,
@@ -236,7 +239,8 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         apiBudgetUsed: Int?, apiBudgetCeiling: Int?, apiBudgetFraction: Double?,
         gateFloorSeconds: TimeInterval, error: ErrorStatus?, spend: SpendStatus?,
         forecastProfile: ForecastProfile? = nil, asOf: Date? = nil, asOfCaption: String? = nil,
-        promoCredit: PromoCreditStatus? = nil, promotions: [PromotionStatus]? = nil
+        promoCredit: PromoCreditStatus? = nil, promotions: [PromotionStatus]? = nil,
+        savedResets: SavedResetsStatus? = nil
     ) {
         self.providerID = providerID
         self.serviceName = serviceName
@@ -270,6 +274,7 @@ public struct EngineStatus: Codable, Sendable, Equatable {
         self.forecastProfile = forecastProfile
         self.promoCredit = promoCredit
         self.promotions = promotions
+        self.savedResets = savedResets
     }
 }
 
@@ -791,6 +796,9 @@ public enum LiveStateBuilder {
         /// The promotions the account's own record lists; only the ones
         /// running at `now` are published.
         promotions: [Promotion] = [],
+        /// What is known of the account's saved resets; nil for a provider
+        /// that can't list them.
+        savedResets: SavedResetsStatus? = nil,
         now: Date,
         calendar: Calendar = .current,
         locale: Locale = .current
@@ -884,7 +892,8 @@ public enum LiveStateBuilder {
                 PromoCreditStatus($0, now: now, timeZone: calendar.timeZone, locale: locale)
             },
             promotions: PromotionStatus.running(
-                promotions, state: state, now: now, timeZone: calendar.timeZone, locale: locale))
+                promotions, state: state, now: now, timeZone: calendar.timeZone, locale: locale),
+            savedResets: savedResets)
 
         let meters = (snapshot?.meters ?? []).map { meter in
             liveMeter(

@@ -150,6 +150,19 @@ if rules=$(show "$ruleset" 2>/dev/null); then
     done < <(grep -oE '"context": *"[^"]+"' <<<"$rules" | sed -E 's/.*"([^"]+)"$/\1/')
 fi
 
+# 8. Only the opt-in request for saved resets presents itself as another
+#    program (spec §10 amendment 2026-12-25), and it only ever reads: nothing
+#    here may know how to USE a reset.
+impostor=Sources/UsageCore/Providers/Claude/ClaudeSavedResets.swift
+if hits=$("${grep_tree[@]}" -nE 'claude-(cli|code)/|cedar_ember' -- Sources tui/src ":!$impostor"); then
+    fail "another agent's name, or the saved resets' request, outside $impostor" \
+        "$(cut -d: -f1,2 <<<"$hits")"
+fi
+if hits=$("${grep_tree[@]}" -niE 'reset_rate_limit|redeem' -- Sources tui/src); then
+    fail "code that could use up a saved reset (spec §10: read-only, always)" \
+        "$(cut -d: -f1,2 <<<"$hits")"
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf '\nguard: %d rule(s) tripped\n' "$failures" >&2
     exit 1

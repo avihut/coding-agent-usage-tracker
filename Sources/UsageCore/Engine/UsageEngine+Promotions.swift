@@ -27,10 +27,16 @@ extension UsageEngine {
                 completeAsOf: isRecent ? writtenAt : nil, now: now)
             let running = reading.promotions.filter { $0.isRunning(at: now) }
             if isRecent { promotions = running }
+            let listed = savedResetsAnswer, isStuck = isStuckOnSavedResets(at: now)
             services.notices.mutate {
-                NoticeDetector.apply(
+                let changed = NoticeDetector.apply(
                     promotions: running, isRecent: isRecent, account: identity.key, now: now,
                     into: &$0, profileID: profileID)
+                // In one step, or a face would tell a reset loudly and take
+                // it back a moment later.
+                return NoticeDetector.compare(
+                    announcedWith: listed, isStuck: isStuck, now: now, into: &$0,
+                    profileID: profileID) || changed
             }
         }
         return !promotions.elementsEqual(shown) { $0.looksLike($1) }

@@ -74,6 +74,14 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment]
     message: "Background priority is 4: under a normal 20-agent load the daemon got no CPU for minutes while holding the lease (2026-11-21). The launch agent runs Interactive; engine work takes its QoS from EngineWork (docs/DAEMON.md, Under load)."
     severity: error
+  honest_user_agent:
+    name: "Honest User-Agent"
+    included: "Sources/.*\\.swift"
+    excluded: "Sources/UsageCore/Providers/Claude/ClaudeSavedResets\\.swift"
+    regex: '(setValue\((?!AppIdentity\.userAgent,)[^\n]*"User-Agent"|"User-Agent"\s*:)'
+    excluded_match_kinds: [comment, doccomment]
+    message: "Every request carries this app's own name. The one exception is a person's opt-in for their saved resets, and it lives in ClaudeSavedResets alone (spec §10 amendment 2026-12-25)."
+    severity: error
   clamped_agent_command:
     name: "Clamped agent command"
     included: "Sources/.*\\.swift"

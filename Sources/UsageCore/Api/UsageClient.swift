@@ -30,7 +30,7 @@ public enum UsageClientError: Error, Sendable {
 public struct UsageClient: Sendable {
     public static let endpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 
-    private let session: URLSession
+    let session: URLSession
 
     public init(session: URLSession? = nil) {
         if let session {

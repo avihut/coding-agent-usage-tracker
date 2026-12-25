@@ -79,6 +79,22 @@ public struct UsageService: Sendable {
         return .live(snapshot)
     }
 
+    /// The one other request an account may make, for its saved resets
+    /// (`SavedResetsSource`). A token of its own, read fresh like every other
+    /// and gone with this frame; its outcome never touches the limits. Nil when
+    /// nothing was sent: whose token it is, is read after the token, or a
+    /// sign-in in between would send somebody's who hasn't agreed.
+    func savedResets(
+        from source: any SavedResetsSource, version: String, isTheirs: @Sendable () -> Bool
+    ) async -> SavedResetsOutcome? {
+        guard !offline else { return .failed(.offline) }
+        guard let credential = try? provider.credentials.readCredential() else {
+            return .failed(.signInExpired)
+        }
+        guard isTheirs() else { return nil }
+        return await source.ask(accessToken: credential.accessToken, version: version)
+    }
+
     /// The cached snapshot alone, no fetch — how a host taking over renders
     /// instantly when its seeded gate (correctly) denies an immediate poll:
     /// data the previous host fetched inside the floor IS current.

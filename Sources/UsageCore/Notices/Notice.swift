@@ -86,8 +86,25 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     /// Which announced reset the row tells now, and to which sign-in
     /// (`VendorWords.resetKey(account:)`). Nil for every other row.
     public var resetKey: String?
+    /// When the row began to tell that one: the vendor can put new words in a
+    /// running offer. Absent = since `recordedAt`.
+    public var resetSince: Date?
     /// The ones it told before that a person waved away.
     public var dismissedResets: [String]?
+    /// What the account's own list says about the announced reset
+    /// (`ListVerdict`), where a person lets the app ask for it. Nil = nobody
+    /// asked, or no clear answer came.
+    public var listVerdict: String?
+
+    /// The account's list beside an announcement (2026-12-25).
+    public enum ListVerdict: String, Sendable {
+        /// The list has a reset.
+        case listed
+        /// A clear answer without one: used, or never given.
+        case notListed
+        /// The answer is still to come.
+        case asking
+    }
 
     public init(
         id: String, kind: String, occurredAt: Date, endedAt: Date? = nil,
@@ -124,6 +141,11 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     public var kindValue: Kind? { Kind(rawValue: kind) }
     /// The vendor's sentence behind it speaks of a reset.
     var announcesReset: Bool { words?.speaksOfReset == true }
+    /// Such a one is told loudly, unless the account's own list knows better.
+    var tellsReset: Bool {
+        announcesReset
+            && listVerdict != ListVerdict.notListed.rawValue && listVerdict != ListVerdict.asking.rawValue
+    }
     public var isPending: Bool { dismissedAt == nil }
     /// Taken off by a person, who thereby saw it. An offer's row that this app
     /// took off has no `seenAt` (`withdraw`).

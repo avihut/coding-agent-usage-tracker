@@ -68,6 +68,8 @@ switches to an API key at that moment.
 **Client fingerprinting exists.** OAuth token usage is fingerprinted. Send an honest,
 identifiable `User-Agent` for this app. Do not impersonate Claude Code's or the Claude
 app's User-Agent — if this app ever trips something, I want it attributable to this app.
+One exception, user-directed: the request for saved resets (section 10, amendment
+2026-12-25).
 
 ---
 
@@ -466,6 +468,37 @@ Non-negotiable; flag rather than work around:
   app writes one file of its own, `alerts.json`: which announcement was told to
   which account and when, as codes and without the sentence, and since when it
   is gone.
+- Saved resets, asked for as Claude Code (amendment 2026-12-25, user-directed:
+  "let's go ahead with posing as Claude Code"): Anthropic lists an account's
+  saved limit resets only to Claude Code. For this ONE request, `GET
+  /api/oauth/usage?cedar_ember=1&skip_spend=1`, the app therefore sends Claude
+  Code's `User-Agent`. Anthropic's usage policy doesn't allow misrepresenting
+  the client, and the account could be limited or closed for it. This gives up,
+  for this request, what section 2 asks for: "if this app ever trips something,
+  I want it attributable to this app". Anthropic can't tell this request from
+  Claude Code's own. The person decided this after reading that risk ("so I'll
+  never miss it"). Asked under the app's own name, Anthropic answers without
+  the list. A wider risk: this code is public, so Anthropic could also block
+  the app's ordinary request, for everyone who uses it.
+
+  The limits: off until a person turns it on for an account, with those words
+  beside the switch, and off again for anybody else who signs in there. Right
+  after that account's ordinary request, one after the other, and only if that
+  one went well: two requests in a row, at most once an hour for each account
+  that is on. The ordinary rhythm and its 180 s floor stay as they are. A
+  refusal stops it for a day at the least, and so does an ordinary 429 within
+  the hour after it; a refusal of this request never slows the limits. The
+  version it names is the highest one that ran in a terminal here, in that
+  account's folder, in the last 7 days, never a made-up one: without one, no
+  request.
+  Access token only, read fresh. The answer is decoded by a list of allowed
+  fields: what is kept is the kind, the count, the dates and whether a reset can
+  be used now, never the answer itself, and every id is dropped before it
+  leaves the function that reads it. The app never uses a reset and has no code
+  that could. Whatever isn't a clear list reads as "can't check", never as
+  "none". Every other request keeps the app's own name, always. No new
+  destination. `.swiftlint.yml` and `scripts/guard.sh` hold the name to
+  `ClaudeSavedResets.swift`.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —
   "meter my personal account beside the work one"): Claude Code keeps one
   config home per `CLAUDE_CONFIG_DIR`, and this Mac runs two at once. The

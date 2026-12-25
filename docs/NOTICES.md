@@ -189,6 +189,21 @@ alert.
   (additive), and the dot has ONE rule, `NoticeCard.lightsMenuBarDot`. Not
   `ownsMenuBarSurface`: the TUI doesn't list rows that carry that. A click
   opens the provider's own `links.usageSettings`, never a link from the offer.
+- AN ANNOUNCED RESET BESIDE THE ACCOUNT'S OWN LIST (2026-12-25, only where a person
+  turned saved resets on, `NoticeDetector.compare(announcedWith:)`): a clear answer
+  from after the announcement without any reset makes the row quiet and says "Claude's
+  list for this account doesn't show one: used, or never given." The row keeps its
+  `resetKey`, because quiet isn't gone. AFTER THE ANNOUNCEMENT means after the row's
+  `resetKey` last changed (`Notice.resetSince`), not after the row began: the vendor
+  can put new words in a running offer. AN OLD ANSWER STANDS until it is a day old and
+  asking has failed for two hours without a break (`SavedResetsLedger.isStuck`). Age
+  alone isn't enough: after a weekend with the Mac off, a reset used by Friday would
+  be news on Monday, a minute before the app has asked again. While the first answer
+  is on its way the row is quiet, for two hours
+  at most and only from its first moment: what was told loudly isn't taken back for
+  an answer that may never come. A list with a reset leaves it loud and points to it.
+  No clear answer leaves everything as with the switch off. The detector and the
+  comparison run in ONE `mutate`, so no face sees the state in between.
 - STORE/CLIENT: `UsageStore.notices` (+ `markNoticesSeen`/`dismissNotice`
   /`dismissAllNotices`) forwards to the engine when hosting and over the
   socket when a client (`ControlCommand.markNoticesSeen(ids:)`,
@@ -264,7 +279,7 @@ alert.
 
 - WHAT: an announced reset, because it is gone for good once its day has
   passed. The alert is the panel's notice again, outside the app: the same title,
-  the vendor's sentence in quotes, "This app can't see whether you still have it."
+  the vendor's sentence in quotes, and the notice's own last line (`note`).
 - WHO DOES WHAT. The digest's pending notices are the input
   (`NoticesCard.announcements(to:)`, the one place that knows how they are
   marked); `ResetAlerts` is the pure rule; `AlertDesk` keeps the switch and
@@ -283,9 +298,15 @@ alert.
   opens, if its notice is still pending then. A digest past the heartbeat cutoff
   is not looked at: it can list an offer that is over.
 - GONE FROM THE PANEL, GONE FROM NOTIFICATION CENTER: dismissed, or withdrawn by
-  the vendor. A digest that says nothing about notices takes nothing back. An
+  the vendor, or quiet because the account's own list shows no reset. A digest
+  that says nothing about notices takes nothing back. An
   alert that was taken back and whose notice returns goes back into Notification
   Center without a banner (`Alert.isQuiet`).
+- QUIET IS NOT GONE. A quiet announcement (`Announcement.isQuiet`) is no news and
+  leaves Notification Center, but it still counts as listed. Were it forgotten,
+  a reset the person has used would be told again as soon as the old answer no
+  longer stands, as after a day without a connection. One that was never
+  told, because it was held back or not listed, is told once it is loud.
 - TELLING TWICE BEATS NOT TELLING: a lost `alerts.json` tells again, a refused or
   failed alert isn't marked as told, and one that runs already is told when
   alerts are turned on. Allowed with every place to show it switched off counts

@@ -44,10 +44,15 @@ public struct Profile: Codable, Sendable, Equatable {
     /// silent until `.claude.json` names another sign-in. Such a record is
     /// not a profile the engine meters (`isDismissed`).
     public var ignoredIdentityKey: String?
+    /// The sign-in (`AccountIdentity.key`) whose saved limit resets a person
+    /// turned on (spec §10 amendment 2026-12-25). A sign-in and not a yes, so
+    /// it is off for anybody else who signs in to this folder.
+    public var savedResetsIdentityKey: String?
 
     enum CodingKeys: String, CodingKey {
         case id, providerID, homePath, nickname, monogram, enabled, showInMenuBar, menuBarForm,
-            ownMenuBarItem, menuBarElements, order, addedAt, ignoredIdentityKey
+            ownMenuBarItem, menuBarElements, order, addedAt, ignoredIdentityKey,
+            savedResetsIdentityKey
     }
 
     public init(
@@ -55,7 +60,8 @@ public struct Profile: Codable, Sendable, Equatable {
         monogram: String? = nil, enabled: Bool = true, showInMenuBar: Bool = true,
         menuBarForm: MenuBarForm = .standard, ownMenuBarItem: Bool = false,
         menuBarElements: [MenuBarElement] = MenuBarLayout.standard,
-        order: Int = 0, addedAt: Date, ignoredIdentityKey: String? = nil
+        order: Int = 0, addedAt: Date, ignoredIdentityKey: String? = nil,
+        savedResetsIdentityKey: String? = nil
     ) {
         self.id = id
         self.providerID = providerID
@@ -70,6 +76,7 @@ public struct Profile: Codable, Sendable, Equatable {
         self.order = order
         self.addedAt = addedAt
         self.ignoredIdentityKey = ignoredIdentityKey
+        self.savedResetsIdentityKey = savedResetsIdentityKey
     }
 
     public init(from decoder: any Decoder) throws {
@@ -93,6 +100,8 @@ public struct Profile: Codable, Sendable, Equatable {
         order = try container.decodeIfPresent(Int.self, forKey: .order) ?? 0
         addedAt = try container.decode(Date.self, forKey: .addedAt)
         ignoredIdentityKey = try container.decodeIfPresent(String.self, forKey: .ignoredIdentityKey)
+        savedResetsIdentityKey = try container.decodeIfPresent(
+            String.self, forKey: .savedResetsIdentityKey)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -110,6 +119,7 @@ public struct Profile: Codable, Sendable, Equatable {
         try container.encode(order, forKey: .order)
         try container.encode(addedAt, forKey: .addedAt)
         try container.encodeIfPresent(ignoredIdentityKey, forKey: .ignoredIdentityKey)
+        try container.encodeIfPresent(savedResetsIdentityKey, forKey: .savedResetsIdentityKey)
     }
 
     public var isDefault: Bool { id == Self.defaultID }

@@ -13,7 +13,9 @@ import UsageCore
 /// compares the old sidecar as a PREFIX of the new one.
 @MainActor
 extension AppDelegate {
-    /// The whole panel, as `panel-dark.png` / `panel-light.png`. ImageRenderer
+    /// The whole panel, as `panel-dark.png` / `panel-light.png`, and the two
+    /// settings cards that name an account (`accounts-cards-*`, `privacy-*`),
+    /// whose switches and fields ImageRenderer can't draw either. ImageRenderer
     /// leaves a ScrollView's content blank and the live popover closes the
     /// moment this app resigns active, so the real `UsagePanelView` is hosted
     /// in a window parked off every screen and drawn through AppKit's own
@@ -21,14 +23,33 @@ extension AppDelegate {
     /// nothing of the desktop in the picture. With `--demo-digest` this is
     /// the README's picture of the app.
     static func stagePanelSnapshots(registry: ProviderRegistry) -> [(name: String, window: NSWindow)] {
-        [("panel-dark.png", NSAppearance.Name.darkAqua), ("panel-light.png", .aqua)].map { name, appearance in
+        // Settings → Accounts: a card per metered harness, a one-home
+        // harness's single account included.
+        let accounts = VStack(alignment: .leading, spacing: 16) {
+            ForEach(registry.accountHarnesses, id: \.id) { harness in
+                AccountsCard(registry: registry, harnessID: harness.id)
+            }
+        }
+        // Settings → General → About's inventory, one block a harness.
+        let privacy = VStack(alignment: .leading, spacing: 8) {
+            ForEach(registry.accountHarnesses, id: \.id) { harness in
+                HarnessPrivacyBlock(
+                    registry: registry, provider: harness, several: registry.accountHarnesses.count > 1)
+            }
+        }
+        return stage("panel", UsagePanelView(
+            registry: registry, onOpenSettings: { _ in }, onOpenSessions: { _ in },
+            onOpenSession: { _, _ in }))
+            + stage("accounts-cards", accounts.frame(width: 560, alignment: .leading).padding(14))
+            + stage("privacy", privacy.frame(width: 560, alignment: .leading).padding(14))
+    }
+
+    private static func stage(_ name: String, _ content: some View) -> [(name: String, window: NSWindow)] {
+        [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)].map { look, appearance in
             // The popover's material is the panel's ground on screen; a
             // bare hosted view has none, so it is given the window's.
             let host = NSHostingController(
-                rootView: UsagePanelView(
-                    registry: registry, onOpenSettings: { _ in }, onOpenSessions: { _ in },
-                    onOpenSession: { _, _ in })
-                    .background(Color(nsColor: .windowBackgroundColor)))
+                rootView: content.background(Color(nsColor: .windowBackgroundColor)))
             // As the popover sizes it: the ScrollView's ideal height is its
             // content's, which `fittingSize` on a bare view collapses.
             host.sizingOptions = .preferredContentSize
@@ -38,7 +59,7 @@ extension AppDelegate {
             window.appearance = NSAppearance(named: appearance)
             window.contentViewController = host
             window.orderFrontRegardless()
-            return (name, window)
+            return ("\(name)-\(look).png", window)
         }
     }
 
@@ -165,17 +186,6 @@ extension AppDelegate {
             ImageRenderer(content: rows.frame(width: 460, alignment: .leading).padding(14)
                 .background(Color(nsColor: .windowBackgroundColor))),
             "accounts-in-bar.png")
-        // Settings → Accounts: a card per metered harness, a one-home
-        // harness's single account included.
-        let cards = VStack(alignment: .leading, spacing: 16) {
-            ForEach(registry.accountHarnesses, id: \.id) { harness in
-                AccountsCard(registry: registry, harnessID: harness.id)
-            }
-        }
-        write(
-            ImageRenderer(content: cards.frame(width: 560, alignment: .leading).padding(14)
-                .background(Color(nsColor: .windowBackgroundColor))),
-            "accounts-cards.png")
         // The "Runs out" element (0.98.0) placed after the meters, three
         // ways: as the preview ghosts it on a quiet day, as the "as if"
         // switch dresses it, and the palette tile with its condition.

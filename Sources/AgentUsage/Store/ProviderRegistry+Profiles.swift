@@ -79,6 +79,17 @@ extension ProviderRegistry {
         edit(id) { $0.enabled = enabled }
     }
 
+    /// On for the sign-in the folder holds NOW, so that somebody else who
+    /// signs in there later starts with it off (spec §10 amendment
+    /// 2026-12-25). Without a sign-in there is nobody to turn it on for: false.
+    func setSavedResets(id: String, on: Bool) -> Bool {
+        guard let record = record(for: id) else { return false }
+        let signIn = provider(for: record).accountIdentity?.currentIdentity()?.key
+        guard !on || signIn != nil else { return false }
+        edit(id) { $0.savedResetsIdentityKey = on ? signIn : nil }
+        return true
+    }
+
     func setShowInMenuBar(id: String, shown: Bool) {
         edit(id) { $0.showInMenuBar = shown }
     }
