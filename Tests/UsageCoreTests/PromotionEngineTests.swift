@@ -53,10 +53,10 @@ struct PromotionEngineTests {
                 host: .daemon, publish: { box.value = $0 })
         }
 
-        func look(_ promotions: [Promotion], writtenAt: Date, at now: Date) {
+        func look(_ promotions: [Promotion], writtenAt: Date, at now: Date, account: String = "u") {
             _ = engine.notePromotions(
                 AccountRecord(
-                    identity: AccountIdentity(accountUuid: "u", organizationUuid: "o"),
+                    identity: AccountIdentity(accountUuid: account, organizationUuid: "o"),
                     promotions: PromotionReading(promotions: promotions, writtenAt: writtenAt)),
                 epochs: [], now: now)
         }
@@ -296,6 +296,35 @@ struct PromotionEngineTests {
         rig.look([gift], writtenAt: now, at: now)
         #expect(rig.engine.runningPromotions(now: now) == [gift] && rig.pending.count == 1)
         #expect(rig.engine.promotionDates.spans.isEmpty)
+    }
+
+    /// The app was closed when the record was written, or the account is the
+    /// one hardly used: the offer runs, and nobody was told.
+    @Test("an announced reset is told off an old record, once, and to each sign-in")
+    func resetOffAnOldRecord() throws {
+        let rig = try Rig(record: signedInOnly())
+        defer { rig.teardown() }
+        rig.start()
+        let now = Date(), written = now.addingTimeInterval(-5 * 86400)
+        let words = VendorWords(headline: "A free reset", text: nil, source: "s")
+        let offer = { (words: VendorWords?) in
+            Promotion(
+                label: "Up to 2x", startsAt: written.addingTimeInterval(-86400),
+                endsAt: now.addingTimeInterval(86400 * 5), words: words)
+        }
+        rig.look([offer(nil)], writtenAt: written, at: now)
+        #expect(rig.pending.isEmpty)
+        rig.look([offer(words)], writtenAt: written, at: now)
+        #expect(rig.pending.map(\.words) == [words])
+        // Nothing else is claimed: no line among the account's offers.
+        #expect(rig.engine.runningPromotions(now: now).isEmpty)
+
+        rig.engine.services.notices.mutate { $0.dismissAll(at: now) }
+        rig.start()
+        rig.look([offer(words)], writtenAt: written, at: now)
+        #expect(rig.pending.isEmpty)
+        rig.look([offer(words)], writtenAt: now, at: now, account: "v")
+        #expect(rig.pending.count == 1)
     }
 
     @Test("away for a week: the row hides, the notice is neither taken back nor repeated")

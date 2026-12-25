@@ -653,7 +653,6 @@ def build(now, several=False, with_antigravity=False, scanning=False,
                     f"plus a limit reset to use by {soon:%b} {soon.day} at a.example/reset. "
                     "Usage limits and terms apply: a.example/2x-terms"}
         claude["engine"]["promotions"][0]["words"] = words
-        claude["engine"]["announcedResets"] = [{"key": "de30de30de30de30", "words": words}]
     codex = face(
         now, rng, sections["codex"], models=CODEX_MODELS, titles=CODEX_SESSIONS,
         typical=9e6, engine={},
@@ -679,6 +678,7 @@ def build(now, several=False, with_antigravity=False, scanning=False,
             "id": "promotion|default|0", "kind": "promotion",
             "title": "Claude announced a reset", "words": words,
             "note": "This app can't see whether you still have it.",
+            "resetKey": "de30de30de30de30",
             "detail": ("dev@example.com · " if several else "") + words["source"],
             "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
             "ongoing": False, "dismissable": True, "seen": False,

@@ -160,7 +160,9 @@ who is signed in now also looks there.
   word, as plain text without links, at most 400 characters and marked as
   Anthropic's words. It is in the digest while the offer runs. In the notices
   list (`notices.json`, same folder) it goes with the first new notice that
-  comes a month or more after the offer's end.
+  comes a month or more after the offer's end. Beside a sentence about a reset
+  that list and the digest have a short code made from the sentence and the
+  sign-in, so that one you dismissed isn't told again.
 - **What is never read.** The offer also carries an id tied to your account.
   The app has no field for it, so it can't be stored, shown or logged. And the
   app takes no date, amount or promise out of the sentence: it is there for you

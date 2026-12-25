@@ -82,7 +82,7 @@ struct LiveStateCreditTests {
                 homeDisplayPath: "~/\(home)", state: section(credit, promotions: promotions))
         }
         var notices = NoticeLedger()
-        NoticeDetector.apply(promotions: worded, now: now, into: &notices, profileID: "ab12cd34")
+        NoticeDetector.apply(promotions: worded, account: "u|o", now: now, into: &notices, profileID: "ab12cd34")
         return MeteringDigest.compose(
             harnesses: [
                 HarnessSection(
@@ -212,10 +212,7 @@ struct LiveStateCreditTests {
         #expect(state.notices?.items.map(\.title) == ["Claude announced a reset", "More usage and a gift · Claude"])
         #expect(state.notices?.items.map(\.quiet) == [nil, true])
         #expect(state.notices?.items.map(\.note) == ["This app can't see whether you still have it.", nil])
-        let announced = state.viewing(profile: "ab12cd34")?.engine.announcedResets
-        #expect(announced?.count == 1 && announced?.first?.words == worded[1].words)
-        #expect(announced?.first?.key == worded[1].words?.resetKey)
-        #expect(state.engine.announcedResets == nil)
+        #expect(state.notices?.items.map(\.resetKey) == [worded[1].words?.resetKey(account: "u|o"), nil])
         #expect(state.notices?.items.last?.detail == "ab12cd34@example.com · Anthropic's words, from Claude Code")
     }
 

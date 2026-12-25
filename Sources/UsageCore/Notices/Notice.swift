@@ -83,9 +83,11 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     public var expiresAt: Date?
     /// The vendor's own sentence about a promotion (2026-12-25).
     public var words: VendorWords?
-    /// The sentences about a reset this row has told (`VendorWords.resetKey`),
-    /// so one that comes back isn't told again.
-    public var toldResets: [String]?
+    /// Which announced reset the row tells now, and to which sign-in
+    /// (`VendorWords.resetKey(account:)`). Nil for every other row.
+    public var resetKey: String?
+    /// The ones it told before that a person waved away.
+    public var dismissedResets: [String]?
 
     public init(
         id: String, kind: String, occurredAt: Date, endedAt: Date? = nil,
@@ -94,7 +96,7 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         subject: String? = nil, impact: String? = nil, phase: String? = nil,
         message: String? = nil, components: [String] = [], url: String? = nil,
         meterLabel: String? = nil, fromPercent: Int? = nil, profileID: String? = nil,
-        expiresAt: Date? = nil, words: VendorWords? = nil, toldResets: [String]? = nil
+        expiresAt: Date? = nil, words: VendorWords? = nil, resetKey: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -116,13 +118,16 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         self.profileID = profileID
         self.expiresAt = expiresAt
         self.words = words
-        self.toldResets = toldResets
+        self.resetKey = resetKey
     }
 
     public var kindValue: Kind? { Kind(rawValue: kind) }
     /// The vendor's sentence behind it speaks of a reset.
     var announcesReset: Bool { words?.speaksOfReset == true }
     public var isPending: Bool { dismissedAt == nil }
+    /// Taken off by a person, who thereby saw it. An offer's row that this app
+    /// took off has no `seenAt` (`withdraw`).
+    var isWavedAway: Bool { dismissedAt != nil && seenAt != nil }
     /// Only a notice that is not bound to a live condition can be dismissed.
     public var isDismissable: Bool { !ongoing }
     public var isPromotion: Bool { kindValue == .promotion || kindValue == .promotionEnding }

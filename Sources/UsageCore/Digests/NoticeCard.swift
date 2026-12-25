@@ -61,6 +61,11 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     /// sentence (2026-12-25, additive). The title is then ours and the
     /// sentence's headline is still to be shown.
     public let note: String?
+    /// Which announced reset this is, for one sign-in (2026-12-25, additive;
+    /// absent on every other notice). An alert goes by it: told when it first
+    /// appears here, taken back when it is gone. The id won't do: another start
+    /// changes it, and another sentence doesn't.
+    public let resetKey: String?
 
     /// THE dot rule: some pending notice is news the menu bar doesn't show
     /// yet.
@@ -71,7 +76,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         when: String, occurredAt: Date, endedAt: Date?, ongoing: Bool, dismissable: Bool,
         seen: Bool, ownsMenuBarSurface: Bool, url: String?, components: [String],
         meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil,
-        words: VendorWords? = nil, note: String? = nil
+        words: VendorWords? = nil, note: String? = nil, resetKey: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -92,6 +97,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         self.quiet = quiet
         self.words = words
         self.note = note
+        self.resetKey = resetKey
     }
 }
 
@@ -134,7 +140,7 @@ public enum NoticePhrasing {
             meterLabel: notice.meterLabel, profile: notice.profileID,
             // A reset can be gone before anybody looks: that one is news.
             quiet: notice.isPromotion && !notice.announcesReset ? true : nil,
-            words: notice.words, note: notice.announcesReset ? resetNote : nil)
+            words: notice.words, note: notice.announcesReset ? resetNote : nil, resetKey: notice.resetKey)
     }
 
     static let resetNote = "This app can't see whether you still have it."

@@ -778,8 +778,8 @@ grant ids have to be cut out before the response leaves `UsageClient`.
 - THREE THINGS, THREE RULES (`UsageEngine+Promotions`). The ROW needs a cache
   at most 3 days old, written since the last sign-in switch, and an account
   that can be used; it hides itself at the end. The NOTICES
-  ([NOTICES.md](NOTICES.md)) are only touched by such a cache, so an old one
-  takes nothing back. The DATES, and the number the label states ("Up to 2x" is
+  ([NOTICES.md](NOTICES.md)) need such a cache too, so an old one takes nothing
+  back; the one thing an old one still tells is an announced reset. The DATES, and the number the label states ("Up to 2x" is
   2; `ClaudePromotions.multiplier`, nil unless plain), go to the account's
   `promotions.json` from any cache of this sign-in, however old, because the
   forecast needs them for as long as those days' samples are kept ([MEASUREMENT.md](MEASUREMENT.md)). An

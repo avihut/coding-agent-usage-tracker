@@ -339,9 +339,14 @@ pub struct NoticeCard {
     /// Listed, but never counted by the dot; absent means it is.
     #[serde(default)]
     pub quiet: Option<bool>,
-    /// The vendor's own sentence behind the title, which is its headline.
+    /// The vendor's own sentence behind the title, which is its headline
+    /// unless there is a `note`.
     #[serde(default)]
     pub words: Option<VendorWords>,
+    /// The writer's own remark under an announced reset, whose title is the
+    /// writer's too.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// Mirror of VendorWords — a vendor's sentence, word for word. The terminal
@@ -356,6 +361,12 @@ pub struct VendorWords {
 }
 
 impl NoticeCard {
+    /// The headline, where the title doesn't say it already.
+    pub fn quoted_headline(&self) -> Option<&str> {
+        self.note.as_ref()?;
+        self.words.as_ref().map(|words| words.headline.as_str())
+    }
+
     /// Swift's `lightsMenuBarDot`.
     pub fn lights_dot(&self) -> bool {
         !self.owns_menu_bar_surface && self.quiet != Some(true)

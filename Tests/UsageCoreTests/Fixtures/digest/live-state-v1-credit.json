@@ -91,6 +91,7 @@
             "ongoing" : false,
             "ownsMenuBarSurface" : false,
             "profile" : "ab12cd34",
+            "resetKey" : "6df767233d6c843e",
             "seen" : false,
             "title" : "Claude announced a reset",
             "when" : "Tue 19:00",
@@ -230,6 +231,7 @@
         "ongoing" : false,
         "ownsMenuBarSurface" : false,
         "profile" : "ab12cd34",
+        "resetKey" : "6df767233d6c843e",
         "seen" : false,
         "title" : "Claude announced a reset",
         "when" : "Tue 19:00",
@@ -392,16 +394,6 @@
         },
         "activeIntervalSeconds" : 300,
         "agentName" : "Claude Code",
-        "announcedResets" : [
-          {
-            "key" : "b8a826c402c9f002",
-            "words" : {
-              "headline" : "One more thing for you",
-              "source" : "Anthropic's words, from Claude Code",
-              "text" : "A free reset, to use by Dec 28."
-            }
-          }
-        ],
         "appVersion" : "0.104.0",
         "fetchedAt" : "2026-12-24T19:58:00Z",
         "forecastProfile" : {

@@ -19,8 +19,18 @@ struct ResetAnnouncementTests {
             endsAt: PromotionTests.offer.endsAt, words: words)
     }
 
-    private func apply(_ promotions: [Promotion], to ledger: inout NoticeLedger, profile: String = "default") {
-        NoticeDetector.apply(promotions: promotions, now: now, into: &ledger, profileID: profile)
+    private func apply(
+        _ promotions: [Promotion], to ledger: inout NoticeLedger, profile: String = "default",
+        account: String = "a", isRecent: Bool = true
+    ) {
+        NoticeDetector.apply(
+            promotions: promotions, isRecent: isRecent, account: account, now: now, into: &ledger,
+            profileID: profile)
+    }
+
+    /// The panel was opened: every row on it counts as seen.
+    private func see(_ ledger: inout NoticeLedger) {
+        ledger.markSeen(ids: ledger.pending.map(\.id), at: now)
     }
 
     private func card(_ ledger: NoticeLedger) -> NoticesCard {
@@ -45,16 +55,18 @@ struct ResetAnnouncementTests {
     @Test("inside another word, or not at all", arguments: ["Two new presets", "Set it again", "More usage", ""])
     func no(text: String) {
         let words = VendorWords(headline: text, text: text, source: "s")
-        #expect(!words.speaksOfReset && words.resetKey == nil)
+        #expect(!words.speaksOfReset && words.resetKey(account: "a") == nil)
     }
 
-    @Test("the key is the sentence's: the same in every run, another for another sentence")
+    @Test("the key: the same in every run, another for another sentence or sign-in")
     func key() throws {
-        #expect(gift.resetKey == "655448dcf5afb082")
+        let key = try #require(gift.resetKey(account: "a"))
+        #expect(key == "7dcbd2312a918416")
         let later = VendorWords(headline: gift.headline, text: "Use it by Monday.", source: gift.source)
-        #expect(later.resetKey != nil && later.resetKey != gift.resetKey)
+        let others = [later.resetKey(account: "a"), gift.resetKey(account: "b")]
+        #expect(Set(others + [key]).count == 3 && !others.contains(nil))
         // Where the words were found is no part of what was said.
-        #expect(VendorWords(headline: gift.headline, text: gift.text, source: "x").resetKey == gift.resetKey)
+        #expect(VendorWords(headline: gift.headline, text: gift.text, source: "x").resetKey(account: "a") == key)
     }
 
     @Test("the capture announces one; its snow and its letter don't")
@@ -103,7 +115,20 @@ struct ResetAnnouncementTests {
         #expect(cards.filter(\.lightsMenuBarDot).map(\.kind) == ["promotion"])
     }
 
-    // MARK: - Told once
+    // MARK: - Told until a person waves it away, and not after
+
+    /// Opening the panel marks everything on it seen, and so does a terminal
+    /// nobody sits at. Only the person's click takes the dot away.
+    @Test("seen, the dot stays; dismissed, it goes out")
+    func dot() {
+        var ledger = NoticeLedger()
+        apply([offer(gift)], to: &ledger)
+        see(&ledger)
+        apply([offer(gift)], to: &ledger)
+        #expect(card(ledger).indicator && ledger.pending.first?.seenAt != nil)
+        ledger.dismissAll(at: now)
+        #expect(!card(ledger).indicator)
+    }
 
     @Test("dismissed it stays away, also after a restart and when the sentence comes and goes")
     func once() throws {
@@ -132,23 +157,115 @@ struct ResetAnnouncementTests {
         #expect(ledger.pending.isEmpty)
     }
 
-    @Test("an offer given another start doesn't tell the same reset again", arguments: [true, false])
+    @Test("an offer given another start, and one more, tells it until it is dismissed", arguments: [true, false])
     func movedStart(dismissed: Bool) {
         var ledger = NoticeLedger()
-        apply([offer(gift)], to: &ledger)
-        if dismissed { ledger.dismissAll(at: now) }
-        apply([offer(gift, startsIn: hour)], to: &ledger)
-        #expect(ledger.notices.count == 2 && ledger.pending.count == (dismissed ? 0 : 1))
+        for (step, delay) in [0, hour, 2 * hour].enumerated() {
+            apply([offer(gift, startsIn: delay)], to: &ledger)
+            #expect(ledger.notices.count == step + 1 && ledger.pending.count == (dismissed && step > 0 ? 0 : 1))
+            see(&ledger)
+            if dismissed { ledger.dismissAll(at: now) }
+        }
     }
 
-    @Test("withdrawn before anybody saw it and back again, it is told", arguments: [0, 3600])
-    func unseen(delay: TimeInterval) {
+    @Test("withdrawn before anybody dismissed it and back again, it is told", arguments: [0, 3600], [true, false])
+    func withdrawn(delay: TimeInterval, seen: Bool) {
         var ledger = NoticeLedger()
         apply([offer(gift)], to: &ledger)
+        if seen { see(&ledger) }
         apply([], to: &ledger)
         #expect(ledger.pending.isEmpty)
         apply([offer(gift, startsIn: delay)], to: &ledger)
         #expect(ledger.pending.count == 1)
+    }
+
+    /// The sentence was another one for a while, and that is the one the
+    /// person dismissed.
+    @Test("replaced before anybody saw it and back again, it is told", arguments: ["More usage", "Another reset"])
+    func replaced(headline: String) {
+        var ledger = NoticeLedger()
+        apply([offer(gift)], to: &ledger)
+        apply([offer(VendorWords(headline: headline, text: nil, source: gift.source))], to: &ledger)
+        ledger.dismissAll(at: now)
+        apply([offer(gift)], to: &ledger)
+        #expect(ledger.pending.map(\.words) == [gift])
+    }
+
+    @Test("two sentences by turns, one dismissed: only the other one is told")
+    func byTurns() {
+        var ledger = NoticeLedger()
+        let second = VendorWords(headline: "Another free reset", text: nil, source: gift.source)
+        apply([offer(gift)], to: &ledger)
+        ledger.dismissAll(at: now)
+        for _ in 0..<3 {
+            apply([offer(second)], to: &ledger)
+            #expect(ledger.pending.map(\.words) == [second])
+            apply([offer(gift)], to: &ledger)
+            #expect(ledger.pending.isEmpty)
+        }
+        #expect(ledger.notices.first?.dismissedResets?.count == 1)
+    }
+
+    @Test("another sign-in in the same home is told its own, and the first one not again")
+    func signIns() {
+        var ledger = NoticeLedger()
+        apply([offer(gift)], to: &ledger, account: "a")
+        ledger.dismissAll(at: now)
+        apply([offer(gift)], to: &ledger, account: "b")
+        #expect(ledger.pending.count == 1)
+        ledger.dismissAll(at: now)
+        for account in ["a", "b", "a"] {
+            apply([offer(gift)], to: &ledger, account: account)
+            #expect(ledger.pending.isEmpty && ledger.notices.count == 1)
+        }
+    }
+
+    @Test("the next offer is told, also in the words of the one that is over")
+    func nextOffer() {
+        var ledger = NoticeLedger()
+        apply([offer(gift)], to: &ledger)
+        ledger.dismissAll(at: now)
+        let end = offer(gift).endsAt
+        let next = Promotion(label: "Up to 2x", startsAt: end, endsAt: end.addingTimeInterval(9 * 86400), words: gift)
+        NoticeDetector.apply(promotions: [next], account: "a", now: end.addingTimeInterval(hour), into: &ledger)
+        #expect(ledger.pending.map(\.occurredAt) == [end])
+    }
+
+    @Test("a record too old for anything else tells it, once, and takes nothing back")
+    func oldRecord() {
+        var ledger = NoticeLedger()
+        apply([offer(plain), offer(nil)], to: &ledger, isRecent: false)
+        #expect(ledger.notices.isEmpty)
+        apply([offer(gift)], to: &ledger, isRecent: false)
+        #expect(card(ledger).indicator && ledger.pending.count == 1)
+        apply([], to: &ledger, isRecent: false)
+        #expect(ledger.pending.count == 1)
+        ledger.dismissAll(at: now)
+        apply([offer(gift)], to: &ledger, isRecent: false)
+        apply([offer(gift)], to: &ledger)
+        #expect(ledger.pending.isEmpty)
+    }
+
+    /// Rows of the version before have no word about resets, and those of the
+    /// one before that no sentence. Nobody was told loudly, so one of each is
+    /// told once more.
+    @Test("a file of an earlier version: told once, then never again", arguments: [true, false])
+    func earlierFile(knewTheSentence: Bool) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "resets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var ledger = NoticeLedger(directory: folder)
+        ledger.record(
+            Notice(
+                id: Notice.promotionID(profileID: "default", startsAt: offer(gift).startsAt), kind: "promotion",
+                occurredAt: offer(gift).startsAt, seenAt: now, dismissedAt: now, recordedAt: now, subject: "Up to 2x",
+                profileID: "default", expiresAt: offer(gift).endsAt, words: knewTheSentence ? gift : nil),
+            now: now)
+        apply([offer(gift)], to: &ledger)
+        #expect(card(ledger).indicator && ledger.notices.count == 1)
+        ledger.dismissAll(at: now)
+        ledger = NoticeLedger(directory: folder)
+        apply([offer(gift)], to: &ledger)
+        #expect(ledger.pending.isEmpty)
     }
 
     @Test("two accounts that both carry it are told apart")
@@ -162,18 +279,56 @@ struct ResetAnnouncementTests {
 
     // MARK: - The digest
 
-    @Test("the digest lists each announced reset once, without a date of its own")
-    func digest() throws {
-        func among(_ promotions: [Promotion]) -> [AnnouncedReset]? {
-            AnnouncedReset.among(promotions.map {
-                PromotionStatus($0, timeZone: .gmt, locale: Locale(identifier: "en_US_POSIX"))
-            })
+    /// What an alert goes by: a key that appears is told, one that is gone is
+    /// taken back.
+    private func keys(_ ledger: NoticeLedger) -> [String] { card(ledger).items.compactMap(\.resetKey) }
+
+    @Test("the notice carries the key while it is up, whatever told it")
+    func digestKey() throws {
+        let key = try #require(gift.resetKey(account: "a"))
+        var ledger = NoticeLedger()
+        apply([offer(plain)], to: &ledger)
+        #expect(keys(ledger).isEmpty && ledger.pending.count == 1)
+        apply([offer(gift)], to: &ledger, isRecent: false)
+        #expect(keys(ledger) == [key])
+        apply([], to: &ledger)
+        #expect(keys(ledger).isEmpty)
+        apply([offer(gift)], to: &ledger)
+        #expect(keys(ledger) == [key])
+        ledger.dismissAll(at: now)
+        apply([offer(gift)], to: &ledger)
+        #expect(keys(ledger).isEmpty)
+        // The next sign-in in the same home has a row of the same id.
+        apply([offer(gift)], to: &ledger, account: "b")
+        #expect(keys(ledger) == [gift.resetKey(account: "b")])
+    }
+
+    /// Two accounts of two harnesses, neither in focus. One's record is too old
+    /// for the offer's own line, so the notice is all there is.
+    @Test("every account's reset is in the merged notices, focused or not")
+    func mergedNotices() throws {
+        var claude = NoticeLedger(), codex = NoticeLedger()
+        apply([offer(gift)], to: &claude, profile: "ab12cd34", account: "a", isRecent: false)
+        apply([offer(gift)], to: &claude, profile: "ef56ab78", account: "b")
+        apply([offer(gift)], to: &codex, account: "c")
+        func compose(_ claude: NoticeLedger, codexShown: Bool = true) -> LiveState {
+            MeteringDigest.compose(
+                harnesses: [
+                    HarnessSection(provider: ClaudeProvider(), notices: claude.pending),
+                    HarnessSection(provider: CodexProvider(), shown: codexShown, notices: codex.pending),
+                ],
+                sections: [], focused: nil, host: "daemon", pid: 1, appVersion: "0", systemAccent: nil,
+                activeInterval: 300, appUpdate: nil, nextReprobeAt: nil, now: now)
         }
-        #expect(among([offer(plain), offer(nil)]) == nil && AnnouncedReset.among(nil) == nil)
-        let found = try #require(among([offer(gift), offer(gift, label: nil), offer(plain)]))
-        #expect(found.map(\.words) == [gift])
-        #expect(found.first?.key == gift.resetKey)
-        let json = try JSONSerialization.jsonObject(with: LiveState.encoder().encode(found)) as? [[String: Any]]
-        #expect(json?.first.map { Set($0.keys) } == ["key", "words"])
+        let all = ["a", "b", "c"].map { gift.resetKey(account: $0) }
+        let state = compose(claude)
+        #expect(Set(state.pendingNotices()?.items.map(\.resetKey) ?? []) == Set(all))
+        #expect(state.pendingNotices()?.items.allSatisfy { $0.words == gift && $0.note != nil } == true)
+        #expect(state.engine.promotions == nil)
+        // One account's dismissal is its own.
+        claude.dismiss(id: try #require(claude.pending.first { $0.profileID == "ab12cd34" }).id)
+        #expect(Set(compose(claude).pendingNotices()?.items.map(\.resetKey) ?? []) == Set(all.dropFirst()))
+        let bytes = try LiveState.encoder().encode(state)
+        #expect(try LiveState.decoder().decode(LiveState.self, from: bytes).pendingNotices() == state.pendingNotices())
     }
 }
