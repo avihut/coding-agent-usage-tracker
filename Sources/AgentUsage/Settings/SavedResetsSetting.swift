@@ -35,7 +35,9 @@ struct SavedResetsSetting: View {
                 .disabled(!isOn && !canTurnOn)
             note(words.consent)
             if isOn {
-                infoRow("Saved resets", stateLine)
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    infoRow("Saved resets", stateLine(at: context.date))
+                }
             } else {
                 note(words.withoutIt)
                 // The switch above can't end that: it speaks for whoever is
@@ -58,13 +60,14 @@ struct SavedResetsSetting: View {
         .onChange(of: status) { clicked = nil }
     }
 
-    private var stateLine: String {
+    private func stateLine(at now: Date) -> String {
         if let problem = status.problem {
             return [problem.caption, problem.nextTryCaption].compactMap(\.self).joined(separator: " · ")
         }
-        guard let checkedAt = status.checkedAt else { return "Not checked yet" }
-        let groups = status.groups(at: Date())
+        if let wait = status.waitLine(at: now) { return wait }
+        guard let checkedAt = status.checkedAt else { return SavedResetsStatus.notChecked }
+        let groups = status.groups(at: now)
         let held = groups.isEmpty ? "None" : groups.map(\.inASentence).joined(separator: "; ")
-        return "\(held) · checked \(UsageFormatting.updatedStamp(checkedAt, now: Date()))"
+        return "\(held) · checked \(UsageFormatting.updatedStamp(checkedAt, now: now))"
     }
 }

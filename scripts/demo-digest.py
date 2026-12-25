@@ -47,13 +47,14 @@ go, with its notice (2026-12-24) and an invented sentence in the
 vendor's name (2026-12-25).
 `--saved-resets` turns saved resets on for it: one weekly and two Fable ones
 (2026-12-25; invented). `--resets-off` shows the switch off, `--resets-refused`
-a request that was refused two days in, with two known from before.
+a request that was refused two days in, with two known from before,
+`--resets-checking` and `--resets-next` the wait for the first answer.
 `--reset-notices` (with `--saved-resets`) lets the weekly one end in under three
 days and adds the panel's two rows about them.
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
 
-usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets [--reset-notices] | --resets-off | --resets-refused] [--focus-codex] <out.json>
+usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets [--reset-notices] | --resets-off | --resets-refused | --resets-checking | --resets-next] [--focus-codex] <out.json>
 """
 
 import copy
@@ -140,9 +141,16 @@ HOUR_SPAN_DAYS = 8  # AllAgentsDigest.hourSpanDays
 
 
 def saved_resets(now, form, soon=False):
-    """SavedResetsStatus, in the three forms a face draws. Invented."""
+    """SavedResetsStatus, in the forms a face draws. Invented."""
     if form == "--resets-off":
         return {"state": "off", "groups": []}
+    waiting = {"state": "waiting", "groups": [], "owner": "de30de30de30de30"}
+    if form == "--resets-checking":
+        return waiting | {"nextCheckAt": stamp(now + timedelta(minutes=3)), "waitCaption": "checking…"}
+    if form == "--resets-next":
+        due = now + timedelta(minutes=48)
+        return waiting | {"nextCheckAt": stamp(due),
+                          "waitCaption": f"next check {due.astimezone():%H:%M}"}
 
     def clock(date):
         local = date.astimezone()
@@ -807,7 +815,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
 def main():
     flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex",
              "--payment-due", "--credit", "--promotion", "--saved-resets", "--resets-off",
-             "--resets-refused", "--reset-notices")
+             "--resets-refused", "--resets-checking", "--resets-next",
+             "--reset-notices")
     args = sys.argv[1:]
     paths = [a for a in args if a not in flags]
     if len(paths) != 1 or paths[0].startswith("-"):

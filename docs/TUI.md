@@ -48,7 +48,7 @@ switches to the focused account and back. The header always shows the
 focused account's limits — limits never add up. Under the
 meters come the extra lines (`ui/extras.rs`): the saved resets, if a person turned
 them on ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
-why). Where that doesn't fit beside their label, the label takes a line of its
+why, or "checking…" and "next check 20:55" before the first answer). Where that doesn't fit beside their label, the label takes a line of its
 own: when a reset ends is never cut off, and a pane too short for all of them
 lists none. Then come paid credits, a promotional
 credit, which drops its "of $100" in a narrow column, then the vendor's

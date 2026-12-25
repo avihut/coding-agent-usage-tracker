@@ -4,7 +4,7 @@
 //! they yield before a meter does.
 
 use super::*;
-use crate::digest::{PromoCreditStatus, PromotionStatus, SpendStatus};
+use crate::digest::{PromoCreditStatus, PromotionStatus, SavedResetsStatus, SpendStatus};
 
 /// The bars start here; the values line up with them.
 const LABEL_WIDTH: usize = 15;
@@ -97,12 +97,15 @@ fn saved_rows(digest: &LiveState, now: OffsetDateTime, width: u16) -> Vec<Line<'
 
 /// The parts of one entry per kind, or that they can't be checked, and what
 /// stands between the parts. "None" is said only by saying nothing, and only
-/// when the vendor's list is clear.
+/// when the vendor's list is clear: without an answer there is a line too.
 fn saved_resets(digest: &LiveState, now: OffsetDateTime) -> (Vec<Vec<String>>, &'static str) {
     let sep = glyphs().sep;
     let Some(resets) = &digest.engine.saved_resets else {
         return (Vec::new(), sep);
     };
+    if let Some(wait) = wait_line(resets, now) {
+        return (vec![vec![wait]], sep);
+    }
     let known = match (resets.state.as_str(), &resets.problem) {
         ("cantCheck", Some(problem)) => {
             let parts = vec![problem.caption.clone(), problem.short_reason.clone()];
@@ -132,6 +135,33 @@ fn saved_resets(digest: &LiveState, now: OffsetDateTime) -> (Vec<Vec<String>>, &
         _ => Vec::new(),
     };
     (known, sep)
+}
+
+/// SavedResetsStatus.waitLine, ported: the words while there is no answer to
+/// go by. Never a time that has passed, and a "none" is good for a day.
+fn wait_line(resets: &SavedResetsStatus, now: OffsetDateTime) -> Option<String> {
+    let not_checked = || Some("not checked yet".to_owned());
+    match resets.state.as_str() {
+        "waiting" if resets.next_check_at.is_none_or(|next| next > now) => {
+            resets.wait_caption.clone().or_else(not_checked)
+        }
+        "waiting" => not_checked(),
+        "known" => {
+            let holds_some = resets
+                .groups
+                .iter()
+                .any(|group| group.ends_at.is_none_or(|ends| ends > now));
+            let is_fresh = resets
+                .checked_at
+                .is_some_and(|at| (now - at).abs() < time::Duration::DAY);
+            if holds_some || is_fresh {
+                None
+            } else {
+                not_checked()
+            }
+        }
+        _ => None,
+    }
 }
 
 /// Nothing once it's over, as with a credit.
@@ -399,14 +429,64 @@ mod tests {
             narrow.contains("can't check since Thu 14:10: refused"),
             "{narrow}"
         );
-        for state in ["off", "waiting", "known", "something new"] {
+        for state in ["off", "known", "something new"] {
             let mut quiet = golden();
-            quiet["engine"]["savedResets"] = serde_json::json!({ "state": state, "groups": [] });
+            quiet["engine"]["savedResets"] = serde_json::json!({
+                "state": state, "groups": [], "checkedAt": "2026-12-24T19:00:00Z" });
             assert!(
                 !screen(quiet, 60, 50, NOW).contains("saved resets"),
                 "{state}"
             );
         }
+    }
+
+    /// A blank would say "none", so the wait has a line of its own, whoever
+    /// wrote the digest and however long ago.
+    #[test]
+    fn saved_resets_without_an_answer_are_never_blank() {
+        let line = |resets: serde_json::Value, words: &str| {
+            let mut object = golden();
+            object["engine"]["savedResets"] = resets;
+            for (width, height) in [(60, 50), (140, 40), (85, 40)] {
+                let text = screen(object.clone(), width, height, NOW);
+                assert!(text.contains("saved resets"), "{width}x{height}\n{text}");
+                assert!(text.contains(words), "{width}x{height}\n{text}");
+            }
+        };
+        line(
+            serde_json::json!({ "state": "waiting", "groups": [], "waitCaption": "checking…" }),
+            "saved resets   checking…",
+        );
+        let next = |at: &str| {
+            serde_json::json!({ "state": "waiting", "groups": [], "nextCheckAt": at,
+                "waitCaption": "next check 20:55" })
+        };
+        line(
+            next("2026-12-24T20:55:00Z"),
+            "saved resets   next check 20:55",
+        );
+        let unknown = "saved resets   not checked yet";
+        line(next("2026-12-24T19:55:00Z"), unknown);
+        // The engine died while it was asking.
+        line(
+            serde_json::json!({ "state": "waiting", "groups": [], "nextCheckAt": "2026-12-24T19:55:00Z",
+                "waitCaption": "checking…" }),
+            unknown,
+        );
+        // A writer from before the words, and a "none" from two days ago.
+        line(
+            serde_json::json!({ "state": "waiting", "groups": [] }),
+            unknown,
+        );
+        line(
+            serde_json::json!({ "state": "known", "groups": [], "checkedAt": "2026-12-22T19:00:00Z" }),
+            unknown,
+        );
+        // Swift's own: the golden's first account waits.
+        let mut first = golden();
+        first["engine"] = first["profiles"][0]["engine"].clone();
+        let text = screen(first, 60, 50, NOW);
+        assert!(text.contains("saved resets   next check 20:55"), "{text}");
     }
 
     #[test]
