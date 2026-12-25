@@ -258,14 +258,18 @@ mod tests {
         app
     }
 
-    fn screen(app: &mut App, width: u16, height: u16, after: i64) -> Vec<String> {
+    fn drawn(app: &mut App, width: u16, height: u16, after: i64) -> ratatui::buffer::Buffer {
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = ratatui::Terminal::new(backend).expect("terminal");
         let now = NOW + Duration::seconds(after);
         terminal
             .draw(|frame| super::super::render(frame, app, now))
             .expect("draw");
-        let buffer = terminal.backend().buffer().clone();
+        terminal.backend().buffer().clone()
+    }
+
+    fn screen(app: &mut App, width: u16, height: u16, after: i64) -> Vec<String> {
+        let buffer = drawn(app, width, height, after);
         (0..height)
             .map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect())
             .collect()
@@ -336,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn the_line_in_the_footer_is_whole_at_72_columns() {
+    fn the_line_in_the_footer_is_whole_at_72_columns_and_only_its_keys_are_faint() {
         let healthy = serde_json::json!({
             "providerID": "claude", "pageName": "Status", "pageURL": "",
             "indicator": "none", "descriptionText": "", "checkedAt": "2026-09-19T11:59:00Z",
@@ -355,6 +359,16 @@ mod tests {
                     footer.ends_with(": enlarge this window / q quit / ? help"),
                     "{footer}"
                 );
+                let cells = drawn(&mut app, 72, 10, 0);
+                let words = footer.find(" / ").expect("keys");
+                for (x, _) in footer.char_indices().filter(|(_, letter)| *letter != ' ') {
+                    let wanted = if x < words {
+                        Color::Reset
+                    } else {
+                        super::super::FAINT
+                    };
+                    assert_eq!(cells[(x as u16, 9)].fg, wanted, "column {x} of {footer}");
+                }
             }
         }
     }

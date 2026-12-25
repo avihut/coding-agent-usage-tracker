@@ -2269,6 +2269,14 @@ fn footer<'a>(
     // minor enough not to have earned a banner row of its own. Right-aligned
     // rather than appended, so it can't be the thing a narrow pane clips.
     place_status_in_footer(&mut spans, status, width);
+    // In a small pane only this line names the risk: in the ordinary text
+    // colour, and only the keys after it as faint as ever.
+    if app.resets_in_footer == Some(keys) {
+        let line = spans.remove(0).content;
+        let (words, rest) = line.split_at(line.find(" / ").unwrap_or(line.len()));
+        spans.insert(0, Span::styled(rest.to_owned(), style(FAINT)));
+        spans.insert(0, Span::raw(words.to_owned()));
+    }
     Paragraph::new(Line::from(spans))
 }
 
