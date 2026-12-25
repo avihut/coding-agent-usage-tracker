@@ -185,7 +185,10 @@ button turns orange/red as manual clicks approach it.
   person turned on, `UsageEngine.askForSavedResets` runs at the end of a refresh
   that brought fresh limits, at most once an hour (`SavedResetsLedger`). So two
   requests go out in a row then. It is never sent on its own, it has no timer, and
-  the ordinary rhythm and its 180 s floor don't change because of it. Its failure
+  the 180 s floor doesn't change because of it. The ordinary rhythm does in one case:
+  while the account waits for its first answer, the next refresh comes as soon as the
+  floor and the hour allow (`savedResetsDue` in `scheduleNext`), never into a running
+  backoff. Its failure
   never reaches `DisplayState` or the backoff; the other way round, an ordinary 429
   within the hour after it pauses it for a day. It counts in the API budget.
 - Polling cadence is adaptive (`AdaptiveCadence`, pure + tested): quiet time

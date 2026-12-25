@@ -670,12 +670,16 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   below (user-reported the day it shipped).
 - `SavedResetRows` (2026-12-25) stands between the meters and those: the resets the
   account has saved, each kind with how many, until when and what it does, or in
-  orange since when they can't be checked, why, and what a person can do. Nothing
-  while the switch is off, before the first answer, and for a clear "none". The
+  orange since when they can't be checked, why, and what a person can do. Before
+  there is an answer to go by it is one grey line, "Saved resets · checking…" or
+  "next check 20:55" (`SavedResetsStatus.waitLine`), the same words as in Settings.
+  Nothing while the switch is off and for a clear "none", and ONLY then: a blank
+  reads as "none". The
   whole block opens the usage page. The switch is per account, in Settings →
   Accounts (`SavedResetsSetting`): the words about what it does and what it risks
   stand beside it ALWAYS, not only until it is on.
-  Picture it: `--saved-resets` or `--resets-refused` of `demo-digest.py`; the
+  Picture it: `--saved-resets`, `--resets-refused`, `--resets-checking` or
+  `--resets-next` of `demo-digest.py`; the
   rows are in the panel, the switch is in `accounts-cards-{dark,light}.png`, the
   privacy card's row in `privacy-{dark,light}.png`.
 - Picture both: `scripts/demo-digest.py --credit --promotion <file>`; the

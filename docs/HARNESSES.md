@@ -739,7 +739,7 @@ means no switch, no line and no request.
   7 days in the account's folder, compared as numbers (2.1.100 is above 2.1.99),
   because sessions of several versions are open at once. The scanner keeps the
   highest version of a session, not the first. Until the first scan has landed
-  nothing is asked and nothing is said.
+  nothing is asked, and the line says when it will be.
 - WHAT A RESET IS comes from `clears`, never from `type`, which doesn't reliably tell
   which limits a reset refills. `seven_day` is the weekly limit;
   `seven_day_overage_included` without it is one model's, named after the only
@@ -756,7 +756,34 @@ means no switch, no line and no request.
   "none". `surface`, `cli_version`, a missing block, a date that can't be read and
   every failure keep the last list and say "can't check": at once if there never was
   a clear answer, else when the last one is a day old. A "none" that is a day old
-  without a failure (the Mac was off) reads as not checked yet.
+  without a failure (the Mac was off) is no answer any more: the account waits.
+- NOT KNOWN YET IS NEVER BLANK (user-reported 2026-12-25: turned on, the panel
+  showed nothing until the next refresh, and that read as "no resets"). In
+  `waiting` every face has a line, in the digest's words (`waitCaption`).
+  "checking…" stands only from the start of an ordinary refresh that the request
+  follows to that request's end, and never longer than 180 s, whatever became of the
+  engine; before that it is "next check 20:55". Where each
+  way in ends (`UsageEngine+SavedResetsWait`):
+  - turned on: at once, or when the 180 s floor ends;
+  - turned on during a 429 backoff: when the backoff ends;
+  - off and on again within the hour, or during a pause: when that is over, because
+    the times outlive the switch;
+  - `resets-request.json` can't be read: an hour after the engine started;
+  - it can't be written: "can't check" (`notSaved`), tried again at each refresh;
+  - the first scan hasn't landed: soon after it does; at the first good refresh
+    after ten minutes "can't check" (`stillReading`);
+  - an old "none": the launch or wake refresh;
+  - the ordinary request fails: "can't check" with its reason;
+  - another folder with the same sign-in asks: its answer, at the same time.
+  A digest without the words (an older engine), with a time that has passed, or with
+  a "none" more than a day old reads "not checked yet".
+- THE WAIT IS SHORT (`savedResetsDue`): while an answer is owed, the next ordinary
+  refresh comes when the floor and the hour allow the request, not at the end of a
+  long quiet interval. It is only ever moved up (`scheduleNext(onlySooner:)`): every
+  scan looks, and counting the interval again each time would stop the limits. Never
+  faster than the floor, never into a backoff. Starting with the switch on is no
+  click: the launch poll brings the answer, and a second one comes after the floor
+  only if the first scan landed too late for it.
 - THE SWITCH IS READ AGAIN right before every request (`willAskForSavedResets`), and at
   every reprobe: the socket message about a click can get lost, and it may have
   turned it off. Whose sign-in it is, is read after the token and again after the

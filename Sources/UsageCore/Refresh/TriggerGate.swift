@@ -22,6 +22,11 @@ public struct TriggerGate: Sendable {
         self.lastAllowed = lastAllowed
     }
 
+    /// How long until `shouldAllow` says yes.
+    func wait(at now: Date) -> TimeInterval {
+        lastAllowed.map { max(0, minimumInterval - now.timeIntervalSince($0)) } ?? 0
+    }
+
     public mutating func shouldAllow(at now: Date) -> Bool {
         if let lastAllowed, now.timeIntervalSince(lastAllowed) < minimumInterval {
             return false

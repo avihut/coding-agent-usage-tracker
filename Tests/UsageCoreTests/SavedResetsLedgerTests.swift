@@ -39,6 +39,25 @@ struct SavedResetsLedgerTests {
         }
     }
 
+    @Test("when it may be asked next: after the hour and a pause, reckoned with a clock set back")
+    func soonest() {
+        withFolder { folder in
+            let ledger = SavedResetsLedger(directory: folder, now: now)
+            #expect(ledger.soonest(owner, at: now) == nil)
+            #expect(ledger.begin(owner, at: now) && ledger.asking == [owner])
+            ledger.finish(owner)
+            #expect(ledger.asking.isEmpty && ledger.soonest(owner, at: now + 60) == now + hour)
+            #expect(ledger.soonest(owner, at: now - 86400) == now - 86400 + hour)
+            ledger.land(.failed(.refused), for: owner, at: now)
+            #expect(ledger.soonest(owner, at: now + 60) == now + 24 * hour)
+            // Only told, not changed: the entry is as it was.
+            #expect(ledger.times[owner]?.askedAt == now)
+            // The switch off and on again leaves the pause.
+            ledger.keep(only: [])
+            #expect(ledger.soonest(owner, at: now + 60) == now + 24 * hour)
+        }
+    }
+
     @Test("a pause from a clock that was a year ahead lasts a day, not a year")
     func clockAhead() {
         withFolder { folder in
@@ -111,6 +130,8 @@ struct SavedResetsLedgerTests {
             let blocked = SavedResetsLedger(directory: folder, now: now)
             #expect(!blocked.begin(owner, at: now))
             #expect(blocked.mayAsk(owner, at: now))
+            // The reason is told, or it would look like a wait without an end.
+            #expect(blocked.answers[owner]?.failure == .notSaved && blocked.asking.isEmpty)
             // Trying in vain all the same, so an old answer doesn't stand for good.
             #expect(!blocked.begin(owner, at: now + 2 * hour))
             #expect(blocked.isStuck(owner, at: now + 2 * hour))
@@ -120,6 +141,7 @@ struct SavedResetsLedgerTests {
             try Data("{".utf8).write(to: folder.appending(path: "resets-request.json"))
             let ledger = SavedResetsLedger(directory: folder, now: now)
             #expect(!ledger.mayAsk(owner, at: now + hour - 1))
+            #expect(ledger.soonest(owner, at: now) == now + hour)
             #expect(ledger.mayAsk(owner, at: now + hour))
             #expect(ledger.begin(owner, at: now + hour))
             ledger.land(.known(two), for: owner, at: now + hour)

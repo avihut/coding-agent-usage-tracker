@@ -29,9 +29,10 @@ extension DigestQuery {
                 groups.map { [$0.kind, String($0.count), $0.endsAt.map(stamp) ?? "", $0.availability] },
                 header: parsed.flags["header"] != nil ? resetColumns : nil))
         }
+        if let wait = resets?.waitLine(at: now) { return ok("saved resets: \(wait)") }
         switch resets?.stateValue {
         case .known where groups.isEmpty:
-            return ok(resets?.isKnown(at: now) == true ? "no saved resets" : "saved resets not checked yet")
+            return ok("no saved resets")
         case .known:
             return ok(groups.map { group in
                 [group.caption, group.endsCaption, group.blockedCaption, resets?.asOfCaption]
@@ -41,9 +42,7 @@ extension DigestQuery {
             guard let problem = resets?.problem else { return ok("") }
             let line = "\(problem.caption.replacingOccurrences(of: "check since", with: "check saved resets since")): \(problem.shortReason)"
             return ok([line, problem.lastKnown].compactMap(\.self).joined(separator: "\n"))
-        case .waiting:
-            return ok("saved resets not checked yet")
-        case .off, nil:
+        case .waiting, .off, nil:
             return ok("")
         }
     }

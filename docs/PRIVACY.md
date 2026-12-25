@@ -237,7 +237,9 @@ app sends a second one to the same address (`api.anthropic.com`), with your
 access token, and presents itself as Claude Code. The version it names is the
 highest one that ran in a terminal on this Mac, in that account's folder, in the
 last 7 days; the app knows it from the transcripts it already reads. It never makes one
-up: if there is none, it doesn't ask.
+up: if there is none, it doesn't ask. While you wait for the first answer, the
+ordinary request comes as soon as its 180-second floor and a running backoff allow,
+not at the end of a quiet stretch.
 
 **The risks.**
 

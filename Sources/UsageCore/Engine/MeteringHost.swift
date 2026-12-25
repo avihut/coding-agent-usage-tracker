@@ -447,6 +447,13 @@ public final class MeteringHost {
         }
         engine.onAgentActivity = { [weak self] at in self?.noteActivity(key, at: at) }
         engine.willAskForSavedResets = { [weak self] in self?.reloadProfiles() }
+        engine.didAskForSavedResets = { [weak self, weak engine] in
+            guard let self, let engine, engine.savedResetsAllowed != nil else { return }
+            for other in engines.values where other !== engine && other.services === engine.services
+                && other.savedResetsAllowed == engine.savedResetsAllowed {
+                other.publishSavedResetsChange()
+            }
+        }
         engines[key] = engine
         // Its section exists from the first digest on — the cached meters
         // and activity status it starts with — rather than after its first

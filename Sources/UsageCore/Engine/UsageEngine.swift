@@ -88,7 +88,7 @@ public final class UsageEngine {
     private let defaults: UserDefaults
     private let hostKind: Host
     /// The time each published section is built at (`Configuration.clock`).
-    @ObservationIgnored private let clock: @Sendable () -> Date
+    @ObservationIgnored let clock: @Sendable () -> Date
     /// The host Mac's control accent, injected by the host process (the app
     /// converts the live NSColor; usaged maps the AppleAccentColor global
     /// through `SystemAccentPalette`) — published so terminal clients tint
@@ -131,6 +131,13 @@ public final class UsageEngine {
     /// Right before asking for them: the host reads the person's switches
     /// again, because the message about a click can get lost.
     var willAskForSavedResets: (@MainActor () -> Void)?
+    /// After it: another folder with the same sign-in shares the answer.
+    var didAskForSavedResets: (@MainActor () -> Void)?
+    /// When the ordinary refresh began whose turn it still is: until the
+    /// request that may follow it is over.
+    var savedResetsTurn: Date?
+    /// Since when only the first scan keeps the app from asking.
+    var savedResetsHeldSince: Date?
     /// Spacing AND single-flight for transcript scans: a window-open
     /// force-scan must not overlap an FSEvents-triggered one (two concurrent
     /// scans race their MainActor assignments and can land stale-last), and
@@ -418,7 +425,7 @@ public final class UsageEngine {
     /// republishes immediately, so surfaces learn about a switch without
     /// waiting for usage to move. The 15s floor keeps a start+wake+scan
     /// pileup at one file read.
-    private func observeAccountIdentity(now: Date = Date()) {
+    func observeAccountIdentity(now: Date = Date()) {
         guard let identitySource, var ledger = presence else { return }
         if let last = ledger.observedAt,
            now.timeIntervalSince(last) < AccountPresenceLedger.observationFloor {
@@ -456,6 +463,7 @@ public final class UsageEngine {
             return
         }
         isRefreshing = true
+        beginSavedResetsTurn()
         if !isLocalProvider {
             ledger.recordRequest(at: now)
         }
@@ -523,6 +531,7 @@ public final class UsageEngine {
             // its freshness IS the engine's liveness signal.
             publishState()
             await askForSavedResets(after: newState)
+            endSavedResetsTurn()
             await services.refreshPricingIfStale()
         }
     }
@@ -752,6 +761,7 @@ public final class UsageEngine {
                             + "\(scan.sessions.count) sessions")
                 }
                 self.sessionsIndexed = true
+                self.noteSessionsRead()
                 self.activityStatus = .scanned(at: Date())
                 self.publishState()
                 self.follow(self.scanThrottle.finish(at: Date()))
@@ -806,9 +816,20 @@ public final class UsageEngine {
         }
     }
 
-    private func scheduleNext() {
+    /// `onlySooner` never moves the pending refresh back: the whole interval
+    /// counted again from now, scan after scan, would leave the limits standing.
+    func scheduleNext(onlySooner: Bool = false) {
         guard !isShutDown else { return }
-        scheduler.schedule(after: cadence.interval(now: Date()))
+        let now = Date()
+        var delay = cadence.interval(now: now)
+        // Somebody waits for the first answer about saved resets: not longer
+        // than the floor and the hour ask, however quiet it is. A second more,
+        // because a timer a moment early would be turned away.
+        if !cadence.isBackingOff(now: now), let due = savedResetsDue(at: now) {
+            delay = min(delay, max(gate.wait(at: now), due.timeIntervalSince(now)) + 1)
+        }
+        if onlySooner, let next = scheduler.nextFireDate, next.timeIntervalSince(now) <= delay + 1 { return }
+        scheduler.schedule(after: delay)
         nextRefreshAt = scheduler.nextFireDate
     }
 

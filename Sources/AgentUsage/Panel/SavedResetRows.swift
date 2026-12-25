@@ -2,8 +2,9 @@ import SwiftUI
 import UsageCore
 
 /// The limit resets an account has saved, under its limits: each kind with
-/// how many and until when, or that they can't be checked. Nothing at all
-/// while the switch is off, before the first answer, and for a clear "none".
+/// how many and until when, that they can't be checked, or when they will be.
+/// Nothing at all while the switch is off and for a clear "none": before the
+/// first answer a blank would say "none" too.
 ///
 /// "Can't check" is said in the warning colour and names what a person can do,
 /// because the reset they may have ends whether or not the app can see it.
@@ -21,7 +22,14 @@ struct SavedResetRows: View {
         if let status, status.isShown(at: now) {
             if divided { Divider() }
             VStack(alignment: .leading, spacing: 6) {
-                if let problem = status.problem {
+                if status.waitLine(at: now) != nil {
+                    // Its time can pass while the panel is open.
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        line(
+                            "Saved resets", value: status.waitLine(at: context.date) ?? SavedResetsStatus.notChecked,
+                            color: .secondary)
+                    }
+                } else if let problem = status.problem {
                     problemRow(problem, isKnown: !status.groups(at: now).isEmpty)
                 } else {
                     ForEach(Array(status.groups(at: now).enumerated()), id: \.offset) { _, group in

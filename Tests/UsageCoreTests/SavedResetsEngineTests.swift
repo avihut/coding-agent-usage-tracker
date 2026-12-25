@@ -9,15 +9,18 @@ import Testing
 @MainActor
 @Suite("Saved resets: engine", .serialized)
 struct SavedResetsEngineTests {
-    @MainActor private final class Rig {
+    @MainActor final class Rig {
         let root = FileManager.default.temporaryDirectory.appending(path: "resets-engine-\(UUID().uuidString)")
         let suite = "resets-engine-\(UUID().uuidString)"
         let token = uniqueToken()
         let published = Box<LiveState?>(nil)
+        /// What each digest said about the wait, in order.
+        let waits = Box<[String?]>([])
         /// (user agent, whether it was the request for resets), in order.
         let requests = Box<[(agent: String, resets: Bool)]>([])
         let answer = Box<(Int, Data)>((200, SavedResetsRequestTests.answer([])))
         let delay = Box<TimeInterval>(0)
+        let ordinary = Box<Int>(200)
         private(set) var engine: UsageEngine!
         private(set) var services: ProviderServices!
 
@@ -30,13 +33,13 @@ struct SavedResetsEngineTests {
 
         /// `versions` ran in a terminal here a moment ago.
         init(versions: [String] = ["2.1.99", "2.1.100"]) throws {
-            StubURLProtocol.register(token: token) { [requests, answer, delay] request in
+            StubURLProtocol.register(token: token) { [requests, answer, delay, ordinary] request in
                 let isResets = request.url?.query()?.contains("cedar_ember") == true
                 requests.mutate {
                     $0.append((request.value(forHTTPHeaderField: "User-Agent") ?? "", isResets))
                 }
-                if isResets { Thread.sleep(forTimeInterval: delay.value) }
-                return isResets ? answer.value : (200, loadFixture("real-2026-08-07"))
+                Thread.sleep(forTimeInterval: delay.value)
+                return isResets ? answer.value : (ordinary.value, loadFixture("real-2026-08-07"))
             }
             try signIn("a@example.com")
             let project = home.directory.appending(path: "projects/-p")
@@ -54,7 +57,10 @@ struct SavedResetsEngineTests {
             try PromotionTests.record(email: email) { $0 = [:] }.write(to: home.identityFileURL)
         }
 
-        func start(allowed: String?) async throws {
+        /// `beforeScan` runs before the engine's first scan can land.
+        func start(
+            allowed: String?, launchDelay: TimeInterval = 0, beforeScan: @MainActor (UsageEngine) async -> Void = { _ in }
+        ) async throws {
             engine?.shutdown()
             let provider = ClaudeProvider(
                 home: home,
@@ -62,13 +68,21 @@ struct SavedResetsEngineTests {
                 client: stubbedClient())
             services = ProviderServices(
                 provider: provider, bundleID: "com.test.resets", roots: roots, pollsStatus: false)
-            let box = published
+            let box = published, waits = waits
             engine = UsageEngine(
                 provider: provider, profileID: "default", services: services,
                 defaults: UserDefaults(suiteName: suite)!, bundleID: "com.test.resets", roots: roots,
-                host: .daemon, savedResetsAllowed: allowed, publish: { box.value = $0 })
+                host: .daemon, launchDelay: launchDelay, savedResetsAllowed: allowed,
+                publish: { state in
+                    box.value = state
+                    waits.mutate { $0.append(state.engine.savedResets?.waitCaption) }
+                })
+            await beforeScan(engine)
+            // The engine asks by itself too, as soon as it has started. While
+            // that request is out `follow` returns at once, before its answer.
             let deadline = Date().addingTimeInterval(20)
-            while Date() < deadline, !(engine.sessionsIndexed && engine.state.snapshot != nil) {
+            while Date() < deadline,
+                  !(engine.sessionsIndexed && engine.state.snapshot != nil && engine.savedResetsTurn == nil) {
                 try await Task.sleep(for: .milliseconds(25))
             }
             #expect(engine.sessionsIndexed)
@@ -79,14 +93,8 @@ struct SavedResetsEngineTests {
             await engine.askForSavedResets(after: state ?? engine.state)
         }
 
-        /// The engine asks by itself too, as soon as it has started. While
-        /// that request is out `follow` returns at once, before its answer.
-        func landed() async throws {
-            let deadline = Date().addingTimeInterval(20)
-            while status?.stateValue == .waiting, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        }
-
         var resetsAsked: Int { requests.value.filter(\.resets).count }
+        var ordinaryAsked: Int { requests.value.count - resetsAsked }
         var status: SavedResetsStatus? { published.value?.engine.savedResets }
 
         func teardown() {
@@ -123,7 +131,6 @@ struct SavedResetsEngineTests {
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
         await rig.follow()
-        try await rig.landed()
         #expect(rig.resetsAsked == 1)
         let requests = rig.requests.value
         #expect(requests.first?.resets == false)
@@ -173,9 +180,10 @@ struct SavedResetsEngineTests {
         let rig = try Rig()
         defer { rig.teardown() }
         rig.answer.value = (429, Data())
+        // The scan lands before the limits, so the engine asks by itself.
+        rig.delay.value = 0.2
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
-        try await rig.landed()
         #expect(rig.resetsAsked == 1)
         #expect(rig.status?.problem?.cause == "refused")
         #expect(rig.status?.problem?.nextTryAt != nil)
@@ -264,7 +272,6 @@ struct SavedResetsEngineTests {
         rig.answer.value = (200, SavedResetsRequestTests.answer(one))
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
-        try await rig.landed()
         func saved() -> [Notice] { rig.services.notices.notices.filter(\.isSavedReset) }
         #expect(saved().map(\.kindValue) == [.resetAvailable])
         // No request needed: any tick of the engine will do.
@@ -283,7 +290,6 @@ struct SavedResetsEngineTests {
         rig.answer.value = (200, SavedResetsRequestTests.answer(one))
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
-        try await rig.landed()
         rig.engine.allowSavedResets(for: nil)
         rig.services.savedResets.keep(only: [])
         #expect(rig.status?.stateValue == .off)

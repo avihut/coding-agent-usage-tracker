@@ -235,6 +235,10 @@ struct ClaudeSavedResets: SavedResetsSource {
             case .signInExpired: ("The sign-in ran out. Open Claude Code to renew it.", "signed out")
             case .unreadable:
                 ("Anthropic's answer has no list this app can read.", "no readable list")
+            case .notSaved:
+                ("Agent Usage can't write to its own folder, so it doesn't ask.", "can't write its file")
+            case .stillReading:
+                ("Agent Usage is still reading Claude Code's sessions.", "still reading sessions")
             }
         })
 }

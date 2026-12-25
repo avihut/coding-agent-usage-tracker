@@ -700,6 +700,16 @@ pub struct SavedResetsStatus {
     pub as_of_caption: Option<String>,
     #[serde(default)]
     pub problem: Option<SavedResetsProblem>,
+    /// The last clear answer.
+    #[serde(with = "time::serde::rfc3339::option", default)]
+    pub checked_at: Option<OffsetDateTime>,
+    /// Only in "waiting"; while the app is asking, how long that is to be
+    /// believed.
+    #[serde(with = "time::serde::rfc3339::option", default)]
+    pub next_check_at: Option<OffsetDateTime>,
+    /// "checking…" or "next check 20:55"; absent from older writers.
+    #[serde(default)]
+    pub wait_caption: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
