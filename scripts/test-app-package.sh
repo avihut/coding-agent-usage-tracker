@@ -31,8 +31,11 @@ installed=/Applications/AgentUsage.app
 engine=$installed/Contents/MacOS/usaged
 tap=avihut/app-test
 next=99.0.0
-# Seconds between two looks at the installed file. Not shorter while Homebrew
-# upgrades: `unmark` has to finish before the restart the upgrade causes.
+# Seconds between two looks at the installed file, read once as the app and the
+# engine start. Long for the ones Homebrew upgrades: a new build has to be seen
+# twice, so they restart no sooner than 9 s after it lands (a look may come a
+# tenth late), and `unmark` has to finish before that. The upgrade step checks
+# that it did.
 looks=10
 # Whatever the variables say, never where somebody lives with the app.
 for trace in "$installed" "$plist" "$HOME/Applications/AgentUsage.app" "$(dirname "$digest")"; do
@@ -79,6 +82,7 @@ wait_for() {
 targets() { [ "$(target)" = "$1" ]; }
 gone() { [ ! -e "$plist" ] && ! launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; }
 running() { [ -n "$(app_pid)" ]; }
+engine_runs() { [ -n "$(engine_pid)" ]; }
 quit_by_itself() { [ -z "$(app_pid)" ]; }
 replaced() { [ -n "$("$1")" ] && [ "$("$1")" != "$2" ]; } # <engine_pid|app_pid> <before>
 version_is() { [ "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist" 2>/dev/null)" = "$1" ]; }
@@ -170,11 +174,18 @@ wait_for 60 "the engine is the app's" targets "$engine"
 wait_for 60 "the engine publishes its digest" test -s "$digest"
 
 step "upgraded with Homebrew: the app and the engine restart into the new version"
+wait_for 60 "the engine runs" engine_runs
 app_before=$(app_pid)
 engine_before=$(engine_pid)
+# For the ones the upgrade starts: the last upgrade by Homebrew, so no more
+# need to look slowly. The two running now read theirs when they started.
+looks=3
+defaults write "$domain" installWatchSeconds -float "$looks"
 write_cask "$next"
 brew upgrade --cask "$tap/agent-usage-app"
 unmark
+[ "$(app_pid)" = "$app_before" ] && [ "$(engine_pid)" = "$engine_before" ] ||
+    fail "the upgrade's restart came before unmark had finished"
 version_is "$next" || fail "Homebrew did not install $next"
 wait_for 90 "a new app process" replaced app_pid "$app_before"
 wait_for 90 "a new engine process" replaced engine_pid "$engine_before"
@@ -204,8 +215,6 @@ brew install "$tap/agent-usage"
 agent-usage daemon install
 targets "$opt" || fail "asked to, the tools did not take the engine over"
 stop_app
-# No more upgrades by Homebrew, so no more need to look slowly. Read at launch.
-defaults write "$domain" installWatchSeconds -float 3
 open "$installed"
 wait_for 60 "opening the app takes the engine back" targets "$engine"
 
