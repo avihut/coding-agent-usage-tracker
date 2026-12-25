@@ -390,7 +390,7 @@ the same models. But for consumption it makes sense"). Design record:
   against the demo snapshot). The menu (`ActivityScopeMenu`) is a
   borderless pull-down beside "Activity": "All agents ▾" (the audit
   toggle is absent there, so it fits), narrowed to the agent's mark (plus
-  the account's letter) to fit the ~85pt beside the audit toggle.
+  the account's letter) to fit beside the audit toggle.
 - SEVERAL ACCOUNTS ARE A MERGE, never a scan: `ConsumptionMerge.days`
   sums each account's in-memory days into ONE entry per day under
   composite keys `agent␟account␟model` (`ConsumptionKey`) — one entry per

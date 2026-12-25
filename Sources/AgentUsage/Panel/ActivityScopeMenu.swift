@@ -7,11 +7,11 @@ import UsageCore
 /// It only exists while there is something to choose (more than one
 /// account): one agent with one account sees the panel it always had.
 ///
-/// Compact on purpose — the title row has ~85pt of slack beside the 7D
-/// audit toggle, and a third segmented control never fit 360pt — so the
-/// widest scope reads "All agents ▾" (the audit toggle is absent there),
-/// and a narrowed one shrinks to the agent's mark, plus the account's
-/// letter for one of several.
+/// Compact on purpose — the title row has next to no room to spare in the
+/// macOS 26 look, and a third segmented control never fit 360pt — so the
+/// widest scopes read "All agents ▾" and "All accounts ▾" (the audit toggle
+/// is absent there), and a narrowed one shrinks to the agent's mark, plus
+/// the account's letter for one of several.
 struct ActivityScopeMenu: View {
     let options: [ConsumptionScope]
     let selection: ConsumptionScope

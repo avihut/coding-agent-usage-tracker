@@ -138,6 +138,45 @@ jobs:
       - name: mise run test-app-package
         run: mise run test-app-package
 
+      # For the job below. Not the test's second version, 99.0.0.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-image
+          path: |
+            dist/AgentUsage-*.dmg
+            !dist/AgentUsage-99.0.0.dmg
+          if-no-files-found: error
+          retention-days: 1
+
+  oldest-macos:
+    name: "Menu bar app on macOS 15"
+    # The oldest macOS the app promises, running the very image the job above
+    # built with the newest SDK. Not `macos-15-intel`: it has drawing faults of
+    # its own. No mise: nothing is built here, and the script needs no tool.
+    needs: package-app
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-image
+          path: dist
+
+      - name: scripts/test-app-runs.sh
+        run: scripts/test-app-runs.sh dist/AgentUsage-*.dmg pictures
+
+      # To look at: what macOS 15 really drew, from invented numbers.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-macos-15
+          path: pictures/panel-*.png
+          retention-days: 7
+
   # The one required status check. Fans in every job above and fails if any
   # of them failed or was cancelled. `if: always()` is load-bearing — with
   # `!cancelled()` a cancelled run would leave this job skipped, and a skipped
@@ -151,6 +190,7 @@ jobs:
       - tui
       - package
       - package-app
+      - oldest-macos
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

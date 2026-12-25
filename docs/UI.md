@@ -422,7 +422,14 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
 - The title row inventory at 360pt: "Activity", the scope menu (only with
   more than one account), Spacer, the audit toggle (7D, single-account
   scope only), Tokens|Cost, 7D|30D|All. The merged scope has no audit
-  toggle, which is what makes room for "All agents ▾".
+  toggle, which is what makes room for "All agents ▾". THE MACOS 26 LOOK IS
+  TIGHTER: it draws the two pickers 37pt wider together (measured on 27.3),
+  and the title broke into three lines, one letter a line beside "All
+  accounts". The gaps are 6pt there and 10pt on macOS 15
+  (`HeatmapView.headerSpacing`), and the widest row has 4pt to spare: nothing
+  more fits. Draw all three rows after touching it: "All agents", "All
+  accounts" (one agent, two accounts), and one account of several with the
+  audit toggle.
 - The Sessions strip under a merged scope lists every in-scope account's
   sessions newest first, each row wearing its agent's mark (an optional
   `SessionRow.mark`, labeled for VoiceOver); `onOpenSession` carries
@@ -455,6 +462,16 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   (`ModelBreakdownGrid.nameGap`) before the first column — the numbers sit
   right-aligned, so the visible gap stays ~20pt. The lead (marks + name)
   may take 114pt.
+- A PERMANENT SCROLL BAR WIDENS THE PANEL, NOT THE BUDGET. With a mouse, or
+  "always" in System Settings, the bar takes 15pt (17 in the macOS 26 look)
+  from a panel taller than its screen, and the "All accounts" title row then
+  pushed every section out of its margins (seen in CI's macOS 15 picture,
+  2026-12-25). `UsagePanelView.scrollBarWidth` adds the bar to the 360pt
+  while it is there; floating bars change nothing. MEASURE THE BAR, never ask
+  `NSScroller.preferredScrollerStyle`: with no trackpad it says "floating" at
+  launch and corrects itself after the first layout, so the first version of
+  this did nothing on macOS 15, under green checks. To draw it, pass
+  `-AppleShowScrollBars Always` beside `--snapshot`, on a short screen.
 - NAMES NEVER WIDEN THE PANEL. A `fixedSize` name longer than its share
   ("Codex Auto Review", 92.7pt, at the outline's first nesting level)
   pushed the content past 360pt, and the popover centred it: every

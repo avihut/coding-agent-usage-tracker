@@ -37,13 +37,16 @@ export CODESIGN_REQUIRE_IDENTITY="${CODESIGN_REQUIRE_IDENTITY-1}"
 # Fail on a missing identity now, not after three universal builds.
 "$ROOT/scripts/sign.sh" --which
 
-swift build -c release --product AgentUsage --arch arm64 --arch x86_64 --package-path "$ROOT"
-swift build -c release --product usaged --arch arm64 --arch x86_64 --package-path "$ROOT"
-swift build -c release --product usage-cli --arch arm64 --arch x86_64 --package-path "$ROOT"
+# The SDK, the way the linker reads it: bundle.sh says why.
+SDK_LINK=(-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$(xcrun --show-sdk-path)")
+swift build -c release --product AgentUsage --arch arm64 --arch x86_64 --package-path "$ROOT" "${SDK_LINK[@]}"
+swift build -c release --product usaged --arch arm64 --arch x86_64 --package-path "$ROOT" "${SDK_LINK[@]}"
+swift build -c release --product usage-cli --arch arm64 --arch x86_64 --package-path "$ROOT" "${SDK_LINK[@]}"
 
 # Asked, not assumed: Swift 6.4's build system moved universal products, and
 # the old path left this script failing after three builds.
 PRODUCTS=$(swift build -c release --arch arm64 --arch x86_64 --package-path "$ROOT" --show-bin-path)
+"$ROOT/scripts/linked-sdk.sh" "$PRODUCTS/"{AgentUsage,usaged,usage-cli}
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

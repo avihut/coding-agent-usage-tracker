@@ -262,6 +262,31 @@ lists the full catalog, including the AX verification pair
   files it staged (before 2026-11-22 they stayed staged, and the rerun
   refused the dirty tree).
 
+## The linked SDK
+
+- macOS draws an app in the look of the SDK its binary RECORDS, not the one
+  of the system it runs on: recorded as older than 26, every window, popover
+  and control keeps the older look on macOS 26 and later, and nothing warns.
+  `vtool -show-build <binary>` prints both numbers: `minos`, the oldest macOS
+  it opens on (15.0), and `sdk`.
+- SwiftPM's default build system (swiftbuild, Swift 6.4) links through clang
+  with `--sysroot`, and clang reads the SDK's version only from `-isysroot`,
+  so every build recorded `sdk 15.0`, its deployment target, whatever SDK
+  built it (found 2026-10-06, when a new window looked like one from before
+  macOS 26). `bundle.sh` and `dist.sh` pass `-Xclang-linker -isysroot <sdk>`
+  through `-Xswiftc`; `package-app.sh`'s disk image is built by `dist.sh`.
+- `scripts/linked-sdk.sh` (`mise run linked-sdk -- <binary>…`) is the check.
+  Both scripts run it on all three programs, `dist.sh` on both processors'
+  halves: it refuses a recorded SDK of another major version than the building
+  one, and a `minos` that isn't Info.plist's `LSMinimumSystemVersion`.
+- THAT IT RUNS ON macOS 15 is CI's to prove: its `oldest-macos` job takes the
+  image `package-app` built and runs it there (`mise run test-app-runs --
+  <dmg>`): both tools answer, and the app draws its panel from an invented
+  digest. The pictures are kept with the run for a week.
+- A plain `swift build`, and the command line package (`package-cli.sh`),
+  still record 15.0: the first is never launched as an app, the second draws
+  no window.
+
 ## Signing
 
 Nothing in the repo names a developer account. Every build signs with an
