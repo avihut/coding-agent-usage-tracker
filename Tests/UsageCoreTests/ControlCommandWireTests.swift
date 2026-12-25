@@ -107,23 +107,30 @@ struct ControlCommandWireTests {
 
         // Real threads, not tasks: 32 blocking connects on the cooperative
         // pool would queue behind its few threads and never arrive at once.
-        let callers = 32
-        let collected = OSAllocatedUnfairLock(initialState: [ControlReply?]())
+        // They are served one by one over the main actor, which other tests
+        // hold for seconds on a busy runner: only a real hang takes a minute.
+        let callers = 32, patience: TimeInterval = 60
+        let collected = OSAllocatedUnfairLock(initialState: [(answer: ControlExchange, after: TimeInterval)]())
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             let group = DispatchGroup()
             for _ in 0..<callers {
                 group.enter()
                 Thread.detachNewThread {
-                    let reply = ControlSocket.send(.status, to: url, timeout: 5)
-                    collected.withLock { $0.append(reply) }
+                    let began = Date()
+                    let answer = ControlSocket.exchange(.status, to: url, timeout: patience)
+                    let after = Date().timeIntervalSince(began)
+                    collected.withLock { $0.append((answer, after)) }
                     group.leave()
                 }
             }
             group.notify(queue: .global()) { done.resume() }
         }
-        let replies = collected.withLock { $0 }
-        #expect(replies.count == callers)
-        #expect(replies.allSatisfy { $0 == ControlReply(ok: true, message: "served") })
+        let answers = collected.withLock { $0 }
+        #expect(answers.count == callers)
+        // Refused, given up on, or another reply: a failure lists each.
+        let wrong = answers.filter { $0.answer != .reply(ControlReply(ok: true, message: "served")) }
+            .map { "\($0.answer) after \(String(format: "%.1f", $0.after)) s" }
+        #expect(wrong == [])
     }
 
     /// A status line gives up after a second, and under load the host may
