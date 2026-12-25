@@ -35,7 +35,10 @@ alert.
   same banner atop the menu-bar hover popover, and the TUI's four-rung
   ladder (`ui.rs status_rungs`: footer cell → footer text → banner row →
   banner + message; `layout.rs plan_with_status` yields the banner rather
-  than the meters).
+  than the meters). A chart that fills the pane hides that ladder, so its top line
+  has the one word "outage" while the ladder tells one, in the color it has there
+  (`ui.rs outage_word`); a post without an impact, which the footer names too, is
+  no outage.
 - WIDTH (v0.99.2, user-reported: a 400-character incident update stretched
   the hover card across the screen): a popover sized by its content
   (`.preferredContentSize`, SwiftUI `.popover`) takes each Text's IDEAL
@@ -261,10 +264,14 @@ alert.
   the time goes before the title is cut. A CHART THAT FILLS THE PANE (a limit's or a
   day's) replaces the header, so its top line has the same dot and count
   (`notice_dot`, `notice_count`), the count whole at the right end and the title cut
-  for it; until 2026-12-25 a pane left on a chart said nothing of a new reset. It
-  shows no notice, so it marks none as seen, and neither `x` nor `X` dismisses one.
+  for it; until 2026-12-25 a pane left on a chart said nothing of a new reset. The
+  word for the focused agent's outage stands before the count ("outage · 2
+  notices"). It shows no notice, so it marks none as seen, the outage neither, and
+  neither `x` nor `X` dismisses one.
   Hits `Hit::Notice(id)` (focus target) + `Hit::NoticeDismiss(id)` on the ×
-  cell; keys `n` (cursor to the section), `x` (dismiss focused), `X`: dismisses
+  cell; keys `n` (cursor to the section, from a chart that fills the pane too:
+  `App::to_first_notice`, because only the next frame has the rows), `x` (dismiss
+  focused), `X`: dismisses
   the rows on screen, by id, and says how many are still pending. Never
   `dismissAllNotices`, which also takes what this pane had no room for.
   Notices on screen are marked seen once per run over the socket, but only when

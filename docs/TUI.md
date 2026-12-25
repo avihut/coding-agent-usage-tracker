@@ -48,8 +48,9 @@ switches to the focused account and back. The header always shows the
 focused account's limits — limits never add up. NOTIFICATIONS are every
 shown agent's too, whoever is in focus, resets first; the last row counts
 what doesn't fit, and `X` dismisses only the rows on screen. A chart that
-fills the pane has no such list; its top line has the header's dot and count
-([NOTICES.md](NOTICES.md), "TUI"). Under the
+fills the pane has no such list; its top line has the header's dot and count,
+says that the focused agent has an outage, and `n` goes from there to the first
+notice ([NOTICES.md](NOTICES.md), "TUI"). Under the
 meters come the extra lines (`ui/extras.rs`): the saved resets, if a person turned
 them on ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
 why, or "checking…" and "next check 20:55" before the first answer). Where that doesn't fit beside their label, the label takes a line of its
@@ -92,10 +93,24 @@ rows (`[ ]` pages the calendar; everything hovers — a model row re-colors
 the heatmap to that model alone, as in the app). No mouse needed: the
 arrow keys drive a focus cursor across whatever is interactive — it wears
 the same lift (bold + brightened color) and readouts as hover — and
-`enter` opens it. For the tmux
-status bar, `usage-tui --status` prints one colored segment line (installed
-from Homebrew, `agent-usage` opens this dashboard and `agent-usage tui
---status` prints the line; `usage-tui` works too):
+`enter` opens it.
+
+An open chart is its limit's, not its row's (`meter::MeterName`, 2026-12-26).
+The list changes under a pane that stays open for days, and a chart
+remembered by its place showed another limit without a word, or a blank pane.
+So it follows its limit by the LABEL, as history does; a Claude limit's id
+holds its place ("2-weekly_scoped"). The span and zoom picked for a limit are
+kept by the label too, or they'd be the next one's. A limit that is gone leaves
+"This limit is no longer reported. Press Esc to go back." and its chart is back
+when it is. A day that is gone says "no recorded activity on this day", but
+"scanning…" while the account, or one of all agents, is still on its first scan.
+
+For the tmux status bar, `usage-tui --status` prints one colored segment line
+(installed from Homebrew, `agent-usage` opens this dashboard and `agent-usage
+tui --status` prints the line; `usage-tui` works too). With `--digest <file>`,
+in either order, it is that file's line, and never the default one's when the
+file isn't there: until 2026-12-26 `--status` ended the reading of the options,
+and what came after it was dropped without a word.
 
 ```tmux
 set -g status-right '#(agent-usage tui --status)'

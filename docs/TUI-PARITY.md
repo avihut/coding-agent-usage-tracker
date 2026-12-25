@@ -397,7 +397,9 @@ gives each stack band its own density glyph.
   **a / A** account focus (item 34; replies ride the typed `Echo`
   channel), **u** All agents ↔ the focused account (item 36).
   `parse_args`: an explicit `--digest` dials no socket (unless
-  `--socket` too) and never ensures. FREE KEYS still: m, d.
+  `--socket` too) and never ensures; `--status` decides nothing before
+  every option is read. `draw` is the loop's one redraw. FREE KEYS
+  still: m, d.
 - activity.rs (v0.74.0): the period math — `span`, `day_value`,
   `model_totals`, `active_days`, `total_value`, `segments`,
   `model_horizon_truncates`. Pure, tested; every activity surface
@@ -420,10 +422,11 @@ gives each stack band its own density glyph.
   Pure, tested; the chart, stretch track, readout AND the ←→ scrub
   bound all read `view().points`, so the cursor can never land on a
   sample the span isn't drawing (the desync this module exists to
-  prevent). Per-meter span+rung live in `App.meter_span` for the run
-  — the pane persists nothing.
+  prevent). Per-meter span+rung live in `App.meter_span` for the run,
+  by label — the pane persists nothing. `MeterName`: which limit an
+  open chart is of, by label, never by place or id.
 - state.rs: App (digest, freshness via broker heartbeat rule, surface
-  Dashboard/Meter(usize)/Day(String), heat_page, scrub, pointer,
+  Dashboard/Meter(MeterName)/Day(String), heat_page, scrub, pointer,
   hover_hit = EFFECTIVE hot element (mouse vs keyboard focus by
   keyboard_mode = last device), focus_hit, HitMap {at, rect_of,
   spatial_next — doubled-coord centers, along + 3×across score}),
@@ -451,8 +454,9 @@ gives each stack band its own density glyph.
   keep labels honest), stretch track, render_day (hourly ≤8d +
   models ≤35d with labeled degrade), neighbor_day, split_viable
   (landscape ≥84 cols side-by-side, else push with back). `back_line`:
-  the pushed chart's top line, with the notices' dot and count; `Title`
-  is cut for the count, in whole parts.
+  the pushed chart's top line, with the notices' dot and count and the
+  word for an outage; `Title` is cut for them, in whole parts.
+  `render_gone`: the chart of a limit the digest no longer has.
 - socket.rs: NDJSON one-shot; `refresh` + `set_interval` (wire shape
   `{"setInterval":{"seconds":300}}`, reply {ok,message} — verified
   against the live daemon); `focus_profile` (`{"focusProfile":{"id":k}}`,

@@ -285,6 +285,19 @@ fn status_marker(indicator: &str) -> &'static str {
     }
 }
 
+/// The running outage that the dashboard's banner tells, or its footer while
+/// it is minor: one word, in the color it has there. A post without an impact
+/// is in the footer too, but nothing is down (Swift's `alarmingImpact`).
+pub fn outage_word(digest: &LiveState) -> Option<Span<'static>> {
+    let card = digest.service_status.as_ref()?;
+    let severity = match card.active_incident()?.impact.as_str() {
+        "minor" => &card.indicator,
+        impact @ ("major" | "critical") => impact,
+        _ => return None,
+    };
+    Some(Span::styled("outage", style(status_color(severity))))
+}
+
 /// The incident banner (rungs 1 and 2). A colored rail, the impact, the
 /// name, its phase and how long it has run — and at rung 2 the latest
 /// update's text on a second row.
@@ -619,8 +632,8 @@ fn render_surface(
     now: OffsetDateTime,
 ) {
     match surface {
-        Surface::Meter(index) => {
-            surfaces::render_meter(frame, app, digest, *index, rect, pushed, now);
+        Surface::Meter(name) => {
+            surfaces::render_meter(frame, app, digest, name, rect, pushed, now);
         }
         Surface::Day(day_key) => {
             surfaces::render_day(frame, app, digest, day_key, rect, pushed);
@@ -1373,7 +1386,7 @@ fn meters<'a>(
 
 /// While the writer's first scan hasn't landed, the top level's empty
 /// rollup is not zero usage — the section says "scanning…" instead.
-fn activity_scanning(digest: &LiveState) -> bool {
+pub fn activity_scanning(digest: &LiveState) -> bool {
     digest
         .activity_status
         .as_ref()
