@@ -365,6 +365,11 @@ struct UsageCLI {
             dismissNotices(Array(arguments.dropFirst(2)))
         }
 
+        // Settings, not questions, and the only other ones that write.
+        if noun == "resets", let verb = arguments.dropFirst().first.flatMap(SavedResetsCommand.Verb.init) {
+            switchSavedResets(verb, Array(arguments.dropFirst(2)))
+        }
+
         let fileURL = digestPath.map { URL(fileURLWithPath: $0) }
             ?? LiveState.fileURL(bundleID: AppIdentity.bundleID)
         let digestData = FileManager.default.contents(atPath: fileURL.path)
@@ -459,7 +464,68 @@ struct UsageCLI {
             FileHandle.standardOutput.write(Data("\n".utf8))
         }
         if let message = output.note { note(message) }
+        if output.exitCode == 0 { showSavedResetsNotice() }
         exit(output.exitCode)
+    }
+
+    // MARK: - Saved resets
+
+    private static func liveDigest() -> LiveState? {
+        FileManager.default.contents(atPath: LiveState.fileURL(bundleID: AppIdentity.bundleID).path)
+            .flatMap { try? LiveState.decoder().decode(LiveState.self, from: $0) }
+    }
+
+    private static func tell(_ command: ControlCommand) -> ControlReply? {
+        ControlSocket.send(command, to: EngineHostBroker.socketURL(bundleID: AppIdentity.bundleID))
+    }
+
+    /// Below the answer, on stderr, once, and only when a person reads it. The
+    /// engine is told after the last line went out, or not at all.
+    private static func showSavedResetsNotice() {
+        let audience = CommandAudience.current()
+        guard audience.mayRead(noticeAfter: Array(CommandLine.arguments.dropFirst())) else { return }
+        for notice in liveDigest()?.notices?.savedResetsNotices ?? [] where !notice.unshown.isEmpty {
+            let text = "\n" + notice.terminalText(columns: audience.columns)
+            guard (try? FileHandle.standardError.write(contentsOf: Data(text.utf8))) != nil else { return }
+            _ = tell(.noticesShown(ids: notice.unshown))
+        }
+    }
+
+    /// `resets off` works everywhere; `resets on` asks the person first.
+    private static func switchSavedResets(_ verb: SavedResetsCommand.Verb, _ rest: [String]) -> Never {
+        let command = SavedResetsCommand()
+        do throws(SavedResetsCommand.Refusal) {
+            switch verb {
+            case .off:
+                let said = try command.turnOff(rest, digest: liveDigest())
+                _ = tell(.profilesChanged)
+                print(said)
+            case .on:
+                let question = try command.question(rest, digest: liveDigest(), audience: .current())
+                print(question.text)
+                if question.isOnAlready { exit(0) }
+                print("\nTurn it on? [y/N] ", terminator: "")
+                fflush(stdout)
+                guard ["y", "yes"].contains(readLine()?.lowercased()) else {
+                    print("Nothing was changed.")
+                    exit(0)
+                }
+                let said = try command.turnOn(question)
+                guard tell(.profilesChanged) != nil else {
+                    print("\(said) No engine is running: \(startHint).")
+                    exit(0)
+                }
+                var next: String?
+                for _ in 0..<20 where next == nil {
+                    usleep(100_000)
+                    next = SavedResetsCommand.nextCheck(question, digest: liveDigest(), now: Date())
+                }
+                print([said, next].compactMap(\.self).joined(separator: " "))
+            }
+        } catch {
+            die(error.message, code: error.code)
+        }
+        exit(0)
     }
 
     /// What brings an engine up, wherever this copy came from.

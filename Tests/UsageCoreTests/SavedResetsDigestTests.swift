@@ -245,6 +245,9 @@ struct SavedResetsDigestTests {
         #expect(try run(["resets", "count"], died).stdout == "")
         #expect(try run(["resets"], died).stdout == "saved resets: not checked yet")
         #expect(try run(["resets"], waiting(asked: now)).stdout == "saved resets: checking…")
+        #expect(try run(["resets"], SavedResetsStatus(state: .off, offBecause: .notShown)).stdout
+            == "saved resets not asked yet: read the notice first")
+        #expect(try run(["resets"], SavedResetsStatus(state: .off, offBecause: .turnedOff)).stdout == "")
         #expect(try run(["resets"], waiting(next: now + 3300)).stdout == "saved resets: next check 08:55")
 
         let failed = status(

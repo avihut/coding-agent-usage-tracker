@@ -247,7 +247,16 @@ public final class SavedResetsLedger {
         _ = save(times, to: timesURL)
     }
 
-    private static func load<Entry: Codable>(_ url: URL) -> [String: Entry]? {
+    /// For the command, which has no ledger of its own. A file that can't be
+    /// read may hold anything.
+    nonisolated static func wasNeverAsked(_ owner: String, in directory: URL) -> Bool {
+        let url = directory.appending(path: "resets-request.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        let times: [String: Times]? = load(url)
+        return times.map { $0[owner] == nil } ?? false
+    }
+
+    nonisolated private static func load<Entry: Codable>(_ url: URL) -> [String: Entry]? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return (try? Data(contentsOf: url))

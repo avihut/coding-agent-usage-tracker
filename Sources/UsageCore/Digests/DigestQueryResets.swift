@@ -1,6 +1,7 @@
 import Foundation
 
-/// `usage-cli resets [count]` — the limit resets the account has saved
+/// `usage-cli resets [count]` (`resets off` and `resets on` are
+/// `SavedResetsCommand`'s) — the limit resets the account has saved
 /// (2026-12-25). It prints what the engine found out and never asks itself.
 /// "None" and "don't know" are different answers: `count` prints 0 only when
 /// the vendor's list is clear, and nothing at all when it isn't.
@@ -42,7 +43,10 @@ extension DigestQuery {
             guard let problem = resets?.problem else { return ok("") }
             let line = "\(problem.caption.replacingOccurrences(of: "check since", with: "check saved resets since")): \(problem.shortReason)"
             return ok([line, problem.lastKnown].compactMap(\.self).joined(separator: "\n"))
-        case .waiting, .off, nil:
+        case .off:
+            // Nothing where a person turned them off.
+            return ok(resets?.offCaption.map { "saved resets \($0)" } ?? "")
+        case .waiting, nil:
             return ok("")
         }
     }
