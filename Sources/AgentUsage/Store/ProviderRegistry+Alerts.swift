@@ -35,10 +35,16 @@ extension ProviderRegistry {
         }
     }
 
-    /// Called at launch and for every landing. The first call makes the desk,
-    /// digest or not: a click that started the app is waiting for it.
+    /// Called at launch, for every landing and when the host changes. The first
+    /// call makes the desk, digest or not: a click that started the app is
+    /// waiting for it.
     func lookForAlerts() {
         let desk = alerts
+        // After a shutdown the last digest can list an offer that is over by
+        // now. The next one is looked at when it lands.
+        if case .client(let feed) = role, let digest = feed.digestStaleness,
+           EngineHostBroker.heartbeatStale(
+               generatedAt: digest.generatedAt, nextPollAt: digest.nextPollAt, now: Date()) { return }
         guard let accounts = alertAccounts else { return }
         Task { await desk.look(at: accounts) }
     }

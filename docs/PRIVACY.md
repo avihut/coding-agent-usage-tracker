@@ -190,8 +190,8 @@ again by itself.
 - **What it never says.** Your email or an account id. Others may see your
   screen.
 - **What is kept.** One file, `alerts.json`, in the app's own Application
-  Support folder: which announcement was told to which account, as codes, so a
-  restart doesn't repeat it.
+  Support folder: which announcement was told to which account, as codes, when,
+  and since when it is gone, so a restart doesn't repeat it.
 - **What it costs.** No request, nothing more read from an agent's files, no
   entitlement. A click opens the provider's usage page in your browser. The app
   can't use a reset.

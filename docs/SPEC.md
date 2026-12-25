@@ -464,7 +464,8 @@ Non-negotiable; flag rather than work around:
   alert only opens the provider's own usage page. Alerts add no network
   destination, no file read of an agent's, no entitlement and no polling. The
   app writes one file of its own, `alerts.json`: which announcement was told to
-  which account, as codes and without the sentence.
+  which account and when, as codes and without the sentence, and since when it
+  is gone.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —
   "meter my personal account beside the work one"): Claude Code keeps one
   config home per `CLAUDE_CONFIG_DIR`, and this Mac runs two at once. The

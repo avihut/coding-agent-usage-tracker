@@ -102,13 +102,16 @@ final class DaemonItemState {
 final class LoginItemState {
     static let shared = LoginItemState()
     private(set) var enabled = false
+    /// Turned off in System Settings, and only there can it be turned on again.
+    private(set) var needsApproval = false
     private(set) var known = false
 
     func refresh() {
         Task.detached(priority: .userInitiated) {
-            let enabled = SMAppService.mainApp.status == .enabled
+            let status = SMAppService.mainApp.status
             await MainActor.run {
-                self.enabled = enabled
+                self.enabled = status == .enabled
+                self.needsApproval = status == .requiresApproval
                 self.known = true
             }
         }
@@ -187,7 +190,9 @@ struct GeneralSettingsPane: View {
     private var openAtLogin: (() -> Void)? {
         let login = LoginItemState.shared
         guard login.known, !login.enabled, !MoveToApplicationsNotice.isNeeded else { return nil }
-        return { SettingsBindings.launchAtLogin().wrappedValue = true }
+        return login.needsApproval
+            ? { SMAppService.openSystemSettingsLoginItems() }
+            : { SettingsBindings.launchAtLogin().wrappedValue = true }
     }
 
     /// Every harness this app actually meters, in roster order — the
@@ -408,6 +413,9 @@ struct GeneralSettingsPane: View {
                             ? " Promotions running for that account come from the same file: only their label, their dates and the sentence that announces them are kept."
                             : ""))
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            LoginItemState.shared.refresh()
         }
         .onAppear {
             LoginItemState.shared.refresh()

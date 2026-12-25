@@ -40,12 +40,16 @@ public final class AlertDesk {
     @ObservationIgnored private let fileURL: URL?
     @ObservationIgnored private let delivery: (any AlertDelivery)?
     @ObservationIgnored private var memory = AlertMemory()
+    /// What the file holds. Differs from `memory` until a write succeeds.
+    @ObservationIgnored private var saved = AlertMemory()
     /// Nil before the first look: nobody is known yet, which is not "nobody".
     @ObservationIgnored private var accounts: [AlertAccount]?
+    @ObservationIgnored private var lookedAt = Date.distantPast
     /// The alerts that were last allowed to stay, so that Notification Center
     /// is asked only when that changed.
     @ObservationIgnored private var standing: Set<String>?
-    @ObservationIgnored private var isTelling = false
+    /// When the running round of `tell` began.
+    @ObservationIgnored private var tellingSince: Date?
     @ObservationIgnored private var hasMore = false
 
     public init(defaults: UserDefaults, fileURL: URL, delivery: any AlertDelivery) {
@@ -58,6 +62,7 @@ public final class AlertDesk {
         if let data = try? Data(contentsOf: fileURL),
            let known = try? JSONDecoder().decode(AlertMemory.self, from: data) {
             memory = known
+            saved = known
         }
     }
 
@@ -91,22 +96,27 @@ public final class AlertDesk {
     /// hand: the alerts of an account that is missing here are taken back.
     public func look(at accounts: [AlertAccount], now: Date = Date()) async {
         self.accounts = accounts
+        lookedAt = now
         // Off or refused too: an offer that ends meanwhile has still ended.
-        let known = memory
         memory.follow(accounts, now: now)
-        if memory != known { save() }
-        await tell()
+        await tell(now: now)
     }
 
+    /// Longer than macOS ever takes to answer.
+    static let givesUpAfter: TimeInterval = 600
+
     /// One run at a time, or two digests in a row would tell the same thing
-    /// twice; what came in meanwhile is taken by another round.
-    private func tell() async {
+    /// twice; what came in meanwhile is taken by another round. A run that
+    /// macOS never answers is given up, or no alert would come until the app
+    /// is started again.
+    private func tell(now: Date = Date()) async {
         hasMore = true
-        guard !isTelling else { return }
-        isTelling = true
-        defer { isTelling = false }
+        if let tellingSince, abs(now.timeIntervalSince(tellingSince)) < Self.givesUpAfter { return }
+        tellingSince = now
+        defer { if tellingSince == now { tellingSince = nil } }
         while hasMore {
             hasMore = false
+            await save()
             await tellNews()
             await takeBack()
         }
@@ -122,9 +132,14 @@ public final class AlertDesk {
             // Off, refused, or not taken by macOS: not marked as told, so the
             // next look tries again.
             guard isOn, answer == .allowed else { return }
+            // One announcement can stand in two notices.
+            guard memory.wants(item.key, account: item.account) else { continue }
+            let foundAt = lookedAt
             guard (try? await delivery.post(item.alert)) != nil else { continue }
-            memory.announcements.append(item.told)
-            save()
+            memory.tell(item.key, account: item.account, at: foundAt)
+            // It may be gone from the panel by now.
+            standing = nil
+            await save()
         }
     }
 
@@ -136,16 +151,21 @@ public final class AlertDesk {
         else { return }
         standing = allowed
         let stale = await delivery.delivered().subtracting(allowed)
-        if !stale.isEmpty { delivery.withdraw(stale) }
+        guard !stale.isEmpty else { return }
+        delivery.withdraw(stale)
+        memory.takeBack(stale)
+        await save()
     }
 
-    private func save() {
-        guard let fileURL else { return }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        // Not written: told again after a restart, which beats not at all.
-        try? FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? encoder.encode(memory).write(to: fileURL, options: .atomic)
+    /// Off the main thread, and only from `tell`, so one at a time. Not
+    /// written: tried again at the next look, and after a restart told again,
+    /// which beats not at all.
+    private func save() async {
+        guard let fileURL, memory != saved else { return }
+        let memory = memory
+        let isWritten = await Task.detached(priority: .utility) {
+            (try? memory.write(to: fileURL)) != nil
+        }.value
+        if isWritten { saved = memory }
     }
 }

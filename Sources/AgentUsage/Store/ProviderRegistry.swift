@@ -674,6 +674,7 @@ final class ProviderRegistry {
         loadProfiles()
         syncStores()
         observeRole()
+        lookForAlerts()
     }
 
     /// This bundle's own usaged; nil for unbundled dev runs, where ensure

@@ -40,6 +40,7 @@ final class Trial {
     private(set) var desk = AlertDesk(pictured: false)
     /// Which invented announcement runs now; nil = none.
     private var number: Int? = 1
+    private var withdrawn: Int?
 
     init() {
         let folder = URL.applicationSupportDirectory.appending(path: "io.github.avihut.AlertsTrial")
@@ -54,7 +55,7 @@ final class Trial {
     func look() async {
         let announced = number.map { number in
             [Announcement(
-                key: "trial-\(number)",
+                key: "trial-\(number)", startsAt: .distantPast,
                 words: VendorWords(
                     headline: "An invented announcement, number \(number)",
                     text: "One free reset for everyone, this month only.", source: "Invented"))]
@@ -78,9 +79,16 @@ final class Trial {
     }
 
     func withdraw() async {
+        withdrawn = number ?? withdrawn
         number = nil
         await look()
         note("The announcement is gone. So must its alert be from Notification Center.")
+    }
+
+    func bringBack() async {
+        number = withdrawn ?? number
+        await look()
+        note("The same announcement is back: in Notification Center, without a banner.")
     }
 
     private func note(_ text: String) {
@@ -98,6 +106,7 @@ struct TrialView: View {
                 Button("Announce one more") { Task { await trial.announce() } }
                 Button("Look again") { Task { await trial.lookAgain() } }
                 Button("Withdraw it") { Task { await trial.withdraw() } }
+                Button("Bring it back") { Task { await trial.bringBack() } }
             }
             Text("Everything here is invented.")
                 .font(.caption)

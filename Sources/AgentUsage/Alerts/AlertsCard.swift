@@ -29,10 +29,11 @@ struct AlertsCard: View {
                     }
                 }
             }
-            // On, and macOS has no answer: it forgot (a rebuilt app can be a
-            // new one to it). Asking again takes a click, like the first time.
+            // On, and macOS has no answer: its question is still open, or it
+            // forgot (a rebuilt app can be a new one to it). Asking again takes
+            // a click, like the first time.
             if desk.isOn, desk.permission == .notAsked {
-                row(warning("macOS hasn't been asked yet, so nothing is sent.")) {
+                row(warning("macOS has no answer from you yet, so nothing is sent.")) {
                     Button("Ask macOS") { Task { await desk.setOn(true) } }
                 }
             }
@@ -41,11 +42,11 @@ struct AlertsCard: View {
                 note("When you turn this on, macOS asks once whether \(app) may send notifications. Until then, only the panel tells you.")
             }
             if let onOpenAtLogin {
-                row(note("You're told while \(app) is open, otherwise the next time you open it. It doesn't open at login.")) {
+                row(note("You're told while \(app) is open, otherwise the next time you open it, if the offer is still on. It doesn't open at login.")) {
                     Button("Open at Login", action: onOpenAtLogin)
                 }
             } else {
-                note("You're told while \(app) is open, otherwise the next time you open it.")
+                note("You're told while \(app) is open, otherwise the next time you open it, if the offer is still on.")
             }
         }
         .task { await desk.readPermission() }
@@ -55,9 +56,13 @@ struct AlertsCard: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "bell.slash")
-            .foregroundStyle(.orange)
-            .fixedSize(horizontal: false, vertical: true)
+        // Orange words are too faint on the light card (2:1).
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: "bell.slash").foregroundStyle(.orange)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ text: some View, @ViewBuilder button: () -> some View) -> some View {

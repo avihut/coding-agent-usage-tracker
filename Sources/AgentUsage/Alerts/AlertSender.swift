@@ -41,11 +41,19 @@ final class AlertSender: NSObject, AlertDelivery {
                 let permission: AlertPermission = switch settings.authorizationStatus {
                 case .notDetermined: .notAsked
                 case .denied: .refused
-                default: .allowed
+                default: Self.canBeSeen(settings) ? .allowed : .refused
                 }
                 answer.resume(returning: permission)
             }
         }
+    }
+
+    /// Allowed, but with nowhere to be seen, a reset would count as told and
+    /// nobody would have been.
+    nonisolated private static func canBeSeen(_ settings: UNNotificationSettings) -> Bool {
+        let hasBanner = settings.alertSetting != .disabled && settings.alertStyle != .none
+        return hasBanner || settings.notificationCenterSetting != .disabled
+            || settings.lockScreenSetting != .disabled
     }
 
     func ask() async -> AlertPermission {
@@ -63,6 +71,7 @@ final class AlertSender: NSObject, AlertDelivery {
         content.body = alert.body
         content.categoryIdentifier = Self.category
         content.userInfo = [Self.providerKey: alert.providerID]
+        if alert.isQuiet { content.interruptionLevel = .passive }
         let request = UNNotificationRequest(identifier: alert.id, content: content, trigger: nil)
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
             center.add(request) { @Sendable error in
@@ -91,7 +100,8 @@ extension AlertSender: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .list])
+        completionHandler(
+            notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list])
     }
 
     nonisolated func userNotificationCenter(

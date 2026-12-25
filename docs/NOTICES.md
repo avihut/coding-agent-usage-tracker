@@ -277,14 +277,19 @@ alert.
 - ONCE per account and key, also after a restart. The key is the sentence and the
   sign-in, not the notice's id. It is forgotten once the announcement has been
   gone for a day, counted from the first digest without it (a closed app counts
-  too): the same words after that are a later offer, and told. A shorter gap
-  never tells twice. An announcement made while the app was closed is told when
-  it opens, because its notice is still pending then.
+  too): the same words after that are a later offer, and told. So are the same
+  words of an offer that began after the last one was told. A shorter gap never
+  tells twice. An announcement made while the app was closed is told when it
+  opens, if its notice is still pending then. A digest past the heartbeat cutoff
+  is not looked at: it can list an offer that is over.
 - GONE FROM THE PANEL, GONE FROM NOTIFICATION CENTER: dismissed, or withdrawn by
-  the vendor. A digest that says nothing about notices takes nothing back.
+  the vendor. A digest that says nothing about notices takes nothing back. An
+  alert that was taken back and whose notice returns goes back into Notification
+  Center without a banner (`Alert.isQuiet`).
 - TELLING TWICE BEATS NOT TELLING: a lost `alerts.json` tells again, a refused or
   failed alert isn't marked as told, and one that runs already is told when
-  alerts are turned on.
+  alerts are turned on. Allowed with every place to show it switched off counts
+  as refused. A call macOS never answers is given up after ten minutes.
 - An account is named by `ProfileFacts.privateName`, never the label, which can
   be an email, and only where the agent has several.
 - VERIFY: never by running the app. The rule is tested in core (`ResetAlertTests`);

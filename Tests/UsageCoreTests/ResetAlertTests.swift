@@ -13,26 +13,41 @@ struct ResetAlertTests {
         var asked = 0
         var read = 0
         var shown: [Alert] = []
+        /// Put back into Notification Center without a banner.
+        var restored: [String] = []
         var standing: Set<String> = []
         var fails = false
+        /// What happens while macOS is busy with an alert, or with the person.
+        var whilePosting: (@MainActor () async -> Void)?
+        var whileAsking: (@MainActor () async -> Void)?
+        /// Calls macOS never answers. They end with the test.
+        var hangs = false
+        private var unanswered: [CheckedContinuation<Void, Never>] = []
 
         struct Failure: Error {}
 
+        func answerAll() {
+            unanswered.forEach { $0.resume() }
+            unanswered = []
+        }
+
         func permission() async -> AlertPermission {
             read += 1
-            await Task.yield()
+            if hangs { await withCheckedContinuation { unanswered.append($0) } } else { await Task.yield() }
             return answer
         }
 
         func ask() async -> AlertPermission {
             asked += 1
+            await whileAsking?()
             return answer
         }
 
         func post(_ alert: Alert) async throws {
             await Task.yield()
+            await whilePosting?()
             if fails { throw Failure() }
-            shown.append(alert)
+            if alert.isQuiet { restored.append(alert.id) } else { shown.append(alert) }
             standing.insert(alert.id)
         }
 
@@ -52,7 +67,7 @@ struct ResetAlertTests {
 
         init(isOn: Bool = true) {
             let defaults = UserDefaults(suiteName: suite)!
-            defaults.set(isOn, forKey: AlertDesk.onKey)
+            if isOn { defaults.set(true, forKey: AlertDesk.onKey) }
             desk = AlertDesk(
                 defaults: defaults, fileURL: folder.appending(path: "alerts.json"), delivery: macOS)
         }
@@ -70,11 +85,11 @@ struct ResetAlertTests {
     private let gift = VendorWords(headline: "A free reset", text: "Use it by Friday.", source: "s")
 
     private func account(
-        _ keys: [String]?, account: String = "default", name: String? = nil, words: VendorWords? = nil
+        _ keys: [String]?, account: String = "default", name: String? = nil, startsAt: Date = .distantPast
     ) -> AlertAccount {
         AlertAccount(
             key: account, providerID: "claude", agentName: "Claude Code", serviceName: "Claude", name: name,
-            announced: keys?.map { Announcement(key: $0, words: words ?? gift) })
+            announced: keys?.map { Announcement(key: $0, startsAt: startsAt, words: gift) })
     }
 
     // MARK: - What it says
@@ -155,6 +170,19 @@ struct ResetAlertTests {
         await bench.desk.look(at: [], now: start.addingTimeInterval(100 * 3600))
         await look(200, ["a"])
         #expect(bench.macOS.shown.count == 1)
+        // The alert we took away each time is back where it was.
+        #expect(bench.macOS.standing == ["reset|default|announced|a"] && bench.macOS.restored.count == 3)
+    }
+
+    @Test("an alert the person cleared away doesn't come back with its notice")
+    func clearedByHand() async {
+        let bench = Bench()
+        defer { bench.close() }
+        await bench.desk.look(at: [account(["a"])])
+        bench.macOS.standing = []
+        await bench.desk.look(at: [account([])])
+        await bench.desk.look(at: [account(["a"])])
+        #expect(bench.macOS.shown.count == 1 && bench.macOS.standing.isEmpty)
     }
 
     @Test("gone for a day, the same words are a later offer and told again", arguments: [true, false])
@@ -172,6 +200,50 @@ struct ResetAlertTests {
         await look(60, ["a"])
         await look(61, ["a"])
         #expect(bench.macOS.shown.count == 2)
+    }
+
+    @Test("the same words are told again for an offer that began after the last one was told")
+    func nextOffer() async {
+        let bench = Bench()
+        defer { bench.close() }
+        let start = PromotionTests.now
+        func look(_ hours: Double, _ keys: [String], startsAt: Double) async {
+            await bench.desk.look(
+                at: [account(keys, startsAt: start.addingTimeInterval(startsAt * 3600))],
+                now: start.addingTimeInterval(hours * 3600))
+        }
+        await look(1, ["a"], startsAt: 0)
+        // Paused, then on again: the same offer.
+        await look(2, [], startsAt: 0)
+        await look(3, ["a"], startsAt: 0)
+        #expect(bench.macOS.shown.count == 1)
+        // One right after the other.
+        await look(6, ["a"], startsAt: 5)
+        await look(7, ["a"], startsAt: 5)
+        #expect(bench.macOS.shown.count == 2)
+        // The app was closed from before the end to after the next start.
+        bench.restart()
+        await look(50, ["a"], startsAt: 49)
+        await look(51, ["a"], startsAt: 49)
+        #expect(bench.macOS.shown.count == 3)
+    }
+
+    @Test("a clock that was once a year ahead doesn't hold the next offer back")
+    func wrongClock() async {
+        let bench = Bench()
+        defer { bench.close() }
+        let start = PromotionTests.now
+        await bench.desk.look(at: [account(["a"])], now: start)
+        await bench.desk.look(at: [account([])], now: start.addingTimeInterval(365 * 86400))
+        await bench.desk.look(at: [account([])], now: start.addingTimeInterval(3600))
+        await bench.desk.look(at: [account(["a"])], now: start.addingTimeInterval(3 * 86400))
+        #expect(bench.macOS.shown.count == 2)
+        // Told in that year, and the next offer begins today.
+        let next = start.addingTimeInterval(5 * 86400)
+        await bench.desk.look(at: [account(["b"])], now: start.addingTimeInterval(365 * 86400))
+        await bench.desk.look(at: [account(["b"])], now: start.addingTimeInterval(4 * 86400))
+        await bench.desk.look(at: [account(["b"], startsAt: next)], now: next.addingTimeInterval(60))
+        #expect(bench.macOS.shown.count == 4)
     }
 
     @Test("an offer that ended while alerts were off or refused is forgotten too")
@@ -206,6 +278,49 @@ struct ResetAlertTests {
         async let first: Void = desk.look(at: accounts)
         async let second: Void = desk.look(at: accounts)
         _ = await (first, second)
+        #expect(bench.macOS.shown.count == 1)
+    }
+
+    @Test("one announcement in two notices is told once")
+    func twoNotices() async {
+        let bench = Bench()
+        defer { bench.close() }
+        await bench.desk.look(at: [account(["a", "a"])])
+        #expect(bench.macOS.shown.count == 1)
+    }
+
+    @Test("a call macOS never answers doesn't silence the alerts for good")
+    func neverAnswered() async {
+        let bench = Bench()
+        defer { bench.close() }
+        let start = PromotionTests.now, desk = bench.desk, accounts = [account(["a"])]
+        bench.macOS.hangs = true
+        let first = Task { await desk.look(at: accounts, now: start) }
+        while bench.macOS.read == 0 { await Task.yield() }
+        bench.macOS.hangs = false
+        await desk.look(at: accounts, now: start.addingTimeInterval(60))
+        #expect(bench.macOS.shown.isEmpty)
+        await desk.look(at: accounts, now: start.addingTimeInterval(601))
+        #expect(bench.macOS.shown.count == 1)
+        // The answer comes after all: nothing is said twice.
+        bench.macOS.answerAll()
+        await first.value
+        await desk.look(at: accounts, now: start.addingTimeInterval(602))
+        #expect(bench.macOS.shown.count == 1)
+    }
+
+    @Test("a memory that couldn't be written is written at the next look")
+    func unwritable() async throws {
+        let bench = Bench()
+        defer { bench.close() }
+        // A file where the folder should be.
+        try Data().write(to: bench.folder)
+        await bench.desk.look(at: [account(["a"])])
+        #expect(bench.macOS.shown.count == 1)
+        try FileManager.default.removeItem(at: bench.folder)
+        await bench.desk.look(at: [account(["a"])])
+        bench.restart()
+        await bench.desk.look(at: [account(["a"])])
         #expect(bench.macOS.shown.count == 1)
     }
 
@@ -254,7 +369,35 @@ struct ResetAlertTests {
         #expect(bench.macOS.standing.isEmpty)
     }
 
+    @Test("dismissed while macOS was still taking the alert: it doesn't stay")
+    func dismissedMeanwhile() async {
+        let bench = Bench()
+        defer { bench.close() }
+        let desk = bench.desk, none = [account([])]
+        await desk.look(at: none)
+        bench.macOS.whilePosting = { await desk.look(at: none) }
+        await desk.look(at: [account(["a"])])
+        #expect(bench.macOS.shown.count == 1 && bench.macOS.standing.isEmpty)
+    }
+
     // MARK: - The switch and macOS's answer
+
+    @Test("a digest that lands while macOS's question is open is told once it is answered")
+    func whileAsking() async {
+        let bench = Bench(isOn: false)
+        defer { bench.close() }
+        let desk = bench.desk, accounts = [account(["a"])]
+        bench.macOS.answer = .notAsked
+        bench.macOS.whileAsking = {
+            await desk.look(at: accounts)
+            #expect(desk.isOn && desk.permission == .notAsked && bench.macOS.shown.isEmpty)
+            bench.macOS.answer = .allowed
+        }
+        await desk.setOn(true)
+        #expect(bench.macOS.shown.count == 1 && bench.macOS.asked == 1)
+        await desk.look(at: accounts)
+        #expect(bench.macOS.shown.count == 1)
+    }
 
     @Test("off by default, and nothing asks but the click; what runs then is told")
     func asksOnlyOnClick() async {
@@ -323,6 +466,7 @@ struct ResetAlertTests {
             NoticePhrasing.card(pending: ledger.pending, serviceName: "Claude", now: now)
         }
         #expect(card().announcements(to: "default").map(\.words) == [gift])
+        #expect(card().announcements(to: "default").map(\.startsAt) == [PromotionTests.offer.startsAt])
         #expect(card().announcements(to: "ab12cd34").count == 1)
         #expect(card().announcements(to: "ef56ab78").isEmpty)
 
