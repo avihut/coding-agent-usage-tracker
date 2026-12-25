@@ -15,6 +15,7 @@ import UserNotifications
 @MainActor
 final class AlertSender: NSObject, AlertDelivery {
     nonisolated private static let providerKey = "provider"
+    nonisolated private static let momentKey = "at"
     private static let category = "reset"
 
     private let center = UNUserNotificationCenter.current()
@@ -64,15 +65,32 @@ final class AlertSender: NSObject, AlertDelivery {
         return await permission()
     }
 
-    func post(_ alert: Alert) async throws {
+    func post(_ alert: Alert) async throws { try await add(alert) }
+
+    func schedule(_ planned: PlannedAlert) async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        // With its time zone, so a trip doesn't move the moment.
+        let moment = calendar.dateComponents(
+            [.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.at)
+        // Whole seconds, and only ahead: a moment that is over by the time it
+        // gets here would never come, so that one is shown now.
+        let isAhead = planned.at.timeIntervalSinceNow > 1
+        try await add(
+            planned.alert, at: planned.at,
+            trigger: isAhead ? UNCalendarNotificationTrigger(dateMatching: moment, repeats: false) : nil)
+    }
+
+    private func add(_ alert: Alert, at date: Date? = nil, trigger: UNNotificationTrigger? = nil) async throws {
         let content = UNMutableNotificationContent()
         content.title = alert.title
         content.subtitle = alert.subtitle
         content.body = alert.body
         content.categoryIdentifier = Self.category
         content.userInfo = [Self.providerKey: alert.providerID]
+        if let date { content.userInfo[Self.momentKey] = date.timeIntervalSinceReferenceDate }
         if alert.isQuiet { content.interruptionLevel = .passive }
-        let request = UNNotificationRequest(identifier: alert.id, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: alert.id, content: content, trigger: trigger)
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
             center.add(request) { @Sendable error in
                 if let error { done.resume(throwing: error) } else { done.resume() }
@@ -87,6 +105,29 @@ final class AlertSender: NSObject, AlertDelivery {
                 answer.resume(returning: Set(ids.filter { $0.hasPrefix(Alert.prefix) }))
             }
         }
+    }
+
+    func waiting() async -> [PlannedAlert] {
+        await withCheckedContinuation { answer in
+            center.getPendingNotificationRequests { @Sendable requests in
+                answer.resume(returning: requests.compactMap(Self.planned))
+            }
+        }
+    }
+
+    nonisolated private static func planned(_ request: UNNotificationRequest) -> PlannedAlert? {
+        guard request.identifier.hasPrefix(Alert.prefix) else { return nil }
+        let content = request.content
+        return PlannedAlert(
+            alert: Alert(
+                id: request.identifier, title: content.title, subtitle: content.subtitle,
+                body: content.body, providerID: content.userInfo[providerKey] as? String ?? ""),
+            // One without its moment differs from every plan and is replaced.
+            at: Date(timeIntervalSinceReferenceDate: content.userInfo[momentKey] as? Double ?? 0))
+    }
+
+    func cancel(_ ids: Set<String>) {
+        center.removePendingNotificationRequests(withIdentifiers: Array(ids))
     }
 
     func withdraw(_ ids: Set<String>) {

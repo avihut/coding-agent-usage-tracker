@@ -8,10 +8,22 @@ struct AlertsCard: View {
     var desk: AlertDesk
     /// Whose announcements are told (`UsageProvider.announcer`).
     let announcer: String
+    /// The accounts whose saved resets the app can ask for.
+    let watches: [ResetWatch]
+    /// To their switches.
+    let onOpenAccounts: () -> Void
     /// Nil hides the offer: it opens at login already, or can't.
     var onOpenAtLogin: (() -> Void)?
 
     private var app: String { AppIdentity.displayName }
+
+    private var isSending: Bool { desk.isOn && desk.permission == .allowed }
+    private var lines: [AlertsPhrasing.Line] {
+        AlertsPhrasing.lines(for: watches, announcer: announcer, app: app, isSending: isSending)
+    }
+    private var whenTold: String {
+        "You hear of a new reset while \(app) is open, otherwise the next time you open it, if the reset hasn't ended by then."
+    }
 
     var body: some View {
         SettingsCard("Alerts") {
@@ -37,16 +49,30 @@ struct AlertsCard: View {
                     Button("Ask macOS") { Task { await desk.setOn(true) } }
                 }
             }
-            note("Only resets \(announcer) announces. No reminder comes before a saved reset ends.")
+            // One way to the switches, beside the first line that needs it.
+            let toAccounts = watches.isEmpty ? nil : lines.first { $0.state != .on }?.state
+            ForEach(lines, id: \.state) { line in
+                if line.state == toAccounts {
+                    row(note(line.text)) { Button("Accounts…", action: onOpenAccounts) }
+                } else {
+                    note(line.text)
+                }
+            }
             if !desk.isOn {
                 note("When you turn this on, macOS asks once whether \(app) may send notifications. Until then, only the panel tells you.")
             }
-            if let onOpenAtLogin {
-                row(note("You're told while \(app) is open, otherwise the next time you open it, if the offer is still on. It doesn't open at login.")) {
+            // No account, no news: the line above has said it.
+            if watches.isEmpty {
+                EmptyView()
+            } else if let onOpenAtLogin {
+                row(note("\(whenTold) It doesn't open at login.")) {
                     Button("Open at Login", action: onOpenAtLogin)
                 }
             } else {
-                note("You're told while \(app) is open, otherwise the next time you open it, if the offer is still on.")
+                note(whenTold)
+            }
+            if isSending, watches.contains(where: { $0.state != .off }) {
+                note("After you use a reset, a reminder can still come. \(app) takes it back at its next hourly check while it's open.")
             }
         }
         .task { await desk.readPermission() }

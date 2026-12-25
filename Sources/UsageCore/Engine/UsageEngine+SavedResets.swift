@@ -9,7 +9,7 @@ extension UsageEngine {
     func allowSavedResets(for identityKey: String?) {
         guard provider.savedResets != nil, savedResetsAllowed != identityKey else { return }
         savedResetsAllowed = identityKey
-        checkAnnouncedResets(now: Date())
+        noteSavedResets(now: Date())
         publishNow()
     }
 
@@ -76,19 +76,23 @@ extension UsageEngine {
                 ledger.fail(.noVersion, for: owner, at: now)
             }
         }
-        checkAnnouncedResets(now: Date())
+        noteSavedResets(now: Date())
         if before != (ledger.answers[owner], ledger.times[owner]) { publishNow() }
     }
 
-    /// The account's own list beside what the vendor announced: a clear answer
-    /// without a reset quiets the announcement, and one on its way holds it
-    /// back for a while. Anything less leaves it as loud as with the switch
-    /// off.
-    func checkAnnouncedResets(now: Date) {
+    /// What the account's list has to tell, and what it makes of an
+    /// announcement: a clear answer quiets it, because the list tells every
+    /// reset it holds, and one on its way holds it back for a while. Anything
+    /// less leaves it as loud as with the switch off.
+    func noteSavedResets(now: Date) {
         let answer = savedResetsAnswer, isStuck = isStuckOnSavedResets(at: now)
+        let status = savedResetsStatus(now: now)
         services.notices.mutate {
-            NoticeDetector.compare(
-                announcedWith: answer, isStuck: isStuck, now: now, into: &$0, profileID: profileID)
+            // In one step: a face never sees both loud, or neither.
+            let changed = NoticeDetector.apply(
+                savedResets: status, now: now, into: &$0, profileID: profileID)
+            return NoticeDetector.compare(
+                announcedWith: answer, isStuck: isStuck, now: now, into: &$0, profileID: profileID) || changed
         }
     }
 }

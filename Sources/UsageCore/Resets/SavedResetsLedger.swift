@@ -13,7 +13,7 @@ public final class SavedResetsLedger {
     /// Never two requests for a sign-in closer than this.
     static let spacing: TimeInterval = 3600
     /// How long a refusal keeps it quiet, at the least.
-    static let pause: TimeInterval = 86400
+    nonisolated static let pause: TimeInterval = 86400
     /// Failing for this long without a break, asking is stuck.
     static let stuckAfter: TimeInterval = 2 * 3600
     /// Nobody tried for this long: a break. Longer than two tries ever lie
@@ -34,6 +34,8 @@ public final class SavedResetsLedger {
         /// The first failure since then, and the newest one's cause.
         var failingSince: Date?
         var failure: SavedResetsFailure?
+        /// The last clear answer with a reset the one before it didn't have.
+        var newAt: Date?
     }
 
     private struct File<Entry: Codable>: Codable {
@@ -126,7 +128,10 @@ public final class SavedResetsLedger {
         switch outcome {
         case .known(let resets):
             failing[owner] = nil
-            change(answer: owner) { $0 = Answer(resets: resets, checkedAt: now) }
+            change(answer: owner) {
+                let isNew = SavedReset.isMore(in: resets, than: $0.resets)
+                $0 = Answer(resets: resets, checkedAt: now, newAt: isNew ? now : $0.newAt)
+            }
         case .failed(let failure, _): fail(failure, for: owner, at: now)
         case .signInRefused: fail(.refused, for: owner, at: now)
         }

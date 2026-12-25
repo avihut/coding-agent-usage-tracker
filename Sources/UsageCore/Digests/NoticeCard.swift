@@ -23,7 +23,8 @@ public struct NoticesCard: Codable, Sendable, Equatable {
 public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     /// `Notice.Kind.rawValue` — "reset" | "outage" | "profileFound" |
-    /// "promotion" | "promotionEnding"; unknown kinds render generically by title.
+    /// "promotion" | "promotionEnding" | "resetAvailable" | "resetEnding";
+    /// unknown kinds render generically by title.
     public let kind: String
     /// Incident impact for outages ("minor" | "major" | "critical"); nil
     /// for kinds without a severity (the reset wears the vendor's accent).
@@ -107,12 +108,14 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
 public enum NoticePhrasing {
     public static func card(
         pending notices: [Notice], serviceName: String, accountLabels: [String: String] = [:],
-        now: Date,
+        privateNames: [String: String] = [:], now: Date,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> NoticesCard {
         let items = notices.filter { !$0.hasExpired(at: now) }.map {
             card(
-                $0, serviceName: serviceName, accountLabel: accountLabels[$0.profileIDOrDefault],
+                $0, serviceName: serviceName,
+                // Named like its alert, which never shows an email.
+                accountLabel: ($0.isSavedReset ? privateNames : accountLabels)[$0.profileIDOrDefault],
                 now: now, calendar: calendar, locale: locale)
         }
         return NoticesCard(
@@ -150,10 +153,16 @@ public enum NoticePhrasing {
         switch notice.listVerdict.flatMap(Notice.ListVerdict.init) {
         case .listed: "Your saved resets are listed under the limits."
         case .notListed:
-            "\(serviceName)'s list for this account doesn't show one: used, or never given."
-        case .asking, nil: "This app can't see whether you still have it."
+            "\(serviceName)'s list for this account shows none: used, or never given."
+        case .nothingNew:
+            "\(serviceName)'s list for this account shows no new one. Those you have are listed under the limits."
+        case .noLonger: "\(serviceName)'s list for this account no longer shows one: used, or over."
+        case .asking, nil: unseenReset
         }
     }
+
+    /// No list has said anything about it.
+    static let unseenReset = "This app can't see whether you still have it."
 
     static func announcedReset(serviceName: String) -> String { "\(serviceName) announced a reset" }
 
@@ -238,6 +247,27 @@ public enum NoticePhrasing {
                 detail: end.map {
                     (accountLabel.map { "\($0) · " } ?? "") + "\(isEnding ? "Ends" : "Runs until") \($0)."
                 },
+                when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
+
+        case .resetAvailable, .resetEnding:
+            guard let row = notice.savedReset else { fallthrough }
+            let moment = { (date: Date) in
+                UsageFormatting.promotionEnd(date, timeZone: calendar.timeZone, locale: locale)
+            }
+            let title: String
+            let text: String
+            if notice.kindValue == .resetEnding, let endsAt = row.held.endsAt {
+                title = ResetWords.ending(row.held)
+                text = ResetWords.endingText(
+                    row.held, endsAt: endsAt, readAt: now, checkedAt: row.checkedAt, moment: moment)
+            } else {
+                title = ResetWords.available(row.held)
+                text = ResetWords.availableText(
+                    row.held, readAt: now, checkedAt: row.checkedAt, moment: moment)
+            }
+            return Words(
+                title: "\(title) · \(serviceName)",
+                detail: [accountLabel, text].compactMap(\.self).joined(separator: " · "),
                 when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
 
         case nil:

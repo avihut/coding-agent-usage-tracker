@@ -9,7 +9,7 @@ enum NoticeStyle {
     /// one goes grey — the severity is over, so the color is too.
     static func tint(for card: NoticeCard, style: HarnessStyle) -> Color {
         switch Notice.Kind(rawValue: card.kind) {
-        case .reset, .promotion, .promotionEnding:
+        case .reset, .promotion, .promotionEnding, .resetAvailable, .resetEnding:
             return style.accentColor
         case .outage:
             guard card.ongoing, let severity = card.severity else { return .secondary }

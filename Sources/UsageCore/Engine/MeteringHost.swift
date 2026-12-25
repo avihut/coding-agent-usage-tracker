@@ -415,15 +415,20 @@ public final class MeteringHost {
     }
 
     /// Every engine learns whose saved resets it may ask for, and the answers
-    /// kept for a switch that is off now are deleted.
+    /// and notices kept for a switch that is off now are deleted.
     private func reconcileSavedResets() {
         for profile in enrolledProfiles {
             engines[profile.key]?.allowSavedResets(for: profile.savedResetsIdentityKey)
         }
         for (providerID, services) in serviceRegistry.all {
-            services.savedResets.keep(only: Set(
-                enrolledProfiles.filter { $0.providerID == providerID }
-                    .compactMap { $0.savedResetsIdentityKey.map(SavedResetsLedger.owner(of:)) }))
+            let on = enrolledProfiles.filter {
+                $0.providerID == providerID && $0.savedResetsIdentityKey != nil
+            }
+            services.savedResets.keep(
+                only: Set(on.compactMap { $0.savedResetsIdentityKey.map(SavedResetsLedger.owner(of:)) }))
+            services.notices.mutate {
+                NoticeDetector.forgetSavedResets(except: Set(on.map(\.id)), in: &$0)
+            }
         }
     }
 

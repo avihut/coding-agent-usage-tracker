@@ -98,6 +98,16 @@ public struct NoticeLedger: Sendable {
         return true
     }
 
+    /// Forgets rows for good. Returns whether there were any.
+    @discardableResult
+    mutating func remove(where isGone: (Notice) -> Bool) -> Bool {
+        let count = notices.count
+        notices.removeAll(where: isGone)
+        guard notices.count != count else { return false }
+        persist()
+        return true
+    }
+
     /// A face rendered these while pending. Marks only the ones not yet
     /// seen; returns whether anything changed.
     @discardableResult
@@ -161,6 +171,9 @@ public struct NoticeLedger: Sendable {
             if let expiresAt = notice.expiresAt {
                 return now.timeIntervalSince(expiresAt) > Self.keepDismissedFor
             }
+            // Without an end it goes when the list no longer has it. Forgotten
+            // before that, it would be news again every month.
+            if notice.isSavedReset { return false }
             guard let dismissedAt = notice.dismissedAt else { return false }
             // An outage is a chart fact past its life as news (`OutageTimeline`):
             // it stays as long as the samples it will be drawn under.
@@ -174,7 +187,7 @@ public struct NoticeLedger: Sendable {
             // Oldest dismissed go first; pending are never pruned by count.
             var excess = notices.count - Self.cap
             notices.removeAll { notice in
-                guard excess > 0, !notice.isPending,
+                guard excess > 0, !notice.isPending, !notice.isSavedReset,
                       notice.expiresAt.map({ $0 <= now }) ?? true
                 else { return false }
                 excess -= 1

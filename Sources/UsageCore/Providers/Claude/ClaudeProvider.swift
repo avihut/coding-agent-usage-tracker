@@ -90,8 +90,8 @@ public struct ClaudeProvider: UsageProvider {
             return .meterHistory(meterLabel: notice.meterLabel, at: notice.occurredAt)
         case .profileFound:
             return .accounts
-        case .promotion, .promotionEnding:
-            return .promotion(links)
+        case .promotion, .promotionEnding, .resetAvailable, .resetEnding:
+            return .usagePage(links)
         case nil:
             return nil
         }

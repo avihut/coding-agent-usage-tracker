@@ -232,6 +232,14 @@ struct SavedResetsDigestTests {
             calendar: calendar(), locale: posix).items.first)
     }
 
+    /// As the alerts read it off the digest.
+    private func announcement(_ ledger: NoticeLedger) throws -> Announcement? {
+        let card = NoticePhrasing.card(
+            pending: ledger.pending, serviceName: "Claude", accountLabels: [:], now: now,
+            calendar: calendar(), locale: posix)
+        return card.announcements(to: try #require(card.items.first?.profile)).first
+    }
+
     @Test("the account's own list says whether an announced reset is there")
     func verdicts() throws {
         var ledger = announced(at: now)
@@ -242,28 +250,48 @@ struct SavedResetsDigestTests {
         #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         NoticeDetector.compare(announcedWith: .init(), now: now + 7100, into: &ledger)
         #expect(try card(ledger).quiet == true)
+        // The lid closed on it: nobody has asked yet, and it may be used.
+        NoticeDetector.compare(announcedWith: .init(), now: now + 0.5 * day, into: &ledger)
+        #expect(try card(ledger).quiet == true)
+        var unasked = ledger
+        NoticeDetector.compare(announcedWith: .init(), now: now + day, into: &unasked)
+        #expect(try card(unasked).quiet == nil)
         // The answer never came: told as with the switch off.
-        NoticeDetector.compare(announcedWith: .init(), now: now + 7200, into: &ledger)
+        NoticeDetector.compare(announcedWith: .init(), isStuck: true, now: now + 7200, into: &ledger)
         #expect(try card(ledger).quiet == nil && card(ledger).resetKey != nil)
         #expect(try card(ledger).note == "This app can't see whether you still have it.")
         // And not taken back for the next wait.
         NoticeDetector.compare(announcedWith: .init(), now: now + 7300, into: &ledger)
         #expect(try card(ledger).resetKey != nil)
 
-        let checked = { (resets: [SavedReset]) in
-            SavedResetsLedger.Answer(resets: resets, checkedAt: now + 7400)
+        let checked = { (resets: [SavedReset], newAt: Date?) in
+            SavedResetsLedger.Answer(resets: resets, checkedAt: now + 7400, newAt: newAt)
         }
-        NoticeDetector.compare(announcedWith: checked([]), now: now + 7400, into: &ledger)
+        NoticeDetector.compare(announcedWith: checked([], nil), now: now + 7400, into: &ledger)
         // Quiet, not gone.
         #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         #expect(try card(ledger).note
-            == "Claude's list for this account doesn't show one: used, or never given.")
-        NoticeDetector.compare(announcedWith: checked([reset(.session)]), now: now + 7400, into: &ledger)
-        #expect(try card(ledger).quiet == nil && card(ledger).resetKey != nil)
+            == "Claude's list for this account shows none: used, or never given.")
+        // One it had long before the announcement is not the announced one.
+        NoticeDetector.compare(
+            announcedWith: checked([reset(.session)], now - 2 * day), now: now + 7400, into: &ledger)
+        #expect(try ledger.pending.first?.listVerdict == "nothingNew" && card(ledger).quiet == true)
+        #expect(try card(ledger).note
+            == "Claude's list for this account shows no new one. Those you have are listed under the limits.")
+        // The list tells it, so the announcement needn't.
+        NoticeDetector.compare(
+            announcedWith: checked([reset(.session)], now + 7400), now: now + 7400, into: &ledger)
+        #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         #expect(try card(ledger).note == "Your saved resets are listed under the limits.")
         // One that hasn't started is there, so it isn't "never given".
         let soon = SavedReset(kind: .weekly, count: 1, startsAt: now + day, endsAt: now + 9 * day)
-        #expect(!NoticeDetector.compare(announcedWith: checked([soon]), now: now + 7400, into: &ledger))
+        #expect(!NoticeDetector.compare(
+            announcedWith: checked([soon], now - 0.5 * day), now: now + 7400, into: &ledger))
+        // Used since, or run out: still quiet, and it says so.
+        NoticeDetector.compare(announcedWith: checked([], now), now: now + 7400, into: &ledger)
+        #expect(try card(ledger).quiet == true)
+        #expect(try card(ledger).note
+            == "Claude's list for this account no longer shows one: used, or over.")
         // Switched off: back to not knowing, on a dismissed row too.
         var dismissed = ledger
         dismissed.dismissAll(at: now + 7400)
@@ -278,14 +306,21 @@ struct SavedResetsDigestTests {
         var ledger = announced(at: now)
         NoticeDetector.compare(announcedWith: .init(checkedAt: now - 60), now: now, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "asking")
+        #expect(try announcement(ledger)?.isQuiet == true && announcement(ledger)?.isAsking == true)
         // Old, and nobody has asked since: it stands. Asked in vain: it falls.
         let old = SavedResetsLedger.Answer(checkedAt: now + 60)
         NoticeDetector.compare(announcedWith: old, now: now + 2 * day, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "notListed")
-        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 60 + day - 1, into: &ledger)
+        #expect(try announcement(ledger)?.isQuiet == true && announcement(ledger)?.isAsking == false)
+        // One refusal, a day's pause: still standing when it may ask again.
+        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 60 + 2 * day - 1, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "notListed")
-        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 2 * day, into: &ledger)
+        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 60 + 2 * day, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == nil)
         #expect(try card(ledger).resetKey != nil)
+        // One that has told of a new reset stands for good, also in vain.
+        let told = SavedResetsLedger.Answer(resets: [reset(.weekly)], checkedAt: now + 60, newAt: now + 60)
+        NoticeDetector.compare(announcedWith: told, isStuck: true, now: now + 5 * day, into: &ledger)
+        #expect(ledger.pending.first?.listVerdict == "listed")
     }
 }

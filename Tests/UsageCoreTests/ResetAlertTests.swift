@@ -16,10 +16,12 @@ struct ResetAlertTests {
         /// Put back into Notification Center without a banner.
         var restored: [String] = []
         var standing: Set<String> = []
+        var justSent: Set<String> = []
         var fails = false
         /// What happens while macOS is busy with an alert, or with the person.
         var whilePosting: (@MainActor () async -> Void)?
         var whileAsking: (@MainActor () async -> Void)?
+        var whileScheduling: (@MainActor () async -> Void)?
         /// Calls macOS never answers. They end with the test.
         var hangs = false
         private var unanswered: [CheckedContinuation<Void, Never>] = []
@@ -47,12 +49,53 @@ struct ResetAlertTests {
             await Task.yield()
             await whilePosting?()
             if fails { throw Failure() }
+            // Same id: macOS drops the one that waits.
+            held[alert.id] = nil
             if alert.isQuiet { restored.append(alert.id) } else { shown.append(alert) }
             standing.insert(alert.id)
+            justSent.insert(alert.id)
         }
 
-        func delivered() async -> Set<String> { standing }
+        func delivered() async -> Set<String> {
+            justSent = []
+            return standing
+        }
         func withdraw(_ ids: Set<String>) { standing.subtract(ids) }
+
+        // MARK: What macOS holds for later
+
+        var held: [String: PlannedAlert] = [:]
+        var handedOver = 0
+        /// Seconds this Mac has slept so far.
+        var asleep: TimeInterval = 0
+        /// How often it was asked what it holds.
+        var looks = 0
+
+        func schedule(_ planned: PlannedAlert) async throws {
+            await Task.yield()
+            await whileScheduling?()
+            if fails { throw Failure() }
+            held[planned.alert.id] = planned
+            handedOver += 1
+        }
+        func waiting() async -> [PlannedAlert] {
+            looks += 1
+            return Array(held.values)
+        }
+        /// What was only just sent may still wait to be shown: gone with it.
+        func cancel(_ ids: Set<String>) {
+            ids.forEach { held[$0] = nil }
+            standing.subtract(ids.intersection(justSent))
+        }
+
+        /// The clock moves on, and what falls due is shown.
+        func run(to date: Date) {
+            for planned in held.values.sorted(by: { $0.at < $1.at }) where planned.at <= date {
+                held[planned.alert.id] = nil
+                shown.append(planned.alert)
+                standing.insert(planned.alert.id)
+            }
+        }
     }
 
     /// One Mac's alerts: a folder and settings of its own.
@@ -65,15 +108,20 @@ struct ResetAlertTests {
 
         var file: URL { folder.appending(path: "alerts.json") }
 
-        init(isOn: Bool = true) {
+        init(isOn: Bool = true, startedAt: Date = .distantPast) {
             let defaults = UserDefaults(suiteName: suite)!
             if isOn { defaults.set(true, forKey: AlertDesk.onKey) }
             desk = AlertDesk(
-                defaults: defaults, fileURL: folder.appending(path: "alerts.json"), delivery: macOS)
+                defaults: defaults, fileURL: folder.appending(path: "alerts.json"), delivery: macOS,
+                startedAt: startedAt, calendar: { ResetWorld.calendar }, locale: ResetWorld.locale,
+                uptime: { [macOS] in $0.timeIntervalSinceReferenceDate - macOS.asleep })
         }
 
-        func restart() {
-            desk = AlertDesk(defaults: UserDefaults(suiteName: suite)!, fileURL: file, delivery: macOS)
+        func restart(at date: Date = .distantPast) {
+            desk = AlertDesk(
+                defaults: UserDefaults(suiteName: suite)!, fileURL: file, delivery: macOS, startedAt: date,
+                calendar: { ResetWorld.calendar }, locale: ResetWorld.locale,
+                uptime: { [macOS] in $0.timeIntervalSinceReferenceDate - macOS.asleep })
         }
 
         func close() {

@@ -79,6 +79,13 @@ struct SavedResetsEngineTests {
             await engine.askForSavedResets(after: state ?? engine.state)
         }
 
+        /// The engine asks by itself too, as soon as it has started. While
+        /// that request is out `follow` returns at once, before its answer.
+        func landed() async throws {
+            let deadline = Date().addingTimeInterval(20)
+            while status?.stateValue == .waiting, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        }
+
         var resetsAsked: Int { requests.value.filter(\.resets).count }
         var status: SavedResetsStatus? { published.value?.engine.savedResets }
 
@@ -116,6 +123,7 @@ struct SavedResetsEngineTests {
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
         await rig.follow()
+        try await rig.landed()
         #expect(rig.resetsAsked == 1)
         let requests = rig.requests.value
         #expect(requests.first?.resets == false)
@@ -167,6 +175,7 @@ struct SavedResetsEngineTests {
         rig.answer.value = (429, Data())
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
+        try await rig.landed()
         #expect(rig.resetsAsked == 1)
         #expect(rig.status?.problem?.cause == "refused")
         #expect(rig.status?.problem?.nextTryAt != nil)
@@ -248,6 +257,25 @@ struct SavedResetsEngineTests {
         }
     }
 
+    @Test("what the list holds is a notice, moved on by the clock; the switch takes it away")
+    func notices() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        try await rig.landed()
+        func saved() -> [Notice] { rig.services.notices.notices.filter(\.isSavedReset) }
+        #expect(saved().map(\.kindValue) == [.resetAvailable])
+        // No request needed: any tick of the engine will do.
+        let end = try #require(saved().first?.expiresAt)
+        rig.engine.noteSavedResets(now: end - 2 * 3600)
+        #expect(saved().filter(\.isPending).map(\.savedReset?.step) == [3])
+        // Whoever else is signed in now, it isn't theirs to take away.
+        rig.engine.allowSavedResets(for: "u-b@example.com|o")
+        #expect(!saved().isEmpty)
+    }
+
     @Test("turned off: the answer is gone, turned on again: still not before the hour")
     func offAgain() async throws {
         let rig = try Rig()
@@ -255,6 +283,7 @@ struct SavedResetsEngineTests {
         rig.answer.value = (200, SavedResetsRequestTests.answer(one))
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
+        try await rig.landed()
         rig.engine.allowSavedResets(for: nil)
         rig.services.savedResets.keep(only: [])
         #expect(rig.status?.stateValue == .off)

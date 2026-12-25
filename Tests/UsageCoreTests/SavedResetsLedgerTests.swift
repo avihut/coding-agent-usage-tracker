@@ -156,9 +156,10 @@ struct SavedResetsLedgerTests {
             ledger.fail(.offline, for: owner, at: now + hour)
             ledger.fail(.refused, for: owner, at: now + 2 * hour)
             let kept = SavedResetsLedger(directory: folder, now: now).answers[owner]
-            #expect(kept == .init(resets: two, checkedAt: now, failingSince: now + hour, failure: .refused))
+            #expect(kept == .init(
+                resets: two, checkedAt: now, failingSince: now + hour, failure: .refused, newAt: now))
             ledger.land(.known([]), for: owner, at: now + 3 * hour)
-            #expect(ledger.answers[owner] == .init(checkedAt: now + 3 * hour))
+            #expect(ledger.answers[owner] == .init(checkedAt: now + 3 * hour, newAt: now))
         }
     }
 

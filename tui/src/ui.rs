@@ -268,7 +268,7 @@ pub fn notice_rows(card: Option<&NoticesCard>) -> u16 {
 /// running incident its severity, an ended one grey.
 fn notice_color(item: &NoticeCard, accent: Color) -> Color {
     match item.kind.as_str() {
-        "reset" | "promotion" | "promotionEnding" => accent,
+        "reset" | "promotion" | "promotionEnding" | "resetAvailable" | "resetEnding" => accent,
         "outage" if item.ongoing => status_color(item.severity.as_deref().unwrap_or("")),
         _ => DIM,
     }

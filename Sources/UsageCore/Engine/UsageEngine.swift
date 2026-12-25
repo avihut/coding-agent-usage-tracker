@@ -436,6 +436,9 @@ public final class UsageEngine {
     func refresh(_ reason: RefreshReason, now: Date) {
         guard !isShutDown else { return }
         observeAccountIdentity(now: now)
+        // The clock alone makes "ends soon" true. Not while somebody else is
+        // signed in: that would read as the switch being off.
+        if savedResetsAnswer != nil { noteSavedResets(now: now) }
         // Every tick of every engine passes here, whether or not it may poll:
         // backing off, inside the gate, signed out, or local.
         if scanThrottle.isNewDay(at: now) { scanActivity(force: false, now: now) }

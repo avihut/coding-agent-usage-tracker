@@ -308,8 +308,8 @@ pub struct NoticesCard {
 #[serde(rename_all = "camelCase")]
 pub struct NoticeCard {
     pub id: String,
-    /// "reset" | "outage" | "promotion" | "promotionEnding"; unknown kinds
-    /// render by title.
+    /// "reset" | "outage" | "promotion" | "promotionEnding" |
+    /// "resetAvailable" | "resetEnding"; unknown kinds render by title.
     pub kind: String,
     /// Incident impact for outages; None for kinds without one.
     pub severity: Option<String>,

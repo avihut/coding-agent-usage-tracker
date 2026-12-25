@@ -766,7 +766,10 @@ means no switch, no line and no request.
 - TWO FILES per harness, one entry per sign-in (`SavedResetsLedger`), so two folders
   with one sign-in share the hour: `resets-request.json` (when we asked, written
   BEFORE the request leaves; a pause) outlives the switch, `saved-resets.json` (the
-  list) goes with it.
+  list) goes with it. The list keeps one date for the notices, `newAt`: the last clear
+  answer with a reset that the one before didn't have.
+- WHAT IS TOLD OF THEM, and that a reminder needs "Send alerts" too, is in
+  [NOTICES.md](NOTICES.md).
 - NO TEST ASKS THE REAL SERVICE, and no fixture is a real account's list: the values
   are invented and every kind is covered alike.
 

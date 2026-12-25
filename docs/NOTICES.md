@@ -190,20 +190,48 @@ alert.
   `ownsMenuBarSurface`: the TUI doesn't list rows that carry that. A click
   opens the provider's own `links.usageSettings`, never a link from the offer.
 - AN ANNOUNCED RESET BESIDE THE ACCOUNT'S OWN LIST (2026-12-25, only where a person
-  turned saved resets on, `NoticeDetector.compare(announcedWith:)`): a clear answer
-  from after the announcement without any reset makes the row quiet and says "Claude's
-  list for this account doesn't show one: used, or never given." The row keeps its
+  turned saved resets on, `NoticeDetector.compare(announcedWith:)`): which reset was
+  announced can't be told, so nothing tries to. The list tells every reset it holds,
+  once (next point), so a clear answer from after the announcement makes its row
+  QUIET, whatever is in the list. Did the list bring something new since a day before
+  the announcement (`SavedResetsLedger.Answer.newAt`), the row is `listed`, quiet for
+  good, and points to the list; once the list is empty again it says so (`noLonger`).
+  With nothing new it says so and points to those the list has (`nothingNew`: one of
+  them may be the announced one), and with an empty list "Claude's list for this
+  account shows none: used, or never given." (`notListed`). The row keeps its
   `resetKey`, because quiet isn't gone. AFTER THE ANNOUNCEMENT means after the row's
   `resetKey` last changed (`Notice.resetSince`), not after the row began: the vendor
-  can put new words in a running offer. AN OLD ANSWER STANDS until it is a day old and
-  asking has failed for two hours without a break (`SavedResetsLedger.isStuck`). Age
+  can put new words in a running offer. AN OLD "NOTHING NEW" STANDS until it is two days old and
+  asking has failed for two hours without a break (`SavedResetsLedger.isStuck`). Two
+  days, because a single refusal already stops asking for one. Age
   alone isn't enough: after a weekend with the Mac off, a reset used by Friday would
   be news on Monday, a minute before the app has asked again. While the first answer
-  is on its way the row is quiet, for two hours
-  at most and only from its first moment: what was told loudly isn't taken back for
-  an answer that may never come. A list with a reset leaves it loud and points to it.
+  is on its way the row is quiet, only from its first moment, and until asking has
+  failed for two hours, or for a day while nothing failed: a Mac that slept hasn't
+  asked yet. What was told loudly isn't taken back for an answer that may never come.
   No clear answer leaves everything as with the switch off. The detector and the
   comparison run in ONE `mutate`, so no face sees the state in between.
+- THE ACCOUNT'S OWN SAVED RESETS (2026-12-25, only with "Show saved resets" on;
+  `NoticeDetector.apply(savedResets:)`): ONE row for each reset, `resetAvailable`
+  ("Weekly reset available") and, in its place, `resetEnding` 3 days, 1 day and 3
+  hours before the end. Loud, dismissable, and written by the engine, so they are
+  there with macOS alerts off and with the app closed. Dismissed, "available" stays
+  away; "ends soon" comes back at its next step.
+  WHICH ONE IT IS: kind, name and end (`HeldReset`, `ResetMatch`), never the count or
+  whether it can be used now. The end is compared through `ResetStamp` and kept as
+  first seen. A reset of kind `unknown` is also the same as one with its end and no
+  better match, because a model's reset is `unknown` whenever the limits don't show
+  exactly one model. One matching function serves the rows, the alerts and `newAt`.
+  Fewer is no news, one more is; and where a told one went, the next that can be used
+  is news too (`HeldReset.stillTold`). Held back (`notNow`) or not started (`notYet`): no
+  "available", but "ends soon", with what can't be done; beside usable ones of the
+  same name only those are spoken of.
+  ONLY A CLEAR ANSWER takes a row away, or the person's own switch, or another
+  owner's list. `cantCheck`, `waiting` (which also stands for an old "none") and
+  somebody else's sign-in take nothing. The clock moves the rows on at every tick of
+  the engine (`UsageEngine.refresh`), whether or not it may poll.
+  WHOSE: with several accounts `ProfileFacts.privateName`, like the alert, and never
+  the email the other rows show.
 - STORE/CLIENT: `UsageStore.notices` (+ `markNoticesSeen`/`dismissNotice`
   /`dismissAllNotices`) forwards to the engine when hosting and over the
   socket when a client (`ControlCommand.markNoticesSeen(ids:)`,
@@ -277,12 +305,16 @@ alert.
 
 ## macOS alerts (2026-12-25)
 
-- WHAT: an announced reset, because it is gone for good once its day has
-  passed. The alert is the panel's notice again, outside the app: the same title,
-  the vendor's sentence in quotes, and the notice's own last line (`note`).
-- WHO DOES WHAT. The digest's pending notices are the input
+- WHAT, two things that are gone for good once their day has passed. An ANNOUNCED
+  reset: the panel's notice again, outside the app, with the same title, the
+  vendor's sentence in quotes, and the notice's own last line (`note`). And, for an
+  account with "Show saved resets" on, its OWN resets: "available" once, then "ends
+  soon" 3 days, 1 day and 3 hours before the end.
+- WHO DOES WHAT. For announcements the digest's pending notices are the input
   (`NoticesCard.announcements(to:)`, the one place that knows how they are
-  marked); `ResetAlerts` is the pure rule; `AlertDesk` keeps the switch and
+  marked) and `ResetAlerts` is the pure rule. For an account's own resets it is
+  `engine.savedResets`, not the notices, and `SavedResetAlerts` is the rule; the
+  times (`ResetReminders`) and the words (`ResetWords`) are the panel's too. `AlertDesk` keeps the switch and
   `alerts.json`; `AlertSender`, in the app, is the only code that talks to macOS
   (lint rule `notification_center`). The engine, the daemon, the CLI and the TUI
   send nothing. A demo, a `--snapshot` run and a bare binary get a desk without a
@@ -298,7 +330,7 @@ alert.
   opens, if its notice is still pending then. A digest past the heartbeat cutoff
   is not looked at: it can list an offer that is over.
 - GONE FROM THE PANEL, GONE FROM NOTIFICATION CENTER: dismissed, or withdrawn by
-  the vendor, or quiet because the account's own list shows no reset. A digest
+  the vendor, or quiet because of the account's own list. A digest
   that says nothing about notices takes nothing back. An
   alert that was taken back and whose notice returns goes back into Notification
   Center without a banner (`Alert.isQuiet`).
@@ -313,5 +345,42 @@ alert.
   as refused. A call macOS never answers is given up after ten minutes.
 - An account is named by `ProfileFacts.privateName`, never the label, which can
   be an email, and only where the agent has several.
-- VERIFY: never by running the app. The rule is tested in core (`ResetAlertTests`);
+- A REMINDER NEEDS THREE YESES: the account's "Show saved resets", "Send alerts" and
+  macOS's. No text may promise one with fewer (`AlertsPhrasing`), nor for an account whose
+  list can't be read (`ResetWatch.State.unread`), nor say "no reminder" there: what macOS
+  holds already still comes.
+- THREE REMINDERS WAIT AT macOS (`AlertDelivery.schedule`), so they come with the app
+  closed. ONLY FOR A RESET THE APP HAS SEEN: one that arrives while the app is closed is
+  in the daemon's list and notices, and macOS has nothing of it until the app is opened,
+  which it doesn't do by itself at login. Each digest compares what macOS holds with what it should hold and replaces
+  what differs. Due between 22:00 and 08:00, a reminder comes at 21:00 the evening
+  before. Less than 12 hours after "available" it is dropped, except the last one. A
+  reset without an end has none.
+- ITS NAME is `reset|<account>|saved|<code>|<end, in minutes>|<new, 72h, 24h or 3h>`.
+  The code is a hash of owner, kind and name. The step is in it and not the time, so
+  a reminder that moves with the time zone replaces itself.
+- WHAT CANCELS: a clear answer without the reset, another owner's list, "Show saved
+  resets" off (then `alerts.json` forgets it too), alerts off or refused, a hidden
+  account. NOTHING ELSE: a digest with `cantCheck`, `waiting`, `off` by somebody else's
+  sign-in or no field at all leaves every reminder, and `alerts.json` keeps each reset
+  as last answered, so they can be handed over again meanwhile. Only news needs a list
+  that speaks. One that comes more than a day
+  after the last clear answer says when that was. An answer older than the last one
+  seen is ignored: it is a stopped engine's digest.
+- WHEN ITS TIME HAS PASSED the newest one due counts as come if it is in Notification
+  Center, or if macOS holds it no more and the app was open then (it was cleared
+  away). Otherwise it is sent: still waiting after a minute, never handed over, or
+  gone while the app was closed or the Mac asleep (`noteSleep`). The last can be one too
+  many. That a restart or sleep swallows a reminder is not proved; the trial program
+  tries it.
+- ANNOUNCED AND AVAILABLE, NOT BOTH: a quiet announcement has no alert, and the list
+  tells the reset. If the announcement was told first, because the list couldn't be
+  read for two hours, the first clear answer decides: exactly one new reset takes its
+  place without a banner, more than one each have theirs (one of them may be told
+  twice). Turning "Show saved resets" off doesn't make a quieted one loud with a
+  banner, unless the list hadn't answered for it yet (`Announcement.isAsking`).
+- × IN THE PANEL takes back an announcement's alert, not a saved reset's: its next
+  reminder still comes.
+- VERIFY: never by running the app. The rules are tested in core (`ResetAlertTests`,
+  `SavedResetAlertsTests`, `ResetRemindersTests`);
   what only macOS can show is tried by a person with `mise run alerts-trial`.

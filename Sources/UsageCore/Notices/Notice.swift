@@ -36,6 +36,11 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         case promotion
         /// The same promotion, about to end.
         case promotionEnding
+        /// A saved limit reset the account can use (2026-12-25). Not `reset`,
+        /// which is one that already happened.
+        case resetAvailable
+        /// The same one, before it is lost.
+        case resetEnding
     }
 
     /// Stable across processes and re-observations: `reset|<epoch seconds
@@ -95,13 +100,21 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     /// (`ListVerdict`), where a person lets the app ask for it. Nil = nobody
     /// asked, or no clear answer came.
     public var listVerdict: String?
+    /// The saved reset a `resetAvailable` or `resetEnding` row is about.
+    var savedReset: SavedResetRow?
 
     /// The account's list beside an announcement (2026-12-25).
     public enum ListVerdict: String, Sendable {
-        /// The list has a reset.
+        /// The list has told of a new reset since, and still has one.
         case listed
-        /// A clear answer without one: used, or never given.
+        /// It had told of one, and has none now. Quiet for good, like the one
+        /// before: what the person used is no news.
+        case noLonger
+        /// A clear answer without any: used, or never given.
         case notListed
+        /// A clear answer, and all it has was there long before. One of those
+        /// may be the announced one, so it isn't called "used".
+        case nothingNew
         /// The answer is still to come.
         case asking
     }
@@ -141,11 +154,11 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     public var kindValue: Kind? { Kind(rawValue: kind) }
     /// The vendor's sentence behind it speaks of a reset.
     var announcesReset: Bool { words?.speaksOfReset == true }
-    /// Such a one is told loudly, unless the account's own list knows better.
-    var tellsReset: Bool {
-        announcesReset
-            && listVerdict != ListVerdict.notListed.rawValue && listVerdict != ListVerdict.asking.rawValue
-    }
+    /// Such a one is told loudly, unless the account's own list tells it, has
+    /// nothing new, or is about to answer.
+    var tellsReset: Bool { announcesReset && listVerdict.flatMap(ListVerdict.init) == nil }
+    /// A saved reset: loud, because a missed one can't be brought back.
+    public var isSavedReset: Bool { kindValue == .resetAvailable || kindValue == .resetEnding }
     public var isPending: Bool { dismissedAt == nil }
     /// Taken off by a person, who thereby saw it. An offer's row that this app
     /// took off has no `seenAt` (`withdraw`).

@@ -62,7 +62,10 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 220)
         } detail: {
             switch section ?? .general {
-            case .general: GeneralSettingsPane(store: store, registry: registry)
+            case .general:
+                GeneralSettingsPane(store: store, registry: registry) {
+                    navigator.request(section: .accounts, landing: .accounts)
+                }
             case .menuBar: MenuBarSettingsPane(registry: registry)
             case .accounts: AccountsSettingsPane(registry: registry, navigator: navigator)
             case .usage: UsageSettingsPane(store: store)

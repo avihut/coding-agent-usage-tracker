@@ -143,6 +143,9 @@ private struct AccountRow: View {
                 SavedResetsSetting(
                     words: words, status: resets,
                     canTurnOn: store?.accountPresence?.current != nil,
+                    isStillOn: profile.savedResetsIdentityKey != nil,
+                    isShown: registry.harnesses.first { $0.id == profile.providerID }?.shown ?? true,
+                    desk: registry.alerts,
                     onChange: { registry.setSavedResets(id: profile.key, on: $0) })
             }
             infoRow("Activity", stateLine)
