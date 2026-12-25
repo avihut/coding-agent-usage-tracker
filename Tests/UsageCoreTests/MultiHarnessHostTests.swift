@@ -211,6 +211,36 @@ struct MultiHarnessHostTests {
         #expect(host.digest?.menuBarCells?.count == 2)
     }
 
+    /// "Dismiss all" takes what the faces list, and they list nothing of a
+    /// hidden harness.
+    @Test("dismissing all leaves a hidden harness's notices")
+    func dismissingAllLeavesTheHidden() throws {
+        let fixture = try Fixture()
+        defer { fixture.tearDown() }
+        try fixture.claudeSession(daysAgo: 0.1)
+        try fixture.codexRollout(daysAgo: 0.2)
+        let host = fixture.makeHost([fixture.claude, fixture.codex])
+        host.start()
+        defer { host.shutdown() }
+        func pending(_ id: String) -> Int {
+            host.serviceRegistry[id]?.notices.notices.count { $0.id == "reset|1" && $0.isPending } ?? 0
+        }
+        for id in ["claude", "codex"] {
+            host.serviceRegistry[id]?.notices.mutate {
+                $0.record(Notice(id: "reset|1", kind: "reset", occurredAt: Date(), recordedAt: Date()))
+            }
+        }
+
+        #expect(host.setHarnessShown(id: "codex", shown: false))
+        host.dismissAllNotices()
+        #expect(pending("claude") == 0)
+        #expect(pending("codex") == 1)
+
+        #expect(host.setHarnessShown(id: "codex", shown: true))
+        host.dismissAllNotices()
+        #expect(pending("codex") == 0)
+    }
+
     @Test("focus follows the harness used on more days, and a pin overrides it")
     func focusAcrossHarnesses() async throws {
         let fixture = try Fixture()

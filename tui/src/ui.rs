@@ -6,11 +6,9 @@
 //! what was actually painted.
 
 use crate::activity::{self, ModelTotal};
-use crate::digest::{
-    AllAgentsState, DayRollup, HourBucket, LiveState, NoticeCard, NoticesCard, Rgb,
-    ServiceStatusCard,
-};
+use crate::digest::{AllAgentsState, DayRollup, HourBucket, LiveState, Rgb, ServiceStatusCard};
 use crate::layout::{self, Plan, Shape};
+use crate::notices::pending;
 use crate::outline::{self, Kind, Note};
 use crate::state::{App, Dimension, Freshness, Hit, Period, Surface};
 use crate::surfaces;
@@ -19,6 +17,7 @@ use consumption::{models, today};
 
 mod consumption;
 mod extras;
+mod notices;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -238,98 +237,6 @@ fn countdown(to: OffsetDateTime, now: OffsetDateTime) -> String {
     } else {
         format!("{secs}s")
     }
-}
-
-/// The notices the section lists: everything pending that has no surface of
-/// its own. An ongoing outage rides the status banner (and the footer rung),
-/// so it never repeats here. An announced reset comes first: the section is
-/// capped, and "dismiss all" must not reach one that was never drawn.
-pub fn listed_notices(card: Option<&NoticesCard>) -> Vec<&NoticeCard> {
-    let mut items: Vec<&NoticeCard> = card
-        .map(|card| {
-            card.items
-                .iter()
-                .filter(|item| !item.owns_menu_bar_surface)
-                .collect()
-        })
-        .unwrap_or_default();
-    items.sort_by_key(|item| item.quoted_headline().is_none());
-    items
-}
-
-/// Rows the Notifications section wants: a title plus one per listed
-/// notice, capped so a pile-up can't push the meters off a small pane.
-pub fn notice_rows(card: Option<&NoticesCard>) -> u16 {
-    let count = listed_notices(card).len().min(4) as u16;
-    if count == 0 { 0 } else { count + 1 }
-}
-
-/// A notice row's rail color: the vendor's own act wears the accent, a
-/// running incident its severity, an ended one grey.
-fn notice_color(item: &NoticeCard, accent: Color) -> Color {
-    match item.kind.as_str() {
-        "reset" | "promotion" | "promotionEnding" | "resetAvailable" | "resetEnding" => accent,
-        "outage" if item.ongoing => status_color(item.severity.as_deref().unwrap_or("")),
-        _ => DIM,
-    }
-}
-
-/// The Notifications section: a rail, the title (with the impact for
-/// outages), the detail as room allows, the time line and — for a
-/// dismissable notice — a × at the row's end. Words verbatim from the
-/// digest; the `×` column is what `hits` registers for a click.
-fn notices_section<'a>(items: &[&'a NoticeCard], accent: Color, rect: Rect) -> Paragraph<'a> {
-    let mut lines = vec![section_title("Notifications")];
-    let rail = if crate::state::look().ascii {
-        "| "
-    } else {
-        "▍ "
-    };
-    let cross = if crate::state::look().ascii {
-        "x"
-    } else {
-        "×"
-    };
-    for item in items {
-        let color = notice_color(item, accent);
-        let mut tail = format!("  {}", item.when);
-        if item.dismissable {
-            tail.push_str(&format!("  {cross}"));
-        }
-        let mut spans = vec![Span::styled(rail.to_owned(), style(color))];
-        let mut head = item.title.clone();
-        if let Some(severity) = &item.severity {
-            head.push_str(&format!("{}{}", glyphs().sep, severity));
-        }
-        let fixed = rail.chars().count() + tail.chars().count();
-        let room = (rect.width as usize).saturating_sub(fixed);
-        let title_len = head.chars().count().min(room);
-        spans.push(Span::styled(
-            truncate(&head, title_len.max(4)),
-            Style::new().add_modifier(Modifier::BOLD),
-        ));
-        // The detail fills whatever the title left, never cramping it; the
-        // time line and × are then padded out to the row's right edge, so
-        // the × always sits in the last cell (where the hit map expects it).
-        let left = room.saturating_sub(title_len);
-        let mut used = title_len;
-        if let Some(detail) = &item.detail
-            && left > 8
-        {
-            // Under a title of the writer's, whose words means the headline.
-            let detail = match item.quoted_headline() {
-                Some(headline) => format!("“{headline}” {detail}"),
-                None => detail.clone(),
-            };
-            let shown = truncate(&detail, left - 2);
-            used += 2 + shown.chars().count();
-            spans.push(Span::styled(format!("  {shown}"), style(DIM)));
-        }
-        spans.push(Span::raw(" ".repeat(room.saturating_sub(used))));
-        spans.push(Span::styled(tail, style(DIM)));
-        lines.push(Line::from(spans));
-    }
-    Paragraph::new(lines)
 }
 
 /// How loudly the service's health speaks, in rows of dashboard it earns.
@@ -566,6 +473,7 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     let halo = app.hover_hit.as_ref().and_then(|hit| app.hits.rect_of(hit));
     app.focus_hit = focus;
     app.hits.clear();
+    app.drawn_notices.clear();
     let area = frame.area();
     let Some(digest) = app.digest.clone() else {
         // No digest yet, but a host holds the lease: starting under load,
@@ -608,6 +516,8 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
         }
     }
     if app.show_help {
+        // Over whatever is drawn below it.
+        app.drawn_notices.clear();
         render_help(frame, area);
     } else if let Some(rect) = halo {
         highlight_band(frame, rect);
@@ -619,7 +529,8 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
 /// itself, or the activity chart below it): every MODELS size from the full
 /// outline down to its agent rows alone is tried, and the largest that
 /// lands the most sections wins (docs/TUI.md, the degrade). The optional
-/// lines under the meters go first, and only for a section they'd cost.
+/// lines under the meters go first, and only for a section they'd cost, or a
+/// row of the notices when one is about a reset.
 fn dashboard_plan(area: Rect, digest: &LiveState, data: &Dash) -> Plan {
     let lean = dashboard_plan_with(area, digest, data, data.meter_rows);
     // A column's width follows from the pane alone, whatever its rows.
@@ -629,7 +540,13 @@ fn dashboard_plan(area: Rect, digest: &LiveState, data: &Dash) -> Plan {
         return lean;
     }
     let whole = dashboard_plan_with(area, digest, data, data.meter_rows + optional);
-    if layout::landed(&lean) > layout::landed(&whole) {
+    let costs_limits = whole.meters.is_none();
+    let listed = pending(digest).listed();
+    let costs_notices = listed
+        .first()
+        .is_some_and(|first| first.card.is_about_reset())
+        && layout::rows(lean.notices) > layout::rows(whole.notices);
+    if costs_limits || costs_notices || layout::landed(&lean) > layout::landed(&whole) {
         lean
     } else {
         whole
@@ -641,7 +558,7 @@ fn dashboard_plan_with(area: Rect, digest: &LiveState, data: &Dash, meter_rows: 
         layout::plan_with_status(
             area,
             status_rungs(digest.service_status.as_ref()),
-            notice_rows(digest.notices.as_ref()),
+            notices::rows(pending(digest).listed().len()),
             meter_rows,
             model_rows,
             data.activity_rows,
@@ -873,7 +790,8 @@ fn render_dashboard(
 ) {
     let accent = rgb(digest.engine.accent);
     if let Some(rect) = plan.header {
-        let (line, marks) = header(digest, freshness, app, now, accent, rect.width);
+        let unlisted = plan.notices.is_none();
+        let (line, marks) = header(digest, freshness, app, now, accent, unlisted, rect.width);
         frame.render_widget(line, rect);
         // Another harness's cell, wherever the line seated it whole, pins
         // focus on that account when clicked or entered — the menu bar's
@@ -891,24 +809,7 @@ fn render_dashboard(
         }
     }
     if let Some(rect) = plan.notices {
-        let items = listed_notices(digest.notices.as_ref());
-        frame.render_widget(notices_section(&items, accent, rect), rect);
-        for (index, item) in items
-            .iter()
-            .take((rect.height.max(1) - 1) as usize)
-            .enumerate()
-        {
-            let row = Rect::new(rect.x, rect.y + 1 + index as u16, rect.width, 1);
-            app.hits.add(row, Hit::Notice(item.id.clone()));
-            if item.dismissable && rect.width >= 2 {
-                // The × is the last cell; registered after the row so it
-                // wins the hit (later additions win).
-                app.hits.add(
-                    Rect::new(rect.x + rect.width - 1, row.y, 1, 1),
-                    Hit::NoticeDismiss(item.id.clone()),
-                );
-            }
-        }
+        notices::render_section(frame, app, &pending(digest), rect);
     }
     if let Some(rect) = plan.meters {
         frame.render_widget(meters(digest, freshness, rect, now), rect);
@@ -970,6 +871,20 @@ fn render_dashboard(
         && let Some(card) = digest.service_status.as_ref()
     {
         frame.render_widget(status_banner(card, now, rect.width), rect);
+    }
+    // The outage in the banner, or in the footer while it is minor, is on
+    // screen too.
+    if let Some(card) = digest.service_status.as_ref()
+        && let Some(incident) = card.active_incident()
+        && (plan.status.is_some() || status_rungs(Some(card)) == 0)
+    {
+        // Of several running outages the banner has one.
+        let id = format!("outage|{}", incident.id);
+        let told = pending(digest).items.into_iter();
+        app.drawn_notices.extend(
+            told.filter(|notice| notice.is_in_banner() && notice.card.id.ends_with(&id))
+                .map(|notice| notice.card.id.clone()),
+        );
     }
     if let Some(rect) = plan.footer {
         frame.render_widget(footer(digest, freshness, app, now, rect.width), rect);
@@ -1054,6 +969,7 @@ fn header<'a>(
     app: &'a App,
     now: OffsetDateTime,
     accent: Color,
+    unlisted: bool,
     width: u16,
 ) -> (Paragraph<'a>, HeaderMarks) {
     let engine = &digest.engine;
@@ -1062,9 +978,11 @@ fn header<'a>(
         style(accent).add_modifier(Modifier::BOLD),
     )];
     // The menu bar's pending-notice dot, in the header's own grammar: one
-    // cell after the glyph, lit by the digest's `indicator` and nothing
-    // else — so the app and the pane can never disagree about it.
-    if digest.notices.as_ref().is_some_and(|card| card.indicator) {
+    // cell after the glyph, lit by the digest's `indicator` (any shown
+    // agent's) and nothing else — so the app and the pane can never
+    // disagree about it.
+    let pending = pending(digest);
+    if pending.indicator {
         identity.push(Span::styled(
             format!("{} ", glyphs().live.trim_end()),
             style(Color::Reset).add_modifier(Modifier::BOLD),
@@ -1137,8 +1055,27 @@ fn header<'a>(
     // seat it, the compact register drops the filler words ("updated",
     // "in") so the cadence facts — idle ×N, the budget gauge — survive
     // instead of clipping off the edge.
+    //
+    // Pending notices, counted where the dot can't say how many: all the
+    // section would list, drawn or not. The outage in the banner isn't one.
+    let count = match pending.listed().len() {
+        0 => None,
+        count => Some(Span::styled(
+            format!(
+                "{}{count} notice{}",
+                glyphs().sep,
+                if count == 1 { "" } else { "s" }
+            ),
+            style(DIM),
+        )),
+    };
     let build = |compact: bool| -> Vec<Span<'a>> {
         let mut status: Vec<Span> = Vec::new();
+        // An error's words can be longer than the pane, and an old reading's
+        // day takes half a narrow one. Where no section lists the notices,
+        // neither may push the count off its edge.
+        let count_first =
+            compact && unlisted && matches!(freshness, Freshness::Stale | Freshness::Old);
         match freshness {
             Freshness::Live => {
                 status.push(Span::styled(glyphs().live, style(accent)));
@@ -1176,6 +1113,9 @@ fn header<'a>(
                 if let Some(caption) = &engine.as_of_caption {
                     status.push(Span::styled(as_of_text(caption, compact), style(DIM)));
                 }
+                if count_first {
+                    status.extend(count.clone());
+                }
                 if let Some(next) = engine.next_poll_at {
                     let count = countdown(next, now);
                     status.push(Span::styled(
@@ -1206,6 +1146,9 @@ fn header<'a>(
                         },
                         style(DIM),
                     ));
+                }
+                if count_first {
+                    status.extend(count.clone());
                 }
                 if let Some(error) = &engine.error {
                     // The typed error, pre-phrased by the engine's
@@ -1274,19 +1217,8 @@ fn header<'a>(
                 return status;
             }
         }
-        // Pending notices, counted where the dot can't say how many.
-        // Only the ones the section lists — the ongoing outage is the
-        // banner's to announce.
-        let pending = listed_notices(digest.notices.as_ref()).len();
-        if pending > 0 {
-            status.push(Span::styled(
-                format!(
-                    "{}{pending} notice{}",
-                    glyphs().sep,
-                    if pending == 1 { "" } else { "s" }
-                ),
-                style(DIM),
-            ));
+        if !count_first {
+            status.extend(count.clone());
         }
         // Cadence transparency, the panel status line's grammar: "idle ×N"
         // says why "next in" reads slower than the chosen pace.
@@ -2409,7 +2341,7 @@ fn render_strip(
         style(if grey { DIM } else { accent }),
     )];
     // The pending-notice dot spends one cell, same as the header's.
-    if digest.notices.as_ref().is_some_and(|card| card.indicator) {
+    if pending(digest).indicator {
         spans.push(Span::styled(
             format!("{} ", glyphs().live.trim_end()),
             Style::new().add_modifier(Modifier::BOLD),
@@ -2515,7 +2447,7 @@ fn render_help(frame: &mut Frame, area: Rect) {
         Line::raw("click a day drill into it; ←→ step days"),
         Line::raw("[ ]         page the activity view into the past"),
         Line::raw("n           jump to the notifications"),
-        Line::raw("x / X       dismiss the focused notification / all"),
+        Line::raw("x / X       dismiss the focused notification / all listed"),
         Line::raw("←→          scrub the open meter chart"),
         Line::raw("esc         back (cursor → surface → quit)"),
         Line::raw("mouse       hover readouts · wheel pages/scrubs"),
@@ -3118,7 +3050,15 @@ mod tests {
             Some(std::path::PathBuf::from("/nonexistent/control.sock")),
             UtcOffset::UTC,
         );
-        let (paragraph, _) = header(&digest, Freshness::Busy, &app, now, Color::Reset, 120);
+        let (paragraph, _) = header(
+            &digest,
+            Freshness::Busy,
+            &app,
+            now,
+            Color::Reset,
+            false,
+            120,
+        );
         let head = text(paragraph, 120, 3);
         assert!(head.contains("engine busy — updating…"), "{head}");
         assert!(head.contains("last update 4m ago"), "{head}");

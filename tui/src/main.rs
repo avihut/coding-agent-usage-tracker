@@ -12,6 +12,7 @@ mod activity;
 mod digest;
 mod layout;
 mod meter;
+mod notices;
 mod outline;
 mod socket;
 mod state;
@@ -34,6 +35,8 @@ use time::{OffsetDateTime, UtcOffset};
 enum Echo {
     /// A line for the footer's echo.
     Notice(String),
+    /// What `X` did.
+    Dismissed(String),
     /// The engine's answer to the focus request on the wire: the loop sends
     /// the person's newer ask, or waits for the digest to show this one.
     Focus(FocusAnswer),
@@ -259,7 +262,6 @@ fn run(
             last_stat = Instant::now();
             if app.poll_digest() {
                 dirty = true;
-                mark_seen(&app, &mut seen_sent);
             }
         }
         if let Some(id) = app.pending_dismiss.take() {
@@ -273,6 +275,10 @@ fn run(
         while let Ok(echo) = reply_rx.try_recv() {
             match echo {
                 Echo::Notice(reply) => app.notice = Some(reply),
+                Echo::Dismissed(answer) => {
+                    app.notice = Some(answer);
+                    app.dismissed_at = Some(Instant::now());
+                }
                 Echo::Focus(answer) => {
                     if let Some(next) = app.focus_answered(answer, Instant::now()) {
                         send_focus(&app, next, &reply_tx);
@@ -294,7 +300,12 @@ fn run(
             continue;
         }
         let mut redraw = true;
-        match event::read()? {
+        let event = event::read()?;
+        // Before the event changes what is on screen.
+        if is_somebody(&event) {
+            mark_seen(&app, &mut seen_sent);
+        }
+        match event {
             Event::Key(key) if key.kind == KeyEventKind::Press => {
                 handle_key(&mut app, key.code, &reply_tx);
             }
@@ -433,14 +444,15 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
         KeyCode::Char('[') => page_heatmap(app, 1),
         KeyCode::Char(']') => page_heatmap(app, -1),
         // Notifications: `n` parks the cursor on the first row, `x`
-        // dismisses the focused one, `X` every dismissable one. The engine
-        // owns the ledger — the pane only asks, and the next digest shows.
+        // dismisses the focused one, `X` every one on screen. The engine owns
+        // the ledger — the pane only asks, and the next digest shows.
         KeyCode::Char('n') => {
             if let Some(first) = app.hits.find(|hit| matches!(hit, Hit::Notice(_))) {
                 app.keyboard_mode = true;
                 app.focus_hit = Some(first);
             } else {
-                app.notice = Some("no notifications pending".into());
+                let pending = |digest| notices::pending(digest).listed().len();
+                app.notice = Some(none_drawn(app.digest.as_ref().map_or(0, pending)));
             }
         }
         KeyCode::Char('x') => match app.hover_hit.clone() {
@@ -449,16 +461,7 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
             }
             _ => app.notice = Some("focus a notification first (n)".into()),
         },
-        KeyCode::Char('X') => {
-            let socket_path = app.socket_path.clone();
-            let tx = reply_tx.clone();
-            app.notice = Some("dismissing all…".into());
-            std::thread::spawn(move || {
-                let _ = tx.send(Echo::Notice(reply_word(socket::dismiss_all_notices(
-                    socket_path.as_deref(),
-                ))));
-            });
-        }
+        KeyCode::Char('X') => dismiss_drawn(app, reply_tx),
         // The app's activity pills and Tokens/Cost picker, as keys. Pages
         // don't translate between window sizes, so a period switch lands
         // on the current window — the app resets its pager the same way.
@@ -620,6 +623,66 @@ fn dismiss_notice(app: &mut App, id: String, reply_tx: &mpsc::Sender<Echo>) {
     });
 }
 
+/// `X`: every notice on screen that can go, one by one. The engine's own
+/// "dismiss all" would also take those this pane had no room for.
+fn dismiss_drawn(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
+    // A held key repeats, and would take the next rows as they come up.
+    let last = app.dismissed_at.replace(Instant::now());
+    if last.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+        return;
+    }
+    let Some(digest) = &app.digest else { return };
+    let listed = notices::pending(digest).listed();
+    let pending = listed.len();
+    let drawn: Vec<_> = listed
+        .iter()
+        .filter(|notice| app.drawn_notices.contains(&notice.card.id))
+        .collect();
+    let ids: Vec<String> = drawn
+        .iter()
+        .filter(|notice| notice.card.dismissable)
+        .map(|notice| notice.card.id.clone())
+        .collect();
+    if ids.is_empty() {
+        app.notice = Some(if drawn.is_empty() {
+            none_drawn(pending)
+        } else {
+            "can't be dismissed yet".into()
+        });
+        return;
+    }
+    let socket_path = app.socket_path.clone();
+    let tx = reply_tx.clone();
+    app.notice = Some("dismissing…".into());
+    app.focus_hit = None;
+    std::thread::spawn(move || {
+        let mut gone = 0;
+        let mut last = None;
+        for id in &ids {
+            last = socket::dismiss_notice(socket_path.as_deref(), id);
+            match &last {
+                Some(reply) => gone += usize::from(reply.ok),
+                None => break,
+            }
+        }
+        let word = match pending - gone {
+            _ if gone == 0 => reply_word(last),
+            0 => format!("dismissed {gone}"),
+            left => format!("dismissed {gone}, {left} still pending"),
+        };
+        let _ = tx.send(Echo::Dismissed(word));
+    });
+}
+
+/// Why a screen lists no notice to go to or to dismiss, short enough for the
+/// narrowest footer.
+fn none_drawn(pending: usize) -> String {
+    match pending {
+        0 => "no notifications pending".into(),
+        count => format!("{count} more: agent-usage notices"),
+    }
+}
+
 /// Ask for a focus switch; the request goes out now unless one already is.
 fn request_focus(app: &mut App, ask: FocusAsk, reply_tx: &mpsc::Sender<Echo>) {
     if no_engine(app) {
@@ -644,17 +707,24 @@ fn send_focus(app: &App, ask: FocusAsk, reply_tx: &mpsc::Sender<Echo>) {
     });
 }
 
-/// Every pending notice the pane has drawn gets marked seen ONCE per run —
-/// the app's panel does the same on open. Seen is not dismissed.
+/// Somebody is at the pane. It can run for days with nobody there, so
+/// drawing a notice alone doesn't make it seen.
+fn is_somebody(event: &Event) -> bool {
+    matches!(event, Event::Key(_) | Event::Mouse(_))
+}
+
+/// Every notice on screen gets marked seen ONCE per run — the app's panel
+/// does the same on open. Seen is not dismissed.
 fn mark_seen(app: &App, sent: &mut std::collections::HashSet<String>) {
-    let Some(card) = app.digest.as_ref().and_then(|d| d.notices.as_ref()) else {
-        return;
-    };
-    let ids: Vec<String> = card
+    let Some(digest) = &app.digest else { return };
+    let ids: Vec<String> = notices::pending(digest)
         .items
         .iter()
-        .filter(|item| !item.seen && !sent.contains(&item.id))
-        .map(|item| item.id.clone())
+        .map(|notice| notice.card)
+        .filter(|card| {
+            !card.seen && app.drawn_notices.contains(&card.id) && !sent.contains(&card.id)
+        })
+        .map(|card| card.id.clone())
         .collect();
     if ids.is_empty() {
         return;
@@ -734,6 +804,116 @@ mod tests {
         app.notice = None;
         assert!(!no_engine(&mut app));
         assert!(app.notice.is_none());
+    }
+
+    /// A pane on this digest, drawn once, with an engine that says yes to
+    /// everything and records what it was asked.
+    fn asked(digest: &serde_json::Value, act: impl FnOnce(&mut App)) -> Vec<serde_json::Value> {
+        use std::io::{BufRead, BufReader, Write};
+        static PANE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let pane = PANE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("usage-n{}-{pane}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let (told, asked) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                told.send(serde_json::from_str(&line).unwrap()).unwrap();
+                stream.write_all(b"{\"ok\":true}\n").unwrap();
+            }
+        });
+        let mut app = App::new(
+            std::path::PathBuf::from("/nonexistent/live-state.json"),
+            Some(path.clone()),
+            time::UtcOffset::UTC,
+        );
+        app.digest = Some(notices::tests::state(digest));
+        let backend = ratatui::backend::TestBackend::new(100, 50);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| ui::render(frame, &mut app, notices::tests::NOW))
+            .unwrap();
+        act(&mut app);
+        let mut lines = Vec::new();
+        while let Ok(line) = asked.recv_timeout(Duration::from_millis(500)) {
+            lines.push(line);
+        }
+        let _ = std::fs::remove_file(&path);
+        lines
+    }
+
+    /// Six resets of Claude's behind Codex, of which a pane draws three.
+    fn six_resets() -> serde_json::Value {
+        let mut digest = notices::tests::codex_in_focus();
+        let reset = |n| {
+            let id = format!("resetEnding|default|r{n}|{}|24h", 29_680_000 + n);
+            notices::tests::notice(&id, "resetEnding", "Ends soon", "2026-09-19T10:00:00Z")
+        };
+        let resets: Vec<_> = (0..6).map(reset).collect();
+        notices::tests::put(&mut digest, "claude", &resets);
+        digest
+    }
+
+    #[test]
+    fn dismissing_all_asks_for_the_drawn_ones_alone() {
+        let (tx, rx) = mpsc::channel();
+        // The key is held: once is enough.
+        let sent = asked(&six_resets(), |app| {
+            for _ in 0..3 {
+                handle_key(app, KeyCode::Char('X'), &tx);
+            }
+        });
+        let expected: Vec<_> = (0..3)
+            .map(|n| {
+                let id = format!("resetEnding|default|r{n}|{}|24h", 29_680_000 + n);
+                serde_json::json!({ "dismissNotice": { "id": id } })
+            })
+            .collect();
+        assert_eq!(sent, expected);
+        let Ok(Echo::Dismissed(said)) = rx.try_recv() else {
+            panic!("no answer");
+        };
+        assert_eq!(said, "dismissed 3, 3 still pending");
+
+        // Nothing drawn can go, so nothing is asked.
+        let mut digest = notices::tests::codex_in_focus();
+        let outage = notices::tests::ongoing_outage("outage|1", "Slow");
+        notices::tests::put(&mut digest, "claude", &[outage]);
+        let sent = asked(&digest, |app| {
+            handle_key(app, KeyCode::Char('X'), &tx);
+            assert_eq!(app.notice.as_deref(), Some("can't be dismissed yet"));
+        });
+        assert!(sent.is_empty(), "{sent:?}");
+    }
+
+    /// Drawn is not seen until somebody is there, and what had no row isn't
+    /// seen then either.
+    #[test]
+    fn only_a_person_makes_a_drawn_notice_seen() {
+        use ratatui::crossterm::event::{KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+        let moved = MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: 1,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(is_somebody(&Event::Mouse(moved)));
+        assert!(is_somebody(&Event::Key(KeyEvent::from(KeyCode::Down))));
+        assert!(!is_somebody(&Event::Resize(80, 24)));
+        assert!(!is_somebody(&Event::FocusGained));
+
+        let mut sent = std::collections::HashSet::new();
+        let lines = asked(&six_resets(), |app| {
+            mark_seen(app, &mut sent);
+            mark_seen(app, &mut sent);
+        });
+        assert_eq!(lines.len(), 1, "once a run: {lines:?}");
+        let ids = lines[0]["markNoticesSeen"]["ids"].as_array().unwrap();
+        assert_eq!(ids.len(), 3);
+        assert!(asked(&six_resets(), |_| ()).is_empty());
     }
 
     #[test]

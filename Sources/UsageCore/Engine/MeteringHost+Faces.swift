@@ -126,8 +126,11 @@ extension MeteringHost {
         return serviceRegistry.dismiss(id)
     }
 
+    /// Everything a face lists (`LiveState.pendingNotices`). A hidden
+    /// harness's notices are listed nowhere, so they stay.
     public func dismissAllNotices() {
-        for row in roster.rows {
+        let shown = roster.rows.filter(\.shown)
+        for row in shown {
             for home in discoveredByHarness[row.id] ?? []
             where serviceRegistry[row.id]?.notices.notices.contains(where: {
                 $0.id == Notice.profileFoundID(profileID: home.profileID) && $0.isPending
@@ -135,7 +138,7 @@ extension MeteringHost {
                 ignore(home, providerID: row.id)
             }
         }
-        serviceRegistry.dismissAll()
+        serviceRegistry.dismissAll(of: shown.map(\.id))
     }
 
     public var statusSummary: String {

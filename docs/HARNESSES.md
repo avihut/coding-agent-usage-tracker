@@ -236,7 +236,8 @@ succeeds it for Google's plans, and it stays metered for API-key use.
   foreign id (`NoticeRouting`: `codex:reset|…`), so a dismissal splits the
   name and lands in one ledger with no migration. Faces list every SHOWN
   harness's notices (`LiveState.pendingNotices()`, `registry.pendingNotices`)
-  because "Dismiss all" spans them; `health --check` asks
+  because "Dismiss all" spans them, and only them: a hidden harness's stay
+  pending; `health --check` asks
   `LiveState.anyIncident()` — about the machine, not the focused harness.
   MENU BAR: `StatusItemRenderer.Model.groups` — one block per harness with
   its own glyph, accent, incident and indicator; the invariance guard reads

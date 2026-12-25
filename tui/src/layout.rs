@@ -4,7 +4,8 @@
 //! pane reads landscape once cols ≳ 2.1× rows. Below a floor there is no
 //! dashboard at all, only the strip. Sections then claim rows in priority
 //! order — header, meters, today, models, heatmap, footer — and whatever
-//! doesn't fit is dropped whole, never squeezed.
+//! doesn't fit is dropped whole, never squeezed. Only the notifications lose
+//! a row at a time, because their last row counts the rest.
 
 use ratatui::layout::Rect;
 
@@ -43,9 +44,9 @@ pub struct Plan {
     /// both re-plans without it, and the footer rung still speaks.
     pub status: Option<Rect>,
     /// The Notifications section (0.93.0): pending notices with no surface
-    /// of their own, between the banner and the meters. Yields exactly as
-    /// the banner does — never at the meters' expense; the header dot still
-    /// says something is pending.
+    /// of their own, between the banner and the meters. Never at the meters'
+    /// expense: it yields a row at a time and then whole, and the header
+    /// still counts them.
     pub notices: Option<Rect>,
     pub meters: Option<Rect>,
     pub today: Option<Rect>,
@@ -60,6 +61,9 @@ pub struct Plan {
 
 /// Title plus at least two rows; anything less reads as a stub.
 const SESSIONS_MIN_ROWS: u16 = 3;
+
+/// Title, one notice and how many more there are.
+const NOTICES_MIN_ROWS: u16 = 3;
 
 /// Rows each section wants — the count it will actually paint, title
 /// included. Callers know their own content (how many meters, whether a
@@ -103,6 +107,23 @@ pub fn plan_with_status(
         model_rows,
         activity_rows,
     );
+    if planned.meters.is_some() && (notice_rows == 0 || planned.notices.is_some()) {
+        return planned;
+    }
+    // Fewer notices before none: the section's last row counts the others.
+    for fewer in (NOTICES_MIN_ROWS..notice_rows).rev() {
+        let smaller = plan_inner(
+            area,
+            status_rows,
+            fewer,
+            meter_rows,
+            model_rows,
+            activity_rows,
+        );
+        if smaller.meters.is_some() && smaller.notices.is_some() {
+            return smaller;
+        }
+    }
     if planned.meters.is_some() {
         return planned;
     }
@@ -164,8 +185,14 @@ pub(crate) fn landed(plan: &Plan) -> usize {
         .count()
 }
 
+pub(crate) fn rows(section: Option<Rect>) -> u16 {
+    section.map_or(0, |rect| rect.height)
+}
+
 fn pick(gapped: Plan, tight: Plan) -> Plan {
-    if landed(&tight) > landed(&gapped) {
+    // Beside notices, the limits come before a blank row.
+    let squeezed = gapped.notices.is_some() && gapped.meters.is_none() && tight.meters.is_some();
+    if squeezed || landed(&tight) > landed(&gapped) {
         tight
     } else {
         gapped
