@@ -46,7 +46,9 @@ left, sixteen days to go (2026-12-24).
 go, with its notice (2026-12-24) and an invented sentence in the
 vendor's name (2026-12-25).
 `--saved-resets` turns saved resets on for it: one weekly and two Fable ones
-(2026-12-25; invented). `--resets-off` shows the switch off, `--resets-refused`
+(2026-12-25; invented). `--resets-off` shows the switch off, `--resets-unread`
+the start: on, nothing asked, and the notice that has to be shown first (with
+`--several` one for each Claude Code account), `--resets-refused`
 a request that was refused two days in, with two known from before,
 `--resets-checking` and `--resets-next` the wait for the first answer.
 `--reset-notices` (with `--saved-resets`) lets the weekly one end in under three
@@ -54,7 +56,7 @@ days and adds the panel's two rows about them.
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
 
-usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets [--reset-notices] | --resets-off | --resets-refused | --resets-checking | --resets-next] [--focus-codex] <out.json>
+usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets [--reset-notices] | --resets-off | --resets-unread | --resets-refused | --resets-checking | --resets-next] [--focus-codex] <out.json>
 """
 
 import copy
@@ -69,6 +71,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = ROOT / "Tests/UsageCoreTests/Fixtures/digest/live-state-v1-harnesses.json"
 IDENTITY = ROOT / "Sources/UsageCore/AppIdentity.swift"
+RESET_WORDS = ROOT / "Sources/UsageCore/Providers/Claude/ClaudeSavedResets.swift"
 
 def rgb(red, green, blue):
     return {"red": red, "green": green, "blue": blue}
@@ -143,7 +146,10 @@ HOUR_SPAN_DAYS = 8  # AllAgentsDigest.hourSpanDays
 def saved_resets(now, form, soon=False):
     """SavedResetsStatus, in the forms a face draws. Invented."""
     if form == "--resets-off":
-        return {"state": "off", "groups": []}
+        return {"state": "off", "groups": [], "offBecause": "turnedOff"}
+    if form == "--resets-unread":
+        return {"state": "off", "groups": [], "offBecause": "notShown",
+                "offCaption": "not asked yet: read the notice first"}
     waiting = {"state": "waiting", "groups": [], "owner": "de30de30de30de30"}
     if form == "--resets-checking":
         return waiting | {"nextCheckAt": stamp(now + timedelta(minutes=3)), "waitCaption": "checking…"}
@@ -181,6 +187,22 @@ def saved_resets(now, form, soon=False):
             "detail": f"Anthropic refused the request. Next try {again.astimezone():%a %H:%M}.",
             "shortReason": "refused", "nextTryCaption": f"next try {again.astimezone():%a %H:%M}",
             "lastKnown": f"Last known: 2 Fable resets, {fable['endsCaption']}."}}
+
+
+def resets_on_row(now, profile, account):
+    """The notice that saved resets are on, in the app's own words."""
+    def words(name):
+        literal = re.search(rf'{name}: ((?:"[^"]*"[\s+]*)+)', RESET_WORDS.read_text()).group(1)
+        return "".join(re.findall(r'"([^"]*)"', literal))
+
+    at = f"{now.astimezone():%H:%M}"
+    row = {
+        "id": f"savedResetsOn|{profile}", "kind": "savedResetsOn", "title": words("onTitle"),
+        "detail": words("onText"), "when": f"{account} · {at}" if account else at,
+        "occurredAt": stamp(now), "ongoing": False, "dismissable": False, "seen": False,
+        "ownsMenuBarSurface": False, "components": [], "profile": profile,
+        "owner": f"de30{profile[:4]}"}
+    return row | ({"account": account} if account else {})
 
 
 def reset_rows(now, groups, account):
@@ -761,6 +783,12 @@ def build(now, several=False, with_antigravity=False, scanning=False,
         rows = reset_rows(now, claude["engine"]["savedResets"]["groups"], "Client work" if several else None)
         old = quiet["items"]
         quiet = {"indicator": True, "pendingCount": len(rows + old), "items": rows + old}
+    if resets == "--resets-unread":
+        rows = [resets_on_row(now, "default", "Client work" if several else None)]
+        if several:
+            rows.append(resets_on_row(now, "c982130e", "personal"))
+        old = quiet["items"]
+        quiet = {"indicator": True, "pendingCount": len(rows + old), "items": rows + old}
     state["notices"] = quiet
     for key in ("serviceStatus", "outages", "appUpdate", "accountPresence"):
         state.pop(key, None)
@@ -777,6 +805,12 @@ def build(now, several=False, with_antigravity=False, scanning=False,
     state["harnesses"] = [h for h in state["harnesses"] if h["id"] in kept]
     if several:
         add_several(now, rng, state, sections, templates)
+        if resets == "--resets-unread":
+            other = next(p for p in state["profiles"] if p["id"] == "c982130e")
+            other["engine"]["savedResets"] = saved_resets(now, resets)
+            # The names their notices go by.
+            claude.update({"label": "Client work", "monogram": "C"})
+            other.update({"label": "personal", "monogram": "P"})
     if with_antigravity:
         add_antigravity(now, rng, state, sections, templates)
     for harness in state["harnesses"]:
@@ -817,7 +851,7 @@ def build(now, several=False, with_antigravity=False, scanning=False,
 def main():
     flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex",
              "--payment-due", "--credit", "--promotion", "--saved-resets", "--resets-off",
-             "--resets-refused", "--resets-checking", "--resets-next",
+             "--resets-unread", "--resets-refused", "--resets-checking", "--resets-next",
              "--reset-notices")
     args = sys.argv[1:]
     paths = [a for a in args if a not in flags]

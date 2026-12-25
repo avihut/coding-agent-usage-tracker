@@ -18,6 +18,8 @@ struct UsagePanelView: View {
     /// the clicked session — of the account that owns it (a merged Activity
     /// scope lists several accounts' sessions): `(session id, ProfileKey)`.
     let onOpenSession: (String, String) -> Void
+    /// Whether somebody is looking; nil in a picture.
+    var presence: PanelPresence?
     /// Coordinate space the row-frame preferences are measured in — the same
     /// view the shared popover attaches to, so its anchor rects line up.
     static let panelSpace = "usage-panel"
@@ -139,6 +141,9 @@ struct UsagePanelView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    // Nothing is asked for before it was shown, so nothing
+                    // may push it off the screen.
+                    savedResetsNotices
                     // About the app, so above everything that is an account's.
                     if MoveToApplicationsNotice.isNeeded { MoveToApplicationsNotice() }
                     VStack(alignment: .leading, spacing: 12) {
@@ -388,7 +393,7 @@ struct UsagePanelView: View {
         // Every SHOWN harness's pending notices, not just the focused one's:
         // what the list shows is exactly what "Dismiss all" dismisses, and
         // each row's rail wears its own vendor's accent.
-        if let card = registry.pendingNotices, !card.items.isEmpty {
+        if let card = registry.pendingNotices, !card.otherItems.isEmpty {
             NoticesSection(
                 card: card, style: store.style,
                 styleForNotice: { notice in
@@ -406,11 +411,26 @@ struct UsagePanelView: View {
         }
     }
 
+    @ViewBuilder private var savedResetsNotices: some View {
+        ForEach(registry.pendingNotices?.savedResetsNotices ?? []) { notice in
+            SavedResetsNoticeView(
+                notice: notice,
+                style: registry.provider(ofNotice: notice.accounts[0].id).map(HarnessStyle.init) ?? store.style,
+                presence: presence, isCovered: openMeter != nil || statusAnchor != nil || showRefreshBlocked,
+                label: { account in
+                    account.profile.flatMap { registry.record(for: $0) }.map { registry.label(for: $0) }
+                        ?? "This account"
+                },
+                onShown: { registry.noticesShown($0) },
+                onTurnOff: { owners in withAnimation { registry.turnOffSavedResets(owners: owners) } },
+                onOK: { notice in withAnimation { registry.acknowledge(notice) } })
+        }
+    }
+
     /// Which vendor a listed notice belongs to — its click-through is that
     /// provider's call, never the focused one's.
     private func provider(ofNotice notice: NoticeCard) -> any UsageProvider {
-        let id = registry.harnessOfNotice(notice.id)
-        return registry.providers.first { $0.id == id } ?? store.provider
+        registry.provider(ofNotice: notice.id) ?? store.provider
     }
 
     /// A click on a notice goes where the provider says: an official record

@@ -3,8 +3,9 @@ import UsageCore
 
 /// The limit resets an account has saved, under its limits: each kind with
 /// how many and until when, that they can't be checked, or when they will be.
-/// Nothing at all while the switch is off and for a clear "none": before the
-/// first answer a blank would say "none" too.
+/// Nothing at all once a person turned them off and for a clear "none": before
+/// the first answer a blank would say "none" too, and so it would while the
+/// notice above still has to be read.
 ///
 /// "Can't check" is said in the warning colour and names what a person can do,
 /// because the reset they may have ends whether or not the app can see it.
@@ -19,7 +20,11 @@ struct SavedResetRows: View {
     var onOpen: (() -> Void)?
 
     var body: some View {
-        if let status, status.isShown(at: now) {
+        if status?.offReason == .notShown {
+            if divided { Divider() }
+            line("Saved resets", value: "not asked yet: see the notice", color: .secondary)
+                .accessibilityElement(children: .combine)
+        } else if let status, status.isShown(at: now) {
             if divided { Divider() }
             VStack(alignment: .leading, spacing: 6) {
                 if status.waitLine(at: now) != nil {

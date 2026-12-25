@@ -48,7 +48,7 @@ struct NoticesSection: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                if card.items.filter(\.dismissable).count >= 2 {
+                if card.otherItems.filter(\.dismissable).count >= 2 {
                     Button("Dismiss all", action: onDismissAll)
                         .buttonStyle(.plain)
                         .font(.caption2)
@@ -57,7 +57,7 @@ struct NoticesSection: View {
                         .help("Dismiss every notification that can be dismissed")
                 }
             }
-            ForEach(card.items) { item in
+            ForEach(card.otherItems) { item in
                 NoticeRow(
                     card: item, style: styleForNotice?(item) ?? style,
                     onDismiss: item.dismissable ? { onDismiss(item.id) } : nil,

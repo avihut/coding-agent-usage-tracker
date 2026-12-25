@@ -176,7 +176,8 @@ extension StatusItemController {
         // Opening the panel shows every shown harness's notices, so it marks
         // every shown harness's notices seen (0.101.0).
         guard let card = registry.pendingNotices else { return }
-        let ids = card.items
+        // Not the notice about saved resets, which has its own way to say so.
+        let ids = card.otherItems
             .filter { !$0.seen && (!onlyMenuBarSurfaces || $0.ownsMenuBarSurface) }
             .map(\.id)
         store.markNoticesSeen(ids)

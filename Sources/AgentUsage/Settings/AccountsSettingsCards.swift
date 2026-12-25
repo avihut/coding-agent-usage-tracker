@@ -147,7 +147,8 @@ private struct AccountRow: View {
                     isShown: registry.harnesses.first { $0.id == profile.providerID }?.shown ?? true,
                     desk: registry.alerts,
                     onChange: { registry.setSavedResets(id: profile.key, on: $0) },
-                    onEndEarlier: { registry.turnOffEarlierSavedResets(id: profile.key) })
+                    onEndEarlier: { registry.turnOffEarlierSavedResets(id: profile.key) },
+                    onShowNotice: { registry.onShowPanel?(profile.key) })
             }
             infoRow("Activity", stateLine)
         }

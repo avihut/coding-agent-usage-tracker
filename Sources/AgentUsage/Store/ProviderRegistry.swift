@@ -52,6 +52,8 @@ final class ProviderRegistry {
     @ObservationIgnored var onActiveChange: ((UsageStore, _ deferrable: Bool) -> Void)?
     /// The profile list or a profile's facts changed.
     @ObservationIgnored var onProfilesChange: (() -> Void)?
+    /// A person's click outside the panel leads into it, at this account.
+    @ObservationIgnored var onShowPanel: ((String) -> Void)?
 
     /// macOS alerts, for this process (ProviderRegistry+Alerts).
     @ObservationIgnored private(set) lazy var alerts = Self.makeAlertDesk(
@@ -231,6 +233,11 @@ final class ProviderRegistry {
     func harnessOfNotice(_ id: String) -> String {
         harnesses.first { ($0.notices?.items ?? []).contains { $0.id == id } }?.id
             ?? focusedHarnessID
+    }
+
+    func provider(ofNotice id: String) -> (any UsageProvider)? {
+        let harness = harnessOfNotice(id)
+        return providers.first { $0.id == harness }
     }
 
     /// The harness the focused account belongs to.

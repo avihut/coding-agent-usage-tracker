@@ -96,7 +96,7 @@ extension ProviderRegistry {
     /// For the sign-in the folder holds NOW, wherever else it is signed in;
     /// without one there is nobody to turn it on or off for: false.
     func setSavedResets(id: String, on: Bool) -> Bool {
-        guard let record = record(for: id),
+        guard !isDemo, let record = record(for: id),
               let signIn = provider(for: record).accountIdentity?.currentIdentity()?.key
         else { return false }
         let switches = SavedResetsSwitch(.standard), owner = SavedResetsLedger.owner(of: signIn)
@@ -114,8 +114,37 @@ extension ProviderRegistry {
     }
 
     func turnOffEarlierSavedResets(id: String) {
-        for owner in earlierSavedResets(id: id) { SavedResetsSwitch(.standard).turnOff(owner) }
+        turnOffSavedResets(owners: earlierSavedResets(id: id))
+    }
+
+    // MARK: - The notice that saved resets are on
+
+    /// It was on the screen, whole, with somebody there. The host decides
+    /// whether that counts.
+    func noticesShown(_ ids: [String]) {
+        tell([.noticesShown(ids: ids)])
+    }
+
+    /// "OK": whoever clicked it had it in front of them.
+    func acknowledge(_ notice: SavedResetsNotice) {
+        tell([.noticesShown(ids: notice.accounts.map(\.id))]
+            + notice.accounts.map { .dismissNotice(id: $0.id) })
+    }
+
+    /// Written here and not by the host, so that it holds without one.
+    func turnOffSavedResets(owners: [String]) {
+        guard !isDemo else { return }
+        for owner in owners { SavedResetsSwitch(.standard).turnOff(owner) }
         savedResetsChanged()
+    }
+
+    /// One after the other: a notice can't be dismissed before it was shown.
+    private func tell(_ commands: [ControlCommand]) {
+        switch role {
+        case .hosting(let host):
+            Task { for command in commands { _ = await host.handle(command) } }
+        case .client(let feed): feed.send(commands)
+        }
     }
 
     private func savedResetsChanged() {

@@ -64,11 +64,14 @@ final class DigestFeed {
         watchTimer = nil
     }
 
-    func send(_ command: ControlCommand) {
+    func send(_ command: ControlCommand) { send([command]) }
+
+    /// In this order, each after the answer to the one before.
+    func send(_ commands: [ControlCommand]) {
         guard !isShutDown, socketURL.path != "/dev/null" else { return }
         let socketURL = socketURL
         Task.detached(priority: .utility) {
-            _ = ControlSocket.send(command, to: socketURL)
+            for command in commands { _ = ControlSocket.send(command, to: socketURL) }
         }
     }
 
