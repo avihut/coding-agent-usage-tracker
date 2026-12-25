@@ -170,12 +170,12 @@ struct PromotionTests {
 
     @Test("the words")
     func words() {
-        let jerusalem = TimeZone(identifier: "Asia/Jerusalem")!
+        let auckland = TimeZone(identifier: "Pacific/Auckland")!
         #expect(UsageFormatting.promotionText(label: "Up to 2x") == "Up to 2x usage")
         #expect(UsageFormatting.promotionText(label: "50% more") == "50% more")
         #expect(
             UsageFormatting.promotionEndsText(
-                Self.offer.endsAt, timeZone: jerusalem, locale: Locale(identifier: "en_US_POSIX"))
-                == "ends Jan 4, 02:00")
+                Self.offer.endsAt, timeZone: auckland, locale: Locale(identifier: "en_US_POSIX"))
+                == "ends Jan 4, 13:00")
     }
 }

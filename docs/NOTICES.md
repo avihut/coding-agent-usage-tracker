@@ -89,7 +89,7 @@ alert.
   `seen`, `ownsMenuBarSurface`, `meterLabel`. Faces print verbatim; the
   ONE exception is the ongoing row's running clock ("Ongoing · N min"),
   which ticks locally like the incident banner's. Pinned by
-  NoticePhrasingTests (Jerusalem-offset fixture) and the golden.
+  NoticePhrasingTests (Auckland-offset fixture) and the golden.
 - MENU BAR RULE (`NoticesCard.indicator`, decided by the WRITER so app and
   TUI can't disagree): a pending notice with no surface of its own lights
   a white 6pt dot at the glyph's top-right (`StatusItemRenderer` `.indicator`

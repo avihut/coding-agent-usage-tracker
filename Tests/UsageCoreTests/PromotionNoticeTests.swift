@@ -19,7 +19,7 @@ struct PromotionNoticeTests {
 
     private func card(_ ledger: NoticeLedger, at now: Date, labels: [String: String] = [:]) -> NoticesCard {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Jerusalem")!
+        calendar.timeZone = TimeZone(identifier: "Pacific/Auckland")!
         return NoticePhrasing.card(
             pending: ledger.pending, serviceName: "Claude", accountLabels: labels, now: now,
             calendar: calendar, locale: Locale(identifier: "en_US_POSIX"))
@@ -33,7 +33,7 @@ struct PromotionNoticeTests {
         let again = apply([offer], at: now.addingTimeInterval(hour), to: &ledger)
         #expect(first && !again)
         #expect(card(ledger, at: now).items.map(\.title) == ["Up to 2x usage · Claude"])
-        #expect(card(ledger, at: now).items.first?.detail == "Runs until Jan 4, 02:00.")
+        #expect(card(ledger, at: now).items.first?.detail == "Runs until Jan 4, 13:00.")
 
         let late = offer.endsAt.addingTimeInterval(-24 * hour)
         _ = apply([offer], at: late.addingTimeInterval(-1), to: &ledger)
@@ -42,7 +42,7 @@ struct PromotionNoticeTests {
         _ = apply([offer], at: late.addingTimeInterval(hour), to: &ledger)
         let items = card(ledger, at: late).items
         #expect(items.map(\.title) == ["Up to 2x usage ends soon · Claude", "Up to 2x usage · Claude"])
-        #expect(items.first?.detail == "Ends Jan 4, 02:00.")
+        #expect(items.first?.detail == "Ends Jan 4, 13:00.")
         #expect(card(ledger, at: offer.endsAt).items.isEmpty)
     }
 
@@ -94,10 +94,10 @@ struct PromotionNoticeTests {
         let longer = Promotion(
             label: offer.label, startsAt: offer.startsAt, endsAt: offer.endsAt.addingTimeInterval(7 * 86400))
         _ = apply([longer], at: late, to: &ledger)
-        #expect(card(ledger, at: late).items.map(\.detail) == ["Runs until Jan 11, 02:00."])
+        #expect(card(ledger, at: late).items.map(\.detail) == ["Runs until Jan 11, 13:00."])
         _ = apply([longer], at: longer.endsAt.addingTimeInterval(-hour), to: &ledger)
         #expect(card(ledger, at: longer.endsAt.addingTimeInterval(-hour)).items.first?.detail
-            == "Ends Jan 11, 02:00.")
+            == "Ends Jan 11, 13:00.")
     }
 
     @Test("an offer taken back takes its notice along; another account's stays")
@@ -108,7 +108,7 @@ struct PromotionNoticeTests {
         _ = apply([other], at: now, to: &ledger, profile: "ab12cd34")
         #expect(card(ledger, at: now, labels: ["default": "a@example.com", "ab12cd34": "b@example.com"])
             .items.compactMap(\.detail).sorted() == [
-                "a@example.com · Runs until Jan 4, 02:00.", "b@example.com · Runs until Jan 4, 02:00.",
+                "a@example.com · Runs until Jan 4, 13:00.", "b@example.com · Runs until Jan 4, 13:00.",
             ])
         _ = apply([], at: now, to: &ledger)
         #expect(ledger.pending.map(\.profileID) == ["ab12cd34"])

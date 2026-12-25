@@ -3,21 +3,21 @@ import Testing
 
 @testable import UsageCore
 
-/// Pins the words every face prints verbatim. Times are Jerusalem local
-/// (UTC+3 in September) so the day words and the overnight rule are
+/// Pins the words every face prints verbatim. Times are Auckland local
+/// (UTC+12 in September) so the day words and the overnight rule are
 /// exercised against a real offset.
 @Suite("Notice phrasing")
 struct NoticePhrasingTests {
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Jerusalem")!
+        calendar.timeZone = TimeZone(identifier: "Pacific/Auckland")!
         return calendar
     }()
     private let locale = Locale(identifier: "en_US_POSIX")
 
     private func date(_ iso: String) -> Date { FlexibleISO8601.date(from: iso)! }
 
-    /// Saturday 2026-09-05 08:42 local.
+    /// Saturday 2026-09-05 17:42 local.
     private var now: Date { date("2026-09-05T05:42:00Z") }
 
     private func words(_ notice: Notice) -> NoticePhrasing.Words {
@@ -26,7 +26,7 @@ struct NoticePhrasingTests {
     }
 
     @Test func theResetSpeaksInTheVendorsVoiceWithAnApproximateTime() {
-        let at = date("2026-09-04T18:10:00Z") // 21:10 local, yesterday
+        let at = date("2026-09-04T09:10:00Z") // 21:10 local, yesterday
         let notice = Notice(
             id: Notice.resetID(at: at), kind: "reset", occurredAt: at, endedAt: at,
             recordedAt: at, meterLabel: "Weekly (all)", fromPercent: 71)
@@ -44,13 +44,13 @@ struct NoticePhrasingTests {
     }
 
     @Test func aResetNobodyStoodAboveZeroForReadsGenerically() {
-        let at = date("2026-09-05T03:00:00Z") // 06:00 local today
+        let at = date("2026-09-05T03:00:00Z") // 15:00 local today
         let notice = Notice(
             id: Notice.resetID(at: at), kind: "reset", occurredAt: at, endedAt: at,
             recordedAt: at, meterLabel: "S", fromPercent: 0)
         let words = words(notice)
         #expect(words.detail == "Limits emptied ahead of their reset.")
-        #expect(words.when == "~06:00")
+        #expect(words.when == "~15:00")
     }
 
     @Test func anOngoingOutageCarriesPhaseMessageAndARunningClock() {
@@ -74,7 +74,7 @@ struct NoticePhrasingTests {
     @Test func aWatchedOutageEndsQuietly() {
         let notice = Notice(
             id: Notice.outageID(incidentID: "a"), kind: "outage",
-            occurredAt: date("2026-09-04T22:10:00Z"), endedAt: date("2026-09-05T00:20:00Z"),
+            occurredAt: date("2026-09-04T13:10:00Z"), endedAt: date("2026-09-04T15:20:00Z"),
             ongoing: false, seenWhileOngoing: true, recordedAt: now,
             subject: "Elevated errors on Claude Code", impact: "major", phase: "resolved")
         let words = words(notice)
@@ -86,7 +86,7 @@ struct NoticePhrasingTests {
     @Test func anUnwatchedNightOutageIsSummarizedWhole() {
         let notice = Notice(
             id: Notice.outageID(incidentID: "a"), kind: "outage",
-            occurredAt: date("2026-09-04T22:10:00Z"), endedAt: date("2026-09-05T00:20:00Z"),
+            occurredAt: date("2026-09-04T13:10:00Z"), endedAt: date("2026-09-04T15:20:00Z"),
             ongoing: false, seenWhileOngoing: false, recordedAt: now,
             subject: "Elevated errors on Claude Code", impact: "major", phase: "resolved")
         let words = words(notice)
@@ -102,17 +102,17 @@ struct NoticePhrasingTests {
             subject: "Elevated errors", impact: "minor", phase: "resolved")
         let words = words(notice)
         #expect(words.title == "Outage while away")
-        #expect(words.when == "yesterday 11:00 – 12:00 · 1 hr")
+        #expect(words.when == "yesterday 20:00 – 21:00 · 1 hr")
     }
 
     @Test func dayWordsStepFromClockToWeekdayToDate() {
         func clock(_ iso: String) -> String {
             NoticePhrasing.dayClock(date(iso), now: now, calendar: calendar, locale: locale)
         }
-        #expect(clock("2026-09-05T03:00:00Z") == "06:00")
-        #expect(clock("2026-09-04T18:10:00Z") == "21:10 yesterday")
-        #expect(clock("2026-09-03T18:10:00Z") == "Thu 21:10")
-        #expect(clock("2026-08-28T18:10:00Z") == "Aug 28, 21:10")
+        #expect(clock("2026-09-05T03:00:00Z") == "15:00")
+        #expect(clock("2026-09-04T09:10:00Z") == "21:10 yesterday")
+        #expect(clock("2026-09-03T09:10:00Z") == "Thu 21:10")
+        #expect(clock("2026-08-28T18:10:00Z") == "Aug 29, 06:10")
     }
 
     /// The card's indicator: a lone ongoing outage owns the glyph capsule
