@@ -22,6 +22,9 @@ public protocol UsageProvider: Sendable {
     /// The local agent whose sign-in and traces this provider reads
     /// ("Claude Code") — error text and settings copy name it.
     var agentName: String { get }
+    /// Who announces limit resets in a sentence this provider can read
+    /// ("Anthropic"), for the Alerts card to name. Nil where nobody does.
+    var announcer: String? { get }
     /// Product pages the UI may link to; absent links hide their buttons.
     var links: ProviderLinks { get }
     /// The one-character mark drawn ahead of the menu bar digits — vendor
@@ -154,6 +157,7 @@ public protocol UsageProvider: Sendable {
 extension UsageProvider {
     public var preferences: [ProviderPreference] { [] }
     public var deprecationNote: String? { nil }
+    public var announcer: String? { nil }
     public var quotaCommand: AgentQuotaCommand? { nil }
     public func fetchRawUsage(accessToken: String, quota: AgentQuotaReading?) async throws -> Data {
         try await fetchRawUsage(accessToken: accessToken)

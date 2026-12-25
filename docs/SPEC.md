@@ -446,6 +446,25 @@ Non-negotiable; flag rather than work around:
   the app's own gives a last day for an announced reset. Read-only, no new destination,
   no other file read, no timer of its own, nothing sent anywhere. The privacy card
   names it on its own line.
+- Notifications (amendment 2026-12-25, user-directed): the app may ask macOS
+  for permission to send notifications. This is a system prompt, so it is an
+  exception to the 2026-08-25 rule, for this one feature. macOS offers no way
+  to show a banner without it; the silent, provisional kind is not used,
+  because it would take a permission nobody gave. The prompt may appear ONLY
+  as the direct result of the person's click in the Alerts card in Settings:
+  never at launch, after an update, or from the daemon, the CLI, the TUI, a
+  test or a demo. Alerts are off by default. A refusal, or a permission
+  removed later, is stated in Settings and changes nothing else; the app
+  never asks again by itself.
+
+  An alert tells that the vendor announced a limit reset, in the vendor's own
+  sentence. It names the agent and the account's nickname or folder word, and
+  never an email, an account id, a token, a path or an amount of money that the
+  sentence itself doesn't name. The app never uses a reset, and a click on an
+  alert only opens the provider's own usage page. Alerts add no network
+  destination, no file read of an agent's, no entitlement and no polling. The
+  app writes one file of its own, `alerts.json`: which announcement was told to
+  which account, as codes and without the sentence.
 - Additional agent homes (amendment 2026-09-06, v0.96.0, user-directed —
   "meter my personal account beside the work one"): Claude Code keeps one
   config home per `CLAUDE_CONFIG_DIR`, and this Mac runs two at once. The

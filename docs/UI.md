@@ -272,6 +272,12 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   appear in AXWindows (both tools sweep the app element's roleless
   children to catch them), and any real user click dismisses the panel —
   don't AX-verify it while the user is mousing.
+- ALERTS (General, `AlertsCard`, 2026-12-25): one switch, and the only way to
+  macOS's prompt (§10). On or off, the card says what it can't tell: only
+  announced resets, never which ones the person has or when they end. The
+  vendor's name in that line is `UsageProvider.announcer`. The card reads
+  `registry.alerts`, an `AlertDesk`; `--snapshot` writes its states as
+  `alerts-*.png`, from desks that can't send. The rest: `docs/NOTICES.md`.
 - Plan identity: `CredentialsParser` also surfaces `subscriptionType` /
   `rateLimitTier` (`PlanInfo` — metadata beside the token, never the
   refresh token); it rides `Snapshot.plan` and renders under the panel

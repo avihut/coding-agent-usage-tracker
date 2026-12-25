@@ -183,6 +183,13 @@ struct GeneralSettingsPane: View {
     /// release flavor and before the probe lands.
     @State private var checkoutState: SourceCheckoutState?
 
+    /// The Alerts card's offer, while there is something to offer.
+    private var openAtLogin: (() -> Void)? {
+        let login = LoginItemState.shared
+        guard login.known, !login.enabled, !MoveToApplicationsNotice.isNeeded else { return nil }
+        return { SettingsBindings.launchAtLogin().wrappedValue = true }
+    }
+
     /// Every harness this app actually meters, in roster order — the
     /// privacy inventory's subjects, hidden ones included: hiding stops the
     /// DISPLAY, never the reading.
@@ -270,6 +277,9 @@ struct GeneralSettingsPane: View {
                         .controlSize(.small)
                 }
                 note("Where the percent scale itself turns worrying: meters and the menu bar wear the warning color from the first cutoff and the error color from the second. The exhaustion forecast colors on its own yellow→red ramp and isn't affected. The two keep at least 5% apart.")
+            }
+            if let announcer = registry.providers.lazy.compactMap(\.announcer).first {
+                AlertsCard(desk: registry.alerts, announcer: announcer, onOpenAtLogin: openAtLogin)
             }
             SettingsCard("Activity") {
                 VStack(alignment: .leading, spacing: 4) {

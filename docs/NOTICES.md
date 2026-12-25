@@ -5,7 +5,8 @@ special case. Service status is the feed that produces the loudest of
 them.
 
 **Read this before** adding a notice kind, changing what the menu bar
-indicator means, or touching the status poller's cadence.
+indicator means, touching the status poller's cadence, or sending a macOS
+alert.
 
 ## Service status (v0.86.0)
 
@@ -258,3 +259,33 @@ indicator means, or touching the status poller's cadence.
   leaves a ScrollView's content blank, so the panel can't be snapshotted
   whole). The daemon's real ledger detected the 2026-09-04 reset and
   backfilled the Sep 3 outage on first run.
+
+## macOS alerts (2026-12-25)
+
+- WHAT: an announced reset, because it is gone for good once its day has
+  passed. The alert is the panel's notice again, outside the app: the same title,
+  the vendor's sentence in quotes, "This app can't see whether you still have it."
+- WHO DOES WHAT. The digest's pending notices are the input
+  (`NoticesCard.announcements(to:)`, the one place that knows how they are
+  marked); `ResetAlerts` is the pure rule; `AlertDesk` keeps the switch and
+  `alerts.json`; `AlertSender`, in the app, is the only code that talks to macOS
+  (lint rule `notification_center`). The engine, the daemon, the CLI and the TUI
+  send nothing. A demo, a `--snapshot` run and a bare binary get a desk without a
+  sender (`ProviderRegistry.makeAlertDesk`).
+- THE PROMPT comes from `AlertDesk.setOn(true)` alone, which only the card calls
+  (§10, notifications amendment).
+- ONCE per account and key, also after a restart. The key is the sentence and the
+  sign-in, not the notice's id. It is forgotten once the announcement has been
+  gone for a day, counted from the first digest without it (a closed app counts
+  too): the same words after that are a later offer, and told. A shorter gap
+  never tells twice. An announcement made while the
+  app was closed is told when it opens, because its notice is still pending then.
+- GONE FROM THE PANEL, GONE FROM NOTIFICATION CENTER: dismissed, or withdrawn by
+  the vendor. A digest that says nothing about notices takes nothing back.
+- TELLING TWICE BEATS NOT TELLING: a lost `alerts.json` tells again, a refused or
+  failed alert isn't marked as told, and one that runs already is told when
+  alerts are turned on.
+- An account is named by `ProfileFacts.privateName`, never the label, which can
+  be an email, and only where the agent has several.
+- VERIFY: never by running the app. The rule is tested in core (`ResetAlertTests`);
+  what only macOS can show is tried by a person with `mise run alerts-trial`.

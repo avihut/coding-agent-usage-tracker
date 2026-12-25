@@ -53,6 +53,10 @@ final class ProviderRegistry {
     /// The profile list or a profile's facts changed.
     @ObservationIgnored var onProfilesChange: (() -> Void)?
 
+    /// macOS alerts, for this process (ProviderRegistry+Alerts).
+    @ObservationIgnored private(set) lazy var alerts = Self.makeAlertDesk(
+        bundleID: bundleID, isDemo: isDemo, onOpen: { [weak self] in self?.openUsagePage(ofHarness: $0) })
+
     @ObservationIgnored private let lease: EngineLease
     @ObservationIgnored private var redetectTimer: Timer?
     @ObservationIgnored private var roleTimer: Timer?
@@ -118,6 +122,7 @@ final class ProviderRegistry {
         loadProfiles()
         syncStores()
         observeRole()
+        lookForAlerts()
         // No role to re-evaluate and no agent to converge: a demo never
         // becomes a host, and must not repoint the real launch agent.
         guard demo == nil else { return }
@@ -582,6 +587,7 @@ final class ProviderRegistry {
                 }
                 self.syncFacts()
                 self.observeRole()
+                self.lookForAlerts()
             }
         }
     }

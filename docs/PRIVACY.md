@@ -15,6 +15,7 @@ In short:
 | reads `status.claude.com` | nothing — an anonymous conditional GET |
 | checks `api.github.com` for this repo's newest release | nothing — an anonymous conditional GET |
 | reads local files | each agent's own transcripts and session files, plus, in `.claude.json`, who is signed in and which promotions are running; read-only |
+| sends macOS notifications | nothing leaves the Mac; off until you turn it on, and only then does macOS ask |
 | writes inside an agent home | exactly one key, `cleanupPeriodDays` in that home's `settings.json`, and only when you move the transcript-retention control in Settings; the Antigravity CLI it runs for limits stamps its own files there itself |
 | runs Antigravity's own CLI for its plan limits | `agy -p /quota` (its documented print mode) at most every 10 minutes while you use it; the CLI asks Google with its own sign-in, and only the limits are kept |
 
@@ -174,6 +175,28 @@ who is signed in now also looks there.
 
 This amends spec §10 (2026-12-24, and 2026-12-25 for the sentence; both
 user-directed).
+
+## Alerts: one question from macOS, only when you ask for it
+
+When Anthropic announces a limit reset, the app can tell you through macOS and
+not only in its panel. This is off until you turn on **Send alerts** in
+Settings → General. Only that click makes macOS ask whether the app may send
+notifications. Say no, and everything else works as before; the app doesn't ask
+again by itself.
+
+- **What an alert says.** The agent, your nickname for the account (or the word
+  in its folder's name) where you have several, and the announcement's own
+  sentence.
+- **What it never says.** Your email or an account id. Others may see your
+  screen.
+- **What is kept.** One file, `alerts.json`, in the app's own Application
+  Support folder: which announcement was told to which account, as codes, so a
+  restart doesn't repeat it.
+- **What it costs.** No request, nothing more read from an agent's files, no
+  entitlement. A click opens the provider's usage page in your browser. The app
+  can't use a reset.
+
+This amends spec §10 (2026-12-25, user-directed).
 
 ## Several agent homes: no new destination
 

@@ -160,6 +160,16 @@ public enum ProfileFacts {
         return fallback ?? profile.id
     }
 
+    /// What to call an account where others may be looking — a banner, a lock
+    /// screen: the nickname, else the word in the folder's name ("personal"
+    /// from `~/.claude-personal`), else nothing. NEVER the email, which
+    /// `label` falls back to; a nickname that looks like one counts as none.
+    public static func privateName(_ profile: Profile) -> String? {
+        let nickname = profile.nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [nickname, homeSuffix(profile)].compactMap { $0 }
+            .first { !$0.isEmpty && !$0.contains("@") }
+    }
+
     /// The person's monogram when set; else, for a custom home, the first
     /// letter of the name they gave the directory (`.claude-personal` →
     /// "P" — two accounts' emails routinely share an initial, the folder

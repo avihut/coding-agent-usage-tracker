@@ -10,6 +10,7 @@ public struct ClaudeProvider: UsageProvider {
     public let id = "claude"
     public let serviceName = "Claude"
     public let agentName = "Claude Code"
+    public let announcer: String? = "Anthropic"
     public let links = ProviderLinks(
         planUpgrade: URL(string: "https://claude.ai/upgrade"),
         usageSettings: URL(string: "https://claude.ai/settings/usage"),

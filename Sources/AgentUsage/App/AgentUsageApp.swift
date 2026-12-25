@@ -167,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The panel is staged first and written a beat later: a
                 // hosted SwiftUI tree lays out and draws its charts over
                 // the next few turns of the run loop, not on insertion.
-                let panels = Self.stagePanelSnapshots(registry: registry)
+                let panels = Self.stagePanelSnapshots(registry: registry) + Self.stageAlertsSnapshots(registry: registry)
                 try? await Task.sleep(for: .seconds(1))
                 Self.fitPanelSnapshots(panels)
                 try? await Task.sleep(for: .seconds(1))
