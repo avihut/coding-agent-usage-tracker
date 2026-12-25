@@ -75,7 +75,7 @@ struct SessionRow: View {
                 Text(sortKey == .tokens
                     ? costText
                     : "\(TokenFormat.compact(session.totalTokens)) tokens")
-                Text("\(plural(session.prompts, "prompt")) · \(plural(session.apiCalls, "call"))")
+                Text("\(UsageFormatting.count(session.prompts, "prompt")) · \(UsageFormatting.count(session.apiCalls, "call"))")
                 Spacer(minLength: 0)
                 if let accounts, !accounts.isEmpty {
                     Text(accounts.joined(separator: " → "))
@@ -195,8 +195,4 @@ struct SessionRow: View {
             ? UsageFormatting.duration(session.activeSeconds) : "—"
         return "\(stamp) · \(active)"
     }
-}
-
-private func plural(_ count: Int, _ noun: String) -> String {
-    "\(count) \(noun)\(count == 1 ? "" : "s")"
 }

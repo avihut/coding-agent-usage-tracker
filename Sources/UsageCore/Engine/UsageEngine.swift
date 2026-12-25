@@ -899,9 +899,7 @@ public final class UsageEngine {
     /// The overall weekly meter's rhythm — the activity chart's typical-week
     /// overlay and the settings insights read this one profile.
     public var weeklyProfile: WeeklyProfile? {
-        guard let meters = state.snapshot?.meters else { return nil }
-        let weekly = meters.first { $0.rank == 1 } ?? meters.first { $0.rank > 0 }
-        return weekly.flatMap { profiles[$0.label] }
+        state.snapshot?.meters.overallWeekly.flatMap { profiles[$0.label] }
     }
 
     /// Where the sample history lives on disk — the settings readout stats it.

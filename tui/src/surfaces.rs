@@ -6,7 +6,7 @@
 use crate::activity::ModelTotal;
 use crate::digest::{DayRollup, LiveMeter, LiveState};
 use crate::state::{App, Dimension, Hit};
-use crate::ui::{CRITICAL, DIM, FAINT, HATCH, WARNING, compact, glyphs, money, ramp, rgb};
+use crate::ui::{CRITICAL, DIM, FAINT, HATCH, WARNING, compact, counted, glyphs, money, ramp, rgb};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -422,7 +422,11 @@ pub fn render_day(
             title.push_str(&format!("{}{}", glyphs().sep, money(cost)));
         }
         if day.prompts > 0 {
-            title.push_str(&format!("{}{} prompts", glyphs().sep, day.prompts));
+            title.push_str(&format!(
+                "{}{}",
+                glyphs().sep,
+                counted(day.prompts, "prompt")
+            ));
         }
     }
     if pushed {

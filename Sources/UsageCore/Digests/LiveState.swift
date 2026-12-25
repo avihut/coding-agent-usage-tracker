@@ -282,8 +282,10 @@ public struct ForecastProfile: Codable, Sendable, Equatable {
     public let historySpanSeconds: TimeInterval
     /// Nil once ready — absent, not zero.
     public let remainingSeconds: TimeInterval?
-    /// Pre-phrased countdown (UsageFormatting.forecastActivation); nil once
-    /// ready, since the app then legends its typical-week overlay instead.
+    /// Pre-phrased countdown, or why there is none while the limit was only
+    /// ever full (UsageFormatting.typicalWeekCaption). To print, never to read
+    /// a figure out of. Nil once ready, since the app then legends its
+    /// typical-week overlay instead.
     public let caption: String?
 
     public init(
@@ -299,14 +301,15 @@ public struct ForecastProfile: Codable, Sendable, Equatable {
     /// From the engine's weekly profile. A nil profile is NOT an absent
     /// field: an install too young to have built one owes the user the full
     /// activation countdown, exactly as the app's caption falls back.
-    public static func from(_ profile: WeeklyProfile?) -> ForecastProfile {
+    /// `onlyEverFull`: it has none because no reading was below 100%.
+    public static func from(_ profile: WeeklyProfile?, onlyEverFull: Bool = false) -> ForecastProfile {
         let ready = profile?.isReady ?? false
         let remaining = profile?.remainingUntilReady ?? WeeklyProfile.activationSpan
         return ForecastProfile(
             isReady: ready,
             historySpanSeconds: profile?.historySpan ?? 0,
             remainingSeconds: ready ? nil : remaining,
-            caption: ready ? nil : UsageFormatting.forecastActivation(remaining: remaining))
+            caption: ready ? nil : UsageFormatting.typicalWeekCaption(profile, onlyEverFull: onlyEverFull))
     }
 }
 
@@ -870,7 +873,9 @@ public enum LiveStateBuilder {
                     usedMinor: $0.usedMinor, limitMinor: $0.limitMinor,
                     currency: $0.currency, exponent: $0.exponent)
             },
-            forecastProfile: .from(weeklyProfile),
+            forecastProfile: .from(
+                weeklyProfile, onlyEverFull: weeklyProfile == nil && WeeklyProfile.onlyEverFull(
+                    samples: samples, label: snapshot?.meters.overallWeekly?.label)),
             asOf: asOf,
             asOfCaption: asOf.map {
                 UsageFormatting.asOfText($0, now: now, calendar: calendar, locale: locale)

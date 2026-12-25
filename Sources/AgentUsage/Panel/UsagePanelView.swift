@@ -1024,6 +1024,7 @@ struct UsagePanelView: View {
             HeatmapView(
                 activity: owner.activity, pricing: owner.pricing,
                 weeklyProfile: owner.weeklyProfile,
+                weeklyOnlyEverFull: owner.weeklyOnlyEverFull,
                 agentName: owner.provider.agentName,
                 style: owner.style,
                 focus: $activityFocus,

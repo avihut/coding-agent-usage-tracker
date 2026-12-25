@@ -61,7 +61,7 @@ public enum ConsumptionMembership {
     public static func countLabel(_ members: [(agent: String, counted: Bool)]) -> String {
         var agents: [String] = []
         for member in members where !agents.contains(member.agent) { agents.append(member.agent) }
-        guard agents.count > 1 else { return "\(members.count) accounts" }
+        guard agents.count > 1 else { return UsageFormatting.count(members.count, "account") }
         let counted = agents.filter { agent in
             members.contains { $0.agent == agent && $0.counted }
         }.count

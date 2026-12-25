@@ -110,7 +110,7 @@ fn today_title(
         cost.map(|c| format!("{sep}{}", money(c)))
             .unwrap_or_default()
     );
-    let prompts = format!("{sep}{prompts} prompts");
+    let prompts = format!("{sep}{}", counted(prompts, "prompt"));
     let label = count_label.map(|l| format!("{sep}{l}")).unwrap_or_default();
     let candidates = [
         format!("TODAY{label}{sep}{figures}{prompts}"),

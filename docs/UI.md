@@ -245,7 +245,9 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   (UsageSettingsView.swift) surfaces the forecast engine's working —
   per-meter recent rate, baseline + basis, pace factor, projection,
   hysteresis state — plus the learned weekly-rhythm grid (7×6 heat cells,
-  claude-orange intensity) with busiest/quietest-day insights, sample-
+  claude-orange intensity; an empty outline, explained by a line under the
+  grid, is an hour only ever seen at 100%, and the scale comes from the seen
+  ones alone) with busiest/quietest-day insights, sample-
   history stats (count, span, thinning, on-disk size), and a plain-words
   explainer; card scaffolding (`SettingsCard`/`SettingsPaneScroll`/
   `infoRow`/`note`) is shared internal from Settings/SettingsScaffolding.swift. The API

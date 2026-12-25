@@ -27,6 +27,24 @@ struct ProfileFormattingTests {
             verdict: .green, rawVerdict: .green, severity: 0, text: "", curve: [])
     }
 
+    @Test("one of something is not plural")
+    func count() {
+        #expect(UsageFormatting.count(1, "active day") == "1 active day")
+        #expect(UsageFormatting.count(0, "prompt") == "0 prompts")
+        #expect(UsageFormatting.count(24, "active day") == "24 active days")
+        #expect(ConsumptionMembership.countLabel([("a", true)]) == "1 account")
+    }
+
+    @Test("a separator above 999 where it was asked for, and nowhere else")
+    func countAboveAThousand() {
+        let english = Locale(identifier: "en_US")
+        #expect(UsageFormatting.count(1234, "msg", grouped: true, locale: english) == "1,234 msgs")
+        #expect(UsageFormatting.count(1234, "msg", grouped: true, locale: Locale(identifier: "de_DE")) == "1.234 msgs")
+        #expect(UsageFormatting.count(1, "msg", grouped: true, locale: english) == "1 msg")
+        #expect(UsageFormatting.count(1_234_567, "prompt", grouped: true) == "\(1_234_567.formatted()) prompts")
+        #expect(UsageFormatting.count(1234, "msg", locale: english) == "1234 msgs")
+    }
+
     @Test("the strip caption names each meter's next event, crossings first")
     func stripCaption() {
         let meters = [

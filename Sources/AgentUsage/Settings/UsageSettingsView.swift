@@ -145,8 +145,11 @@ struct UsageSettingsPane: View {
         ) {
             if let profile = store.weeklyProfile, profile.isReady {
                 rhythmGrid(profile)
+                if profile.isGuessed { guessedLegend }
                 Divider()
                 rhythmInsights(profile)
+            } else if store.weeklyOnlyEverFull {
+                note(UsageFormatting.typicalWeekCaption(nil, onlyEverFull: true))
             } else {
                 // Concrete countdown from day one: the profile's own span
                 // once it exists, the raw sample span before that.
@@ -170,9 +173,9 @@ struct UsageSettingsPane: View {
         return last.timeIntervalSince(first)
     }
 
-    /// 7 weekday columns × six 4-hour rows, intensity = typical burn rate.
+    /// 7 weekday columns × six 4-hour rows, intensity = typical burn rate. An
+    /// empty outline is a guess: only ever seen at 100%.
     private func rhythmGrid(_ profile: WeeklyProfile) -> some View {
-        let peak = profile.rates.max() ?? 0
         let symbols = Calendar.current.veryShortWeekdaySymbols
         return Grid(horizontalSpacing: 3, verticalSpacing: 3) {
             GridRow {
@@ -192,14 +195,12 @@ struct UsageSettingsPane: View {
                         .frame(width: 44, alignment: .trailing)
                     ForEach(0..<7, id: \.self) { day in
                         let index = day * WeeklyProfile.blocksPerDay + block
-                        let rate = profile.rates[index]
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(cellColor(rate: rate, peak: peak))
+                        let strength = profile.squareStrength(index)
+                        rhythmSquare(strength)
                             .frame(height: 14)
-                            .help(String(
-                                format: profile.isGuess(index)
-                                    ? "%@ %@ · only ever seen at 100%%" : "%@ %@ · ≈%.1f%%/h",
-                                Calendar.current.weekdaySymbols[day], blockLabel(block), rate))
+                            .help("\(Calendar.current.weekdaySymbols[day]) \(blockLabel(block)) · "
+                                + (strength == nil ? UsageFormatting.guessedSquare
+                                    : String(format: "≈%.1f%%/h", profile.rates[index])))
                     }
                 }
             }
@@ -210,10 +211,26 @@ struct UsageSettingsPane: View {
         String(format: "%02d–%02d", block * 4, block * 4 + 4)
     }
 
-    private func cellColor(rate: Double, peak: Double) -> Color {
-        guard peak > 0, rate > 0 else { return Color.gray.opacity(0.15) }
-        let orange = store.style.accentColor
-        return orange.opacity(0.12 + 0.82 * rate / peak)
+    @ViewBuilder
+    private func rhythmSquare(_ strength: Double?) -> some View {
+        let square = RoundedRectangle(cornerRadius: 2)
+        if let strength {
+            square.fill(strength > 0
+                ? store.style.accentColor.opacity(0.12 + 0.82 * strength) : Color.gray.opacity(0.15))
+        } else {
+            square.strokeBorder(Color.primary.opacity(0.35), lineWidth: 1)
+        }
+    }
+
+    private var guessedLegend: some View {
+        HStack(spacing: 6) {
+            rhythmSquare(nil).frame(width: 20, height: 10)
+            Text(UsageFormatting.guessedSquare)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        // Under the first column: the hour labels' width and the grid's gap.
+        .padding(.leading, 47)
     }
 
     @ViewBuilder
