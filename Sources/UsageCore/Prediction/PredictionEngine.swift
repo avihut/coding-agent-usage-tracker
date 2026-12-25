@@ -61,6 +61,10 @@ public struct UsagePrediction: Sendable, Equatable {
     /// wherever `projectedAtReset` is nil, and on the spent path — a limit
     /// already gone has no forecast left to overshoot.
     public let projectedUnclamped: Double?
+    /// The points of `projectedUnclamped` expected in hours only ever seen at
+    /// 100% (`WeeklyProfile.isGuess`): enough to warn on, too little to put a
+    /// price on.
+    public let guessedPoints: Double
     /// When the forecast crosses 100% — before the reset would save it.
     /// Nil when the trajectory stays under the limit or no reset is known.
     public let exhaustsAt: Date?
@@ -89,9 +93,10 @@ public struct UsagePrediction: Sendable, Equatable {
         ratePerHour: Double, baselineRatePerHour: Double?, paceFactor: Double?,
         basis: Basis, projectedAtReset: Int?, exhaustsAt: Date?,
         verdict: Verdict, rawVerdict: Verdict, severity: Double, text: String,
-        curve: [Point], projectedUnclamped: Double? = nil
+        curve: [Point], projectedUnclamped: Double? = nil, guessedPoints: Double = 0
     ) {
         self.projectedUnclamped = projectedUnclamped
+        self.guessedPoints = guessedPoints
         self.ratePerHour = ratePerHour
         self.baselineRatePerHour = baselineRatePerHour
         self.paceFactor = paceFactor
@@ -202,10 +207,16 @@ public enum PredictionEngine {
             samples: samples, label: meter.label,
             window: meter.rateWindow, offers: offers, now: now)
         else { return nil }
+        var wiped = WipedUse.none
+        if let reset = meter.resetsAt, let window = meter.limitWindow, window >= minimumWindowForBaseline {
+            wiped = .inside(
+                window: DateInterval(start: reset.addingTimeInterval(-window), end: reset),
+                samples: samples, label: meter.label, now: now)
+        }
         return prediction(
             percent: percent, resetsAt: meter.resetsAt, ratePerHour: rate,
             windowLength: meter.limitWindow ?? 0,
-            profile: profile, previous: previous, lockouts: lockouts, offers: offers, now: now)
+            profile: profile, previous: previous, lockouts: lockouts, offers: offers, wiped: wiped, now: now)
     }
 
     // MARK: - Lockouts
@@ -499,21 +510,24 @@ public enum PredictionEngine {
         let rate: (Date) -> Double
         /// Expected percent gained across a span.
         let gained: (Date, Date) -> Double
+        /// The part of `gained` that is a guess.
+        var guessed: (Date, Date) -> Double = { _, _ in 0 }
     }
 
     /// The best available baseline: the weekly rhythm once the profile is
     /// ready, the window's own average pace once the window is old enough
     /// to have one, nil for a young window (pure linear then — exactly the
-    /// pre-blend behavior, and roughly right at that horizon).
+    /// pre-blend behavior, and roughly right at that horizon). Both measure
+    /// the WHOLE window so far: what a reset inside it `wiped` was used too.
     static func baseline(
         percent: Int, reset: Date, windowLength: TimeInterval,
-        profile: WeeklyProfile?, offers: OfferPace = .none, now: Date
+        profile: WeeklyProfile?, offers: OfferPace = .none, wiped: WipedUse = .none, now: Date
     ) -> Baseline? {
         guard windowLength >= minimumWindowForBaseline else { return nil }
         if let profile, profile.isReady {
             let windowStart = reset.addingTimeInterval(-windowLength)
             let pace = profile.paceFactor(
-                percent: percent, windowStart: windowStart, offers: offers, now: now)
+                percent: percent, windowStart: windowStart, offers: offers, wiped: wiped, now: now)
             // The pace deviation fades: multiplier(t) = 1 + (pace − 1)·e^(−h/τ),
             // h = hours from `now` to t, τ = paceDecayHours. At `now` it is
             // the full pace factor (so `baselineRatePerHour` still reports
@@ -523,40 +537,51 @@ public enum PredictionEngine {
                 let hours = t.timeIntervalSince(now) / 3600
                 return 1 + (pace - 1) * exp(-hours / paceDecayHours)
             }
+            // The profile's own block walk (`expectedPercent`), with the
+            // exact integral of the decaying multiplier over each block:
+            // r × [(b−a) + (pace−1)·τ·(e^(−(a−now)/τ) − e^(−(b−now)/τ))],
+            // all in hours. h is measured from `now`, not from `a`, so
+            // spans telescope — gained(now,x) + gained(x,y) ==
+            // gained(now,y). Callers only ever ask forward; a span
+            // starting before `now` would read a multiplier above the
+            // pace factor, which nothing wants. An offer's start or end
+            // cuts the span, and each piece counts at its own share.
+            func gained(_ start: Date, _ end: Date, rate: (Date) -> Double) -> Double {
+                offers.pieces(from: start, to: end).reduce(0) { sum, piece in
+                    var total = 0.0
+                    var cursor = piece.start
+                    while cursor < piece.end {
+                        let sliceEnd = min(
+                            WeeklyProfile.blockEnd(after: cursor, calendar: profile.calendar),
+                            piece.end)
+                        let a = cursor.timeIntervalSince(now) / 3600
+                        let b = sliceEnd.timeIntervalSince(now) / 3600
+                        total += rate(cursor)
+                            * ((b - a) + (pace - 1) * paceDecayHours
+                                * (exp(-a / paceDecayHours) - exp(-b / paceDecayHours)))
+                        cursor = sliceEnd
+                    }
+                    return sum + piece.share * total
+                }
+            }
             return Baseline(
                 basis: .weeklyProfile, paceFactor: pace,
                 rate: { profile.rate(at: $0) * multiplier($0) * offers.share(at: $0) },
-                // The profile's own block walk (`expectedPercent`), with the
-                // exact integral of the decaying multiplier over each block:
-                // r × [(b−a) + (pace−1)·τ·(e^(−(a−now)/τ) − e^(−(b−now)/τ))],
-                // all in hours. h is measured from `now`, not from `a`, so
-                // spans telescope — gained(now,x) + gained(x,y) ==
-                // gained(now,y). Callers only ever ask forward; a span
-                // starting before `now` would read a multiplier above the
-                // pace factor, which nothing wants. An offer's start or end
-                // cuts the span, and each piece counts at its own share.
-                gained: { start, end in
-                    offers.pieces(from: start, to: end).reduce(0) { sum, piece in
-                        var total = 0.0
-                        var cursor = piece.start
-                        while cursor < piece.end {
-                            let sliceEnd = min(
-                                WeeklyProfile.blockEnd(after: cursor, calendar: profile.calendar),
-                                piece.end)
-                            let a = cursor.timeIntervalSince(now) / 3600
-                            let b = sliceEnd.timeIntervalSince(now) / 3600
-                            total += profile.rate(at: cursor)
-                                * ((b - a) + (pace - 1) * paceDecayHours
-                                    * (exp(-a / paceDecayHours) - exp(-b / paceDecayHours)))
-                            cursor = sliceEnd
-                        }
-                        return sum + piece.share * total
+                gained: { gained($0, $1, rate: profile.rate(at:)) },
+                guessed: { start, end in
+                    guard profile.isGuessed else { return 0 }
+                    return gained(start, end) { t in
+                        let index = WeeklyProfile.bucketIndex(for: t, calendar: profile.calendar)
+                        return profile.isGuess(index) ? profile.rates[index] : 0
                     }
                 })
         }
         let elapsed = windowLength - reset.timeIntervalSince(now)
         guard elapsed >= minimumBaselineElapsed else { return nil }
-        let averageRate = Double(percent) / (elapsed / 3600)
+        // Hours the limit was full before a reset aren't part of the pace. A
+        // window full nearly from its start would divide by next to nothing.
+        let running = max(minimumBaselineElapsed, wiped.full.reduce(elapsed) { $0 - $1.duration })
+        let averageRate = Double(percent + wiped.points) / (running / 3600)
         return Baseline(
             basis: .windowAverage, paceFactor: nil,
             rate: { _ in averageRate },
@@ -571,7 +596,7 @@ public enum PredictionEngine {
         percent: Int, resetsAt: Date?, ratePerHour rate: Double,
         windowLength: TimeInterval = 0, profile: WeeklyProfile? = nil,
         previous: UsagePrediction? = nil, spentAt: Date? = nil,
-        lockouts: [DateInterval] = [], offers: OfferPace = .none, now: Date
+        lockouts: [DateInterval] = [], offers: OfferPace = .none, wiped: WipedUse = .none, now: Date
     ) -> UsagePrediction {
         // Nothing left to forecast once the limit is gone; the crossing
         // comes from the record, not from extrapolating zero headroom. A
@@ -586,7 +611,7 @@ public enum PredictionEngine {
         if let reset = liveReset,
            let baseline = baseline(
                percent: percent, reset: reset, windowLength: windowLength,
-               profile: profile, offers: offers, now: now) {
+               profile: profile, offers: offers, wiped: wiped, now: now) {
             return blended(
                 percent: percent, reset: reset, rate: rate,
                 baseline: baseline, lockouts: gates, previous: previous, now: now)
@@ -881,7 +906,9 @@ public enum PredictionEngine {
             severity: severity,
             text: text,
             curve: curve,
-            projectedUnclamped: projectedRaw)
+            projectedUnclamped: projectedRaw,
+            guessedPoints: availableSpans(from: now, to: reset, lockouts: lockouts)
+                .reduce(0) { $0 + baseline.guessed($1.start, $1.end) })
     }
 
     /// Bisects the crossing of the 100% line to the second. The trajectory

@@ -507,9 +507,9 @@ heatmap day shrank with them. Now what a transcript counted stays.
     over the first three days of a 2x offer (13 without the share), 11 at worst
     (35). After that it is right to within a point on average, 4 at worst (10
     and 31 without).
-  - SOMEONE WHO RUNS OUT EVERY WEEK has a learned week that stops at 100, so
-    their forecast reads low, 5 points on average during an offer. It does so
-    after one too, with or without the share.
+  - SOMEONE WHO RUNS OUT EVERY WEEK still gets a forecast that is a little low
+    (Hours at 100%, below): 3 points on average during an offer, after its
+    first three days, and 6 in the week after it.
   - AN END NOTICED LATE. An offer pulled early is only known to be over once a
     recent cache misses it. Until then the hours after it still count as cheap:
     a false calm, 11 points on average if it takes a day.
@@ -522,3 +522,93 @@ heatmap day shrank with them. Now what a transcript counted stays.
     rule, History curves of older weeks draw at about half height during it.
   - An app installed during an offer starts its 14 days when the offer ends.
   - An offer this app never saw is learned like any other days.
+- A RESET INSIDE A WEEK (2026-12-25, `WipedUse`). A vendor can zero a meter
+  while its window runs on. The forecast used to see only what the meter showed
+  since, against everything the whole window should have used, and read the week
+  as a quiet one. Now it counts the whole window: what the meter shows plus what
+  the reset wiped. Hours the limit was full before the reset are left out of
+  what was expected. Both baselines do this, the learned week's pace factor and
+  a new install's window average.
+  - WHAT COUNTS AS ONE is `ResetCliffs`' rule, the one the charts and the reset
+    notice use: the reading falls to 0 and the reset time doesn't move. The
+    forecast adds two doubts of its own: a fall of less than 5 points is
+    ignored, and so is a 0 whose old level is back within the hour. A window that
+    begins early has a reset time of its own and wiped nothing of this one.
+  - Not "only since the reset": that throws away what the week had already
+    shown, and simulated new installs and busy weeks came out worse.
+  - WHAT IT BUYS, on simulated people whose weeks and days vary, over the first
+    day after the reset, in points (average / worst; a minus is too low):
+
+    | | before | now |
+    |---|---|---|
+    | usual week, reset after 2.7 days | -6 / 30 | -2 / 26 |
+    | a week 1.6 times as busy | -30 / 75 | -22 / 64 |
+    | ran out in a week twice as busy, reset 2 hours later | -22 / 69 | -11 / 56 |
+    | new install, 3 days of history | -37 / 78 | -2 / 55 |
+    | new install in a week 1.6 times as busy | -59 / 123 | -2 / 87 |
+    | a week half as busy | 14 / 30 | 15 / 31 |
+
+  - THE PRICE: a new install knows only days, so a busy start is taken for the
+    whole week. In the busy week above it warned falsely in 25 of 68 checks on
+    the first day after the reset, where it never did before. A false calm is
+    the worse mistake.
+  - WHAT IS STILL OFF: a reset first seen when the meter is already above 0 (the
+    Mac slept) looks like a correction, so the forecast stays low. A single
+    wrong 0 still makes the recent rate jump: the forecast of a steady 75%
+    week read 140% half an hour later and 87% after two hours.
+  - `ForecastUntouchedTests` holds everyone who never reaches 100% and had no
+    such reset to the forecast they had before, to 8 decimals.
+- HOURS AT 100% ARE UNKNOWN (2026-12-25, `WeeklyProfile.build`). Once a limit is
+  full nothing can be used, whatever the person wanted. Learned as quiet hours
+  they made the week of someone who runs out look like exactly 100%, and the
+  forecast then missed about half of the simulated run-outs below. Now a step
+  that starts at 100% teaches no rate. It still counts towards the 14 days the
+  learned week needs: leaving it out there too made new installs worse.
+  - A weekday or time of day seen ONLY at 100% counts as an average one. One not
+    seen for another reason, a Mac that is off at weekends, stays at zero.
+  - THAT AVERAGE IS A GUESS, and the app never shows a guess as something it
+    measured. The profile names them (`guessedDays`, `guessedBlocks`). With one
+    in it, Settings > Usage says "more than 100% of the weekly limit" for the
+    typical week when the hours really seen pass 100 without it, and "at least
+    72%" when they don't. The busiest and the quietest day are picked among the
+    days seen, without a share of the week. The rhythm's tooltip says "only ever
+    seen at 100%". "~$ extra" and "Projected at reset" leave guessed hours out
+    (`UsagePrediction.guessedPoints`), and a forecast that passes 100 on a guess
+    alone names no amount.
+  - THE WARNING AND THE RUN-OUT TIME DO USE IT, and so do the dashed typical-week
+    line, the rhythm's colours and `forecast.projected-raw`. A steady simulated
+    person who would use 116% and is full before every weekend is really 16
+    points over. The extra amount said 2 before, would say 51 with the guess, and
+    says 8: too low, but none of it is made up.
+  - THIS RESTS ON SIMULATION ALONE. Simulated people whose weeks and days vary,
+    weekdays only, from half a day into the window on; error in points
+    (average / worst):
+
+    | would use | error before | now | run-outs missed before | now | false run-outs before | now |
+    |---|---|---|---|---|---|---|
+    | 90% | -2 / 35 | 0 / 33 | 41 of 74 | 35 | 12 of 303 | 24 |
+    | 105% | -8 / 45 | -2 / 40 | 109 of 190 | 45 | 2 of 157 | 15 |
+    | 116% | -14 / 55 | -4 / 45 | 118 of 216 | 39 | 7 of 112 | 19 |
+    | 150% | -42 / 96 | -10 / 63 | 119 of 233 | 4 | 0 of 36 | 19 |
+    | 250% | -131 / 229 | -35 / 131 | 79 of 150 | 0 | - | - |
+
+  - THE PRICE: more false warnings, above all for someone who cuts down. A
+    person who used to need 116% and then works half as much got a false
+    warning colour in 100 of 546 checks over the next three weeks, 33 before.
+    At three quarters of the work 28 of 137 run-outs were missed, 78 before. A
+    false calm is the worse mistake.
+  - ALSO ON SCREEN for someone above 100%: "Typical week" in Settings can say
+    more than 100% of the weekly limit, the dashed typical-week line under
+    Activity moves towards the days they were locked out, and "~$ extra" grows.
+  - "TYPICAL WEEK" MOVES FOR EVERYONE, and that is no fault. It adds up the learned
+    hours (`typicalWeek`) instead of taking the average hour 168 times, which
+    leaned towards the busy hours. Simulated people below 100% read up to 3
+    points less than before. With a Mac that is off part of the week the old
+    figure was far too high: someone using 60% with the Mac off at weekends read
+    77, and reads 55 now. No forecast uses this figure.
+  - WHAT IS STILL OFF: slowing down on purpose close to the limit doesn't show
+    on the meter. A per-model weekly limit standing still because the all-models
+    one is full is still learned as quiet. Someone who is full before EVERY
+    weekend is expected to work through it like any other day: in the first
+    quieter week that leaves them room, the forecast can warn falsely until it
+    has seen a weekend.

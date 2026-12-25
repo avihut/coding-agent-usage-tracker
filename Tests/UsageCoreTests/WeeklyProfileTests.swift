@@ -27,7 +27,8 @@ struct WeeklyProfileTests {
     /// Saturday and nothing between 20:00 and 08:00. A sample on every
     /// 4-hour block boundary for `weeks` whole Sun→Sat weeks, so every one of
     /// the 42 buckets is observed 4h per week and the quiet ones are observed
-    /// quiet rather than merely unseen.
+    /// quiet rather than merely unseen. The limit starts over every midnight:
+    /// a week of this would be past 100%, and hours at 100% teach nothing.
     static func workWeekSamples(weeks: Int = 3, gainPerBlock: Int = 8) -> [UsageSample] {
         var samples: [UsageSample] = []
         var percent = 0
@@ -35,6 +36,8 @@ struct WeeklyProfileTests {
         for day in -1..<(weeks * 7 - 1) {
             let weekday = ((day % 7) + 7) % 7 // 0 = Monday … 6 = Sunday
             let works = weekday != 4 && weekday != 5 // not Friday, not Saturday
+            samples.append(sample(at(day, 0), percent))
+            percent = 0
             for block in 0..<WeeklyProfile.blocksPerDay {
                 samples.append(sample(at(day, Double(block) * 4), percent))
                 if works, (2...4).contains(block) { percent += gainPerBlock }
