@@ -59,8 +59,9 @@ The app shows whether Claude itself is up, so it reads Anthropic's own public
 status page — `status.claude.com` (an Atlassian Statuspage;
 `status.anthropic.com` redirects there). One endpoint,
 `/api/v2/summary.json`, roughly 2 KB, as a plain anonymous GET on a
-cookie-less session with an `If-None-Match` header and nothing else: no
-sign-in, no account data, no query parameters. It is the same page anyone can
+cookie-less session with an `If-None-Match` header and the app's own name
+(`User-Agent`) and nothing else: no sign-in, no account data, no query
+parameters. It is the same page anyone can
 open in a browser, and the request says no more about me than opening it
 would.
 

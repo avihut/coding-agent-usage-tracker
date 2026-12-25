@@ -335,8 +335,9 @@ Non-negotiable; flag rather than work around:
   contacted directly). Exactly one endpoint, `/api/v2/summary.json`, on a
   cadence that idles at 5 minutes and tightens to 60s only while an incident
   is open. Plain anonymous GET with `If-None-Match` revalidation on an
-  ephemeral, cookie-less session: no credentials, no cookies, no query
-  parameters, nothing identifying — a poll tells the page nothing about the
+  ephemeral, cookie-less session, under this app's own `User-Agent`: no
+  credentials, no cookies, no query parameters, nothing identifying the user —
+  a poll tells the page nothing about the
   user that reaching the page at all would not. Nothing from the feed is
   written to disk; the normalized card rides in the digest like every other
   rendered fact. (Extended 2026-09-05, v0.93.0: the SAME host's
