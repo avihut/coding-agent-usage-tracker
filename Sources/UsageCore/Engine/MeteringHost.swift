@@ -416,7 +416,7 @@ public final class MeteringHost {
 
     /// Every engine looks at its switch again, and the answers and notices kept
     /// for one that is off now are deleted.
-    private func reconcileSavedResets(now: Date = Date()) {
+    func reconcileSavedResets(now: Date = Date()) {
         let switches = SavedResetsSwitch(defaults)
         for engine in engines.values where engine.provider.savedResets != nil {
             // Whoever signed in a moment ago is the one a click was for.
@@ -432,9 +432,12 @@ public final class MeteringHost {
             }
             let enrolled = Set(enrolledProfiles.filter { $0.providerID == providerID }.map(\.id))
             services.notices.mutate {
-                NoticeDetector.forgetSavedResets(in: &$0) { profileID, owner in
+                let changed = NoticeDetector.forgetSavedResets(in: &$0) { profileID, owner in
                     !enrolled.contains(profileID) || !switches.standing(of: owner).isOn
                 }
+                return NoticeDetector.forgetSavedResetsOn(in: &$0) { profileID, owner in
+                    !enrolled.contains(profileID) || switches.standing(of: owner) == .turnedOff
+                } || changed
             }
         }
     }

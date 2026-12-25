@@ -22,6 +22,13 @@ public enum ControlCommand: Codable, Sendable, Equatable {
     case checkUpdates
     /// A face rendered these pending notices — the ledger marks them seen.
     case markNoticesSeen(ids: [String])
+    /// A person was really shown these notices about saved resets: whole, and
+    /// with somebody there. From this on they may be asked for
+    /// (`SavedResetsSwitch`), so a face that isn't sure doesn't send it.
+    case noticesShown(ids: [String])
+    /// Turn saved resets off for one sign-in (`NoticeCard.owner`). There is no
+    /// "on": that takes a person beside the risk.
+    case savedResetsOff(owner: String)
     /// The person dismissed one notice (refused for an ongoing one).
     case dismissNotice(id: String)
     case dismissAllNotices

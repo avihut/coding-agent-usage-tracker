@@ -197,6 +197,12 @@ extension MeteringHost {
         case .markNoticesSeen(let ids):
             markNoticesSeen(ids)
             return ControlReply(ok: true)
+        case .noticesShown(let ids):
+            let ok = noticesShown(ids)
+            return ControlReply(ok: ok, message: ok ? nil : "not counted as shown")
+        case .savedResetsOff(let owner):
+            let ok = turnOffSavedResets(owner: owner)
+            return ControlReply(ok: ok, message: ok ? "saved resets are off" : "no such sign-in here")
         case .dismissNotice(let id):
             let ok = dismissNotice(id: id)
             return ControlReply(ok: ok, message: ok ? nil : "not dismissable")

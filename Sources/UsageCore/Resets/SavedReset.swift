@@ -129,6 +129,10 @@ public struct SavedResetsWords: Sendable {
     /// What the switch does and what it risks, shown before it is turned on
     /// and as long as it is on.
     public let consent: String
+    /// The notice that it is on, the risk first. Shown whole or not at all: it
+    /// is what a person has to have read before anything is asked.
+    public let onTitle: String
+    public let onText: String
     /// What a person misses while it is off.
     public let withoutIt: String
     public let privacyLine: String
@@ -142,12 +146,14 @@ public struct SavedResetsWords: Sendable {
     public let reason: @Sendable (SavedResetsFailure) -> (sentence: String, short: String)
 
     public init(
-        consent: String, withoutIt: String, privacyLine: String, lookYourself: String,
+        consent: String, onTitle: String, onText: String, withoutIt: String, privacyLine: String, lookYourself: String,
         name: @escaping @Sendable (SavedReset.Kind, String?) -> String,
         effect: @escaping @Sendable (SavedReset.Kind, String?) -> String?,
         reason: @escaping @Sendable (SavedResetsFailure) -> (sentence: String, short: String)
     ) {
         self.consent = consent
+        self.onTitle = onTitle
+        self.onText = onText
         self.withoutIt = withoutIt
         self.privacyLine = privacyLine
         self.lookYourself = lookYourself

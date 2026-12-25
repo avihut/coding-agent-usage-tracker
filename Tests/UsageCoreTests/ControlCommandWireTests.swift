@@ -23,6 +23,8 @@ struct ControlCommandWireTests {
         #expect(try decoded(#"{"setInterval":{"seconds":300}}"#) == .setInterval(seconds: 300))
         #expect(try decoded(#"{"dismissNotice":{"id":"reset|1"}}"#) == .dismissNotice(id: "reset|1"))
         #expect(try decoded(#"{"markNoticesSeen":{"ids":["a","b"]}}"#) == .markNoticesSeen(ids: ["a", "b"]))
+        #expect(try decoded(#"{"noticesShown":{"ids":["a","b"]}}"#) == .noticesShown(ids: ["a", "b"]))
+        #expect(try decoded(#"{"savedResetsOff":{"owner":"0f0f"}}"#) == .savedResetsOff(owner: "0f0f"))
         #expect(try decoded(#"{"status":{}}"#) == .status)
         #expect(try decoded(#"{"refresh":{}}"#) == .refresh)
     }

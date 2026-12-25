@@ -329,7 +329,7 @@ public enum MeteringDigest {
                         ProfileFacts.privateName(section.profile).map { (section.profile.id, $0) }
                     }, uniquingKeysWith: { first, _ in first })
                 : [:],
-            now: now,
+            savedResets: harness.provider.savedResets?.words, now: now,
             calendar: calendar, locale: locale)
         guard providerID != HarnessResolution.bundledProviderID else { return card }
         return NoticesCard(
@@ -349,7 +349,8 @@ public enum MeteringDigest {
                         : item.profile.map {
                             ProfileKey.make(providerID: providerID, profileID: $0)
                         },
-                    quiet: item.quiet, words: item.words, note: item.note, resetKey: item.resetKey)
+                    quiet: item.quiet, words: item.words, note: item.note, resetKey: item.resetKey,
+                    owner: item.owner, account: item.account)
             })
     }
 }

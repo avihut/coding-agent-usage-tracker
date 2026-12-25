@@ -92,6 +92,8 @@ public struct ClaudeProvider: UsageProvider {
             return .accounts
         case .promotion, .promotionEnding, .resetAvailable, .resetEnding:
             return .usagePage(links)
+        case .savedResetsOn:
+            return nil
         case nil:
             return nil
         }

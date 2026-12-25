@@ -10,6 +10,7 @@ extension UsageEngine {
     /// The first look, at the start, only takes note.
     func lookAtSavedResetsSwitch(now: Date = Date()) {
         guard provider.savedResets != nil else { return }
+        noteSavedResetsAreOn(now: now)
         let look = SavedResetsLook(owner: savedResetsSignIn, standing: savedResetsStanding)
         guard look != savedResetsKnown else { return }
         let isFirst = savedResetsKnown == nil
@@ -18,6 +19,15 @@ extension UsageEngine {
         if look.standing?.isOn == true { startWaitingForSavedResets(now: now) }
         noteSavedResets(now: Date())
         publishNow()
+    }
+
+    /// Whether whoever is signed in still has to be shown the notice.
+    func noteSavedResetsAreOn(now: Date) {
+        services.notices.mutate {
+            NoticeDetector.apply(
+                savedResetsOf: savedResetsSignIn, standing: savedResetsStanding, now: now, into: &$0,
+                profileID: profileID)
+        }
     }
 
     /// Whoever is signed in now, as `SavedResetsLedger` knows them.
@@ -73,7 +83,10 @@ extension UsageEngine {
     /// `state` is how the ordinary request just went. Anything but fresh
     /// limits means no request here either.
     func askForSavedResets(after state: DisplayState) async {
-        guard let source = provider.savedResets, let owner = savedResetsOwner else { return }
+        guard let source = provider.savedResets else { return }
+        // Another folder of this sign-in may have taken it along.
+        noteSavedResetsAreOn(now: Date())
+        guard let owner = savedResetsOwner else { return }
         let ledger = services.savedResets
         let now = Date()
         let before = (ledger.answers[owner], ledger.times[owner])

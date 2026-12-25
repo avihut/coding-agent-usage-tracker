@@ -41,6 +41,8 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         case resetAvailable
         /// The same one, before it is lost.
         case resetEnding
+        /// Saved resets are asked for from the start, and what that risks.
+        case savedResetsOn
     }
 
     /// Stable across processes and re-observations: `reset|<epoch seconds
@@ -102,6 +104,8 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     public var listVerdict: String?
     /// The saved reset a `resetAvailable` or `resetEnding` row is about.
     var savedReset: SavedResetRow?
+    /// The sign-in a `savedResetsOn` row is about.
+    public var owner: String?
 
     /// The account's list beside an announcement (2026-12-25).
     public enum ListVerdict: String, Sendable {
@@ -126,7 +130,8 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         subject: String? = nil, impact: String? = nil, phase: String? = nil,
         message: String? = nil, components: [String] = [], url: String? = nil,
         meterLabel: String? = nil, fromPercent: Int? = nil, profileID: String? = nil,
-        expiresAt: Date? = nil, words: VendorWords? = nil, resetKey: String? = nil
+        expiresAt: Date? = nil, words: VendorWords? = nil, resetKey: String? = nil,
+        owner: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -149,6 +154,7 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         self.expiresAt = expiresAt
         self.words = words
         self.resetKey = resetKey
+        self.owner = owner
     }
 
     public var kindValue: Kind? { Kind(rawValue: kind) }
@@ -163,8 +169,9 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
     /// Taken off by a person, who thereby saw it. An offer's row that this app
     /// took off has no `seenAt` (`withdraw`).
     var isWavedAway: Bool { dismissedAt != nil && seenAt != nil }
-    /// Only a notice that is not bound to a live condition can be dismissed.
-    public var isDismissable: Bool { !ongoing }
+    /// Only a notice that is not bound to a live condition can be dismissed,
+    /// and one a person has to be shown only after that.
+    public var isDismissable: Bool { !ongoing && !(isAboutSavedResetsOn && seenAt == nil) }
     public var isPromotion: Bool { kindValue == .promotion || kindValue == .promotionEnding }
     public func hasExpired(at now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
 

@@ -109,14 +109,15 @@ public struct NoticeLedger: Sendable {
     }
 
     /// A face rendered these while pending. Marks only the ones not yet
-    /// seen; returns whether anything changed.
+    /// seen; returns whether anything changed. Not the notice about saved
+    /// resets: faces send this for rows nobody could read.
     @discardableResult
     public mutating func markSeen(ids: [String], at now: Date = Date()) -> Bool {
         let wanted = Set(ids)
         var changed = false
         for index in notices.indices
         where wanted.contains(notices[index].id) && notices[index].isPending
-            && notices[index].seenAt == nil {
+            && notices[index].seenAt == nil && !notices[index].isAboutSavedResetsOn {
             notices[index].seenAt = now
             changed = true
         }

@@ -86,7 +86,7 @@ struct SavedResetsWaitTests {
             let status = engine.savedResetsStatus(now: Date())
             #expect(engine.savedResetsTurn != nil && status?.waitLine(at: Date()) == "not checked yet")
         }
-        rig.allow(Rig.signIn, now: Date() + hour)
+        rig.engine.lookAtSavedResetsSwitch(now: Date() + hour)
         await rig.follow()
         #expect(await eventually { rig.status?.stateValue == .known })
         #expect(rig.ordinaryAsked == 1 && rig.resetsAsked == 1)
