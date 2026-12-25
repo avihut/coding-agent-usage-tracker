@@ -13,7 +13,7 @@ public final class SavedResetsLedger {
     /// Never two requests for a sign-in closer than this.
     static let spacing: TimeInterval = 3600
     /// How long a refusal keeps it quiet, at the least.
-    static let pause: TimeInterval = 86400
+    nonisolated static let pause: TimeInterval = 86400
     /// Failing for this long without a break, asking is stuck.
     static let stuckAfter: TimeInterval = 2 * 3600
     /// Nobody tried for this long: a break. Longer than two tries ever lie

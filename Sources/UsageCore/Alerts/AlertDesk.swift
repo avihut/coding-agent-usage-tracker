@@ -52,7 +52,7 @@ public final class AlertDesk {
     @ObservationIgnored private var watchingSince: Date
     /// Seconds the Mac has been awake, at that moment.
     @ObservationIgnored private let uptime: @MainActor (Date) -> TimeInterval
-    @ObservationIgnored private var lastCall: (at: Date, uptime: TimeInterval)?
+    @ObservationIgnored private var lastCall: (at: Date, uptime: TimeInterval)
     @ObservationIgnored private var memory = AlertMemory()
     /// What the file holds. Differs from `memory` until a write succeeds.
     @ObservationIgnored private var saved = AlertMemory()
@@ -62,9 +62,9 @@ public final class AlertDesk {
     /// The alerts that were last allowed to stay, so that Notification Center
     /// is asked only when that changed.
     @ObservationIgnored private var standing: Standing?
-    /// macOS may hold reminders of ours. True at first: whoever ran before
-    /// may have left some.
-    @ObservationIgnored private var mayHaveWaiting = true
+    /// macOS may hold reminders of ours. With alerts on, true at first: whoever
+    /// ran before may have left some. With alerts never on, macOS isn't touched.
+    @ObservationIgnored private var mayHaveWaiting: Bool
     /// The clock of the newest call: a round that began before it goes on with it.
     @ObservationIgnored private var clock = Date.distantPast
     /// When the running round of `tell` began.
@@ -89,7 +89,9 @@ public final class AlertDesk {
         self.calendar = calendar
         self.locale = locale
         self.uptime = uptime
+        lastCall = (startedAt, uptime(startedAt))
         isOn = defaults.bool(forKey: Self.onKey)
+        mayHaveWaiting = defaults.bool(forKey: Self.onKey)
         permission = .unknown
         // Missing or broken: told again rather than swallowed.
         if let data = try? Data(contentsOf: fileURL),
@@ -109,6 +111,8 @@ public final class AlertDesk {
         calendar = { .current }
         locale = .current
         uptime = { _ in 0 }
+        lastCall = (.distantPast, 0)
+        mayHaveWaiting = false
         self.isOn = isOn
         self.permission = permission
     }
@@ -118,6 +122,8 @@ public final class AlertDesk {
         guard let delivery else { return }
         isOn = on
         defaults?.set(on, forKey: Self.onKey)
+        // Off too: whatever is there goes, also what the file lost track of.
+        mayHaveWaiting = true
         if on { permission = await delivery.ask() }
         await tell(now: now)
     }
@@ -176,7 +182,7 @@ public final class AlertDesk {
     /// was set.
     private func noteSleep(now: Date) {
         let uptime = uptime(now)
-        if let lastCall, now.timeIntervalSince(lastCall.at) - (uptime - lastCall.uptime) > Self.macOSIsLate {
+        if now.timeIntervalSince(lastCall.at) - (uptime - lastCall.uptime) > Self.macOSIsLate {
             watchingSince = now
         }
         lastCall = (now, uptime)
@@ -254,29 +260,23 @@ public final class AlertDesk {
             // swallowed it.
             let hasCome = delivered.contains(id)
                 || (waiting[id] == nil && wasGiven && due.planned.at >= watchingSince)
-            if !hasCome {
-                guard (try? await delivery.post(due.planned.alert)) != nil else { continue }
-                delivery.cancel([id])
-            }
+            // In place of the one that waits: it has the same id. Cancelling
+            // that id now could take the new one along.
+            if !hasCome, (try? await delivery.post(due.planned.alert)) == nil { continue }
             memory.edit(due.name.reset, account: due.name.account) { $0.shown = due.step }
             standing = nil
         }
-        for name in plan.standing.untouched {
-            // Overdue, and the digest has no words for it now: macOS's copy has.
-            let late = waiting.values.filter {
-                $0.alert.id.hasPrefix(name.id("")) && now.timeIntervalSince($0.at) >= Self.macOSIsLate
-            }.sorted { $0.at < $1.at }
-            guard isOn, let newest = late.last, (try? await delivery.post(newest.alert)) != nil else { continue }
-            delivery.cancel(Set(late.map(\.alert.id)))
-            note(newest.alert.id) { reset, step in reset.shown = step }
-        }
-        for later in plan.later where waiting[later.planned.alert.id] != later.planned {
-            guard isOn else { return await takeBackWaiting(delivery) }
-            // Too close to be replaced: the old one is about to come.
-            if waiting[later.planned.alert.id] != nil,
-               later.planned.at.timeIntervalSince(now) < Self.macOSIsLate { continue }
-            guard (try? await delivery.schedule(later.planned)) != nil else { continue }
-            mayHaveWaiting = true
+        var hasScheduled = false
+        for later in plan.later {
+            if waiting[later.planned.alert.id] != later.planned {
+                guard isOn else { return await takeBackWaiting(delivery) }
+                // Too close to be replaced: the old one is about to come.
+                if waiting[later.planned.alert.id] != nil,
+                   later.planned.at.timeIntervalSince(now) < Self.macOSIsLate { continue }
+                guard (try? await delivery.schedule(later.planned)) != nil else { continue }
+                mayHaveWaiting = true
+                hasScheduled = true
+            }
             memory.edit(later.name.reset, account: later.name.account) {
                 if !$0.given.contains(later.step) { $0.given.append(later.step) }
             }
@@ -284,7 +284,9 @@ public final class AlertDesk {
         let wanted = Set((plan.later + plan.due).map(\.planned.alert.id))
         let stale = waiting.keys.filter { !wanted.contains($0) && !plan.standing.allows($0) }
         cancel(Set(stale), delivery)
-        if !memory.hasSavedResets { mayHaveWaiting = false }
+        // Not while a list is still to come, nor when they were forgotten as
+        // they were being handed over: another round looks again.
+        if !memory.hasSavedResets, !hasScheduled, plan.standing.untouched.isEmpty { mayHaveWaiting = false }
     }
 
     /// How long macOS gets to deliver what is due.
@@ -293,7 +295,7 @@ public final class AlertDesk {
     /// Alerts are off or refused: macOS holds nothing of ours. What was told
     /// stays told. Off, and nothing was ever handed over, macOS isn't touched.
     private func takeBackWaiting(_ delivery: any AlertDelivery) async {
-        guard memory.lists.contains(where: { $0.resets.contains { !$0.given.isEmpty } }) || mayHaveWaiting && isOn
+        guard mayHaveWaiting || memory.lists.contains(where: { $0.resets.contains { !$0.given.isEmpty } })
         else { return }
         cancel(Set(await delivery.waiting().map(\.alert.id).filter(SavedResetAlerts.isOurs)), delivery)
         for list in memory.lists.indices {

@@ -6,6 +6,12 @@ extension NoticeDetector {
     /// How long an announcement waits for a first clear answer before it is
     /// told without one.
     static let answerPatience: TimeInterval = 2 * 3600
+    /// And at most, while nothing has failed for that long: a Mac that slept
+    /// hasn't asked yet, and what was used last night isn't news on waking.
+    static let answerPatienceUnasked: TimeInterval = 86400
+    /// How long an old "nothing new" stands while asking fails. Longer than the
+    /// pause after a refusal, or a single one would bring a used reset back.
+    static let nothingNewStands = SavedResetsLedger.pause + SavedResetsStatus.patience
     /// How long before an announcement a reset may turn up in the list and
     /// still be the announced one.
     static let listsAhead: TimeInterval = 86400
@@ -36,7 +42,7 @@ extension NoticeDetector {
         // An old answer stands until asking fails: after a weekend with the
         // Mac off it is about to be renewed, and what was used by Friday isn't
         // news on Monday.
-        let isClear = answer.checkedAt.map { SavedResetsStatus.isFresh($0, at: now) || !isStuck } ?? false
+        let isClear = answer.checkedAt.map { abs(now.timeIntervalSince($0)) < nothingNewStands || !isStuck } ?? false
         // Only an answer from after the announcement says anything about it.
         // Which reset was announced can't be told, and needn't be: the list
         // tells every one it holds, once.
@@ -52,7 +58,8 @@ extension NoticeDetector {
         // Held back from its first moment or not at all: what has been told
         // loudly isn't taken back for an answer that may never come.
         let isNew = announcedAt == now || notice.listVerdict == Notice.ListVerdict.asking.rawValue
-        return isNew && abs(now.timeIntervalSince(announcedAt)) < answerPatience ? .asking : nil
+        let waited = abs(now.timeIntervalSince(announcedAt))
+        return isNew && waited < (isStuck ? answerPatience : answerPatienceUnasked) ? .asking : nil
     }
 }
 
@@ -68,6 +75,8 @@ struct SavedResetRow: Codable, Sendable, Equatable {
     var step: Int?
     /// Under the name it had when it was first seen.
     var held: HeldReset
+    /// The answer it is from.
+    var checkedAt: Date
 }
 
 /// An account's saved resets as notices, recorded by the engine: there with
@@ -99,7 +108,7 @@ extension NoticeDetector {
             rows.contains { $0.id == notice.id } && !current.contains { $0.id == notice.savedReset?.held.id }
         } || changed
         for held in current {
-            changed = tell(held, owner: answer.owner, now: now, into: &ledger, profileID: profileID, calendar: calendar)
+            changed = tell(held, from: answer, now: now, into: &ledger, profileID: profileID, calendar: calendar)
                 || changed
         }
         return changed
@@ -115,20 +124,22 @@ extension NoticeDetector {
     }
 
     private static func tell(
-        _ held: HeldReset, owner: String, now: Date, into ledger: inout NoticeLedger, profileID: String,
-        calendar: Calendar
+        _ held: HeldReset, from answer: HeldReset.Answer, now: Date, into ledger: inout NoticeLedger,
+        profileID: String, calendar: Calendar
     ) -> Bool {
         let availableID = "resetAvailable|\(profileID)|\(held.id)"
         let isMine = { (notice: Notice) in
             notice.profileIDOrDefault == profileID && notice.savedReset?.held.id == held.id
         }
         var changed = false
-        let told = min(ledger.notice(id: availableID)?.savedReset?.told ?? 0, held.total)
+        let told = ledger.notice(id: availableID)?.savedReset
+            .map { held.stillTold($0.told, before: $0.held.total) } ?? 0
         func record(_ kind: Notice.Kind, id: String, at date: Date, step: Int? = nil, told: Int) {
             var notice = Notice(
                 id: id, kind: kind.rawValue, occurredAt: date, recordedAt: now, profileID: profileID,
                 expiresAt: held.endsAt)
-            notice.savedReset = SavedResetRow(owner: owner, told: told, step: step, held: held)
+            notice.savedReset = SavedResetRow(
+                owner: answer.owner, told: told, step: step, held: held, checkedAt: answer.checkedAt)
             changed = ledger.record(notice, now: now) || changed
         }
         if held.usable > told {
@@ -141,6 +152,8 @@ extension NoticeDetector {
                     $0.savedReset?.told = told
                     $0.savedReset?.held = held
                 } || changed
+                // No news by itself: whoever lands an answer publishes anyway.
+                ledger.update(id: notice.id) { $0.savedReset?.checkedAt = answer.checkedAt }
             }
         }
 

@@ -211,8 +211,9 @@ everything else works as before; the app doesn't ask again by itself.
   already stands in Notification Center stays until you clear it.
 - **What is kept.** One file, `alerts.json`, in the app's own Application
   Support folder. For announcements: which one was told to which account, as
-  codes, when, and since when it is gone. For saved resets: a code for each, a code
-  for whose it is, **when it ends and how many you were told of**, when that was, when
+  codes, when, and since when it is gone. For saved resets: its kind, what it does and
+  whether it can be used, a code for whose it is, **when it ends, how many there are
+  and how many you were told of**, when that was, when
   the app first saw it and last checked the list, and which reminders were handed over
   and shown. So a restart doesn't repeat anything. The file is kept while alerts are
   off too. Turn "Show saved resets" off, or delete the account's data, and that

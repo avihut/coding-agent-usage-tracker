@@ -201,13 +201,14 @@ alert.
   account shows none: used, or never given." (`notListed`). The row keeps its
   `resetKey`, because quiet isn't gone. AFTER THE ANNOUNCEMENT means after the row's
   `resetKey` last changed (`Notice.resetSince`), not after the row began: the vendor
-  can put new words in a running offer. AN OLD "NOTHING NEW" STANDS until it is a day old and
-  asking has failed for two hours without a break (`SavedResetsLedger.isStuck`). Age
+  can put new words in a running offer. AN OLD "NOTHING NEW" STANDS until it is two days old and
+  asking has failed for two hours without a break (`SavedResetsLedger.isStuck`). Two
+  days, because a single refusal already stops asking for one. Age
   alone isn't enough: after a weekend with the Mac off, a reset used by Friday would
   be news on Monday, a minute before the app has asked again. While the first answer
-  is on its way the row is quiet, for two hours
-  at most and only from its first moment: what was told loudly isn't taken back for
-  an answer that may never come.
+  is on its way the row is quiet, only from its first moment, and until asking has
+  failed for two hours, or for a day while nothing failed: a Mac that slept hasn't
+  asked yet. What was told loudly isn't taken back for an answer that may never come.
   No clear answer leaves everything as with the switch off. The detector and the
   comparison run in ONE `mutate`, so no face sees the state in between.
 - THE ACCOUNT'S OWN SAVED RESETS (2026-12-25, only with "Show saved resets" on;
@@ -221,7 +222,8 @@ alert.
   first seen. A reset of kind `unknown` is also the same as one with its end and no
   better match, because a model's reset is `unknown` whenever the limits don't show
   exactly one model. One matching function serves the rows, the alerts and `newAt`.
-  Fewer is no news, one more is. Held back (`notNow`) or not started (`notYet`): no
+  Fewer is no news, one more is; and where a told one went, the next that can be used
+  is news too (`HeldReset.stillTold`). Held back (`notNow`) or not started (`notYet`): no
   "available", but "ends soon", with what can't be done; beside usable ones of the
   same name only those are spoken of.
   ONLY A CLEAR ANSWER takes a row away, or the person's own switch, or another
@@ -360,7 +362,9 @@ alert.
 - WHAT CANCELS: a clear answer without the reset, another owner's list, "Show saved
   resets" off (then `alerts.json` forgets it too), alerts off or refused, a hidden
   account. NOTHING ELSE: a digest with `cantCheck`, `waiting`, `off` by somebody else's
-  sign-in or no field at all leaves every reminder. One that comes more than a day
+  sign-in or no field at all leaves every reminder, and `alerts.json` keeps each reset
+  as last answered, so they can be handed over again meanwhile. Only news needs a list
+  that speaks. One that comes more than a day
   after the last clear answer says when that was. An answer older than the last one
   seen is ignored: it is a stopped engine's digest.
 - WHEN ITS TIME HAS PASSED the newest one due counts as come if it is in Notification
@@ -374,7 +378,7 @@ alert.
   read for two hours, the first clear answer decides: exactly one new reset takes its
   place without a banner, more than one each have theirs (one of them may be told
   twice). Turning "Show saved resets" off doesn't make a quieted one loud with a
-  banner.
+  banner, unless the list hadn't answered for it yet (`Announcement.isAsking`).
 - × IN THE PANEL takes back an announcement's alert, not a saved reset's: its next
   reminder still comes.
 - VERIFY: never by running the app. The rules are tested in core (`ResetAlertTests`,

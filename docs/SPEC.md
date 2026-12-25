@@ -479,9 +479,9 @@ Non-negotiable; flag rather than work around:
   the reminders to macOS ahead of time: macOS itself keeps their text until they are
   due and shows them with the app closed. A reset that arrives while the app is
   closed is told, and gets its reminders, when the app is opened again.
-  `alerts.json` then also holds, for each reset, a code, a code for its owner, the
-  end, the count that was told, when, when it was first seen and the list last
-  checked, and which reminders were handed over and shown. "Show saved resets" off,
+  `alerts.json` then also holds, for each reset, what an alert says of it, a code
+  for its owner, the count that was told, when, when it was first seen and the list
+  last checked, and which reminders were handed over and shown. "Show saved resets" off,
   or deleting the account's data, deletes that account's part of the file. Waiting
   reminders are taken back by a clear answer without the reset, another owner's list,
   either switch off, macOS's refusal, and hiding the agent or no longer metering the

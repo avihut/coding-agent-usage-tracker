@@ -40,13 +40,19 @@ public struct Announcement: Sendable, Equatable {
     /// Listed, and not to be told now: the account's own list shows no reset,
     /// or its answer is still to come. Not the same as gone.
     public let isQuiet: Bool
+    /// Quiet only because the answer is still to come.
+    public let isAsking: Bool
 
-    public init(key: String, startsAt: Date, words: VendorWords, note: String? = nil, isQuiet: Bool = false) {
+    public init(
+        key: String, startsAt: Date, words: VendorWords, note: String? = nil, isQuiet: Bool = false,
+        isAsking: Bool = false
+    ) {
         self.key = key
         self.startsAt = startsAt
         self.words = words
         self.note = note
         self.isQuiet = isQuiet
+        self.isAsking = isAsking
     }
 }
 
@@ -60,7 +66,8 @@ extension NoticesCard {
             else { return nil }
             return Announcement(
                 key: key, startsAt: item.occurredAt, words: words, note: item.note,
-                isQuiet: item.quiet == true)
+                isQuiet: item.quiet == true,
+                isAsking: item.quiet == true && item.note == NoticePhrasing.unseenReset)
         }
     }
 }
@@ -145,11 +152,12 @@ struct AlertMemory: Codable, Sendable, Equatable {
 
     /// Before its switch goes off, what the account's own list had quieted:
     /// the list told it, or there was nothing to tell. Without the list its
-    /// notice is loud again, and one that was used must not get a banner.
+    /// notice is loud again, and one that was used must not get a banner. One
+    /// the list hadn't answered for yet is told like any other.
     mutating func settleQuiet(_ before: [AlertAccount], _ after: [AlertAccount], now: Date) {
         for account in after where !account.asksForSaved && lists.contains(where: { $0.account == account.key }) {
             for reset in before.first(where: { $0.key == account.key })?.announced ?? []
-            where reset.isQuiet && told(reset.key, account: account.key) == nil {
+            where reset.isQuiet && !reset.isAsking && told(reset.key, account: account.key) == nil {
                 announcements.append(
                     Told(account: account.key, key: reset.key, toldAt: now, isTakenBack: true))
             }

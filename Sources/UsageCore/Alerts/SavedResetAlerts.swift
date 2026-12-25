@@ -22,10 +22,9 @@ extension AlertMemory {
     }
 
     struct Reset: Codable, Sendable, Equatable, ResetNamed {
-        /// `HeldReset.code` as first seen, like the end: both are in its ids.
-        let code: String
-        let isUnknown: Bool
-        let endsAt: Date?
+        /// As last answered, so that it can be reminded of while nobody
+        /// answers. Its code and end are the first ones: both are in its ids.
+        var held: HeldReset
         var seenAt: Date
         /// The count the person was told of.
         var told = 0
@@ -37,8 +36,10 @@ extension AlertMemory {
         /// The last one that is known to have come.
         var shown: Int?
 
-        var what: String { code }
-        var id: String { HeldReset.id(code: code, endsAt: endsAt) }
+        var what: String { held.what }
+        var isUnknown: Bool { held.isUnknown }
+        var endsAt: Date? { held.endsAt }
+        var id: String { held.id }
 
         func hasShown(_ step: Int) -> Bool { shown.map { $0 <= step } ?? false }
     }
@@ -49,6 +50,8 @@ extension AlertMemory {
     }
 
     var hasSavedResets: Bool { lists.contains { !$0.resets.isEmpty } }
+
+    func list(of account: AlertAccount) -> List? { lists.first { $0.account == account.key } }
 
     func reset(_ id: String, account: String) -> Reset? {
         lists.first { $0.account == account }?.resets.first { $0.id == id }
@@ -99,9 +102,9 @@ extension AlertMemory {
         let pairs = ResetMatch.pair(held, with: known?.resets ?? [])
         var list = List(account: account, owner: owner, checkedAt: checkedAt)
         list.resets = zip(held, pairs).map { held, index in
-            var reset = index.flatMap { known?.resets[$0] }
-                ?? Reset(code: held.code, isUnknown: held.isUnknown, endsAt: held.endsAt, seenAt: now)
-            reset.told = min(reset.told, held.total)
+            guard var reset = index.flatMap({ known?.resets[$0] }) else { return Reset(held: held, seenAt: now) }
+            reset.told = held.stillTold(reset.told, before: reset.held.total)
+            reset.held = held.known(as: reset.held)
             return reset
         }
         settleAnnouncements(&list, held: held)
@@ -127,6 +130,11 @@ extension AlertMemory {
 }
 
 extension AlertMemory.List {
+    /// Without the ones that ended since the last look.
+    func current(at now: Date) -> [AlertMemory.Reset] {
+        resets.filter { $0.endsAt.map { $0 > now } ?? true }
+    }
+
     /// The digest carries whole seconds, so a second is no difference.
     func isNewer(than checkedAt: Date, at now: Date) -> Bool {
         min(self.checkedAt, now).timeIntervalSince(checkedAt) > 1
@@ -141,8 +149,10 @@ enum SavedResetAlerts {
         let account: String
         let reset: String
 
-        func id(_ suffix: String) -> String { "\(Alert.prefix)\(account)|saved|\(reset)|\(suffix)" }
+        func id(_ suffix: String) -> String { "\(Self.start(account))\(reset)|\(suffix)" }
         func id(_ step: Int) -> String { id("\(step)h") }
+        /// What every id of the account's resets starts with.
+        static func start(_ account: String) -> String { "\(Alert.prefix)\(account)|saved|" }
     }
 
     struct News: Sendable, Equatable {
@@ -167,11 +177,12 @@ enum SavedResetAlerts {
     /// What may stay in Notification Center.
     struct Standing: Sendable, Equatable {
         var ids: Set<String> = []
-        /// Resets nothing is said about now: whatever there is of them stays.
-        var untouched: [Name] = []
+        /// Accounts nothing is known of, as after `alerts.json` was lost:
+        /// whatever there is of them stays.
+        var untouched: [String] = []
 
         func allows(_ id: String) -> Bool {
-            ids.contains(id) || untouched.contains { id.hasPrefix($0.id("")) }
+            ids.contains(id) || untouched.contains { id.hasPrefix(Name.start($0)) }
         }
     }
 
@@ -180,36 +191,44 @@ enum SavedResetAlerts {
         return parts.count > 2 && parts[0] + "|" == Alert.prefix && parts[2] == "saved"
     }
 
+    /// Only from a list that speaks for whoever is signed in now.
     static func news(
         for accounts: [AlertAccount], told memory: AlertMemory, now: Date, calendar: Calendar, locale: Locale
     ) -> [News] {
-        accounts.flatMap { account in
-            pairs(account, memory, now: now).spoken.compactMap { reset, held, checkedAt in
-                guard held.usable > reset.told else { return nil }
+        accounts.flatMap { account -> [News] in
+            guard let list = memory.list(of: account),
+                  HeldReset.list(in: account.saved, at: now)?.owner == list.owner
+            else { return [] }
+            return list.current(at: now).compactMap { reset in
+                guard reset.held.usable > reset.told else { return nil }
                 let name = Name(account: account.key, reset: reset.id)
                 return News(
                     alert: Alert(
-                        id: name.id("new"), title: ResetWords.available(held), subtitle: account.title,
-                        body: ResetWords.availableText(held, readAt: now, checkedAt: checkedAt) {
+                        id: name.id("new"), title: ResetWords.available(reset.held), subtitle: account.title,
+                        body: ResetWords.availableText(reset.held, readAt: now, checkedAt: list.checkedAt) {
                             ResetWords.moment($0, calendar: calendar, locale: locale)
                         },
                         providerID: account.providerID, isQuiet: reset.isQuiet),
-                    name: name, count: held.usable)
+                    name: name, count: reset.held.usable)
             }
         }
     }
 
+    /// From what was last known, whatever the digest says now: not knowing
+    /// ends no reset, and `followSaved` takes in every clear answer first.
     static func plan(
         for accounts: [AlertAccount], told memory: AlertMemory, now: Date, calendar: Calendar, locale: Locale
     ) -> Plan {
         var plan = Plan()
-        for account in accounts {
-            let (spoken, silent) = pairs(account, memory, now: now)
-            plan.standing.untouched += silent.map { Name(account: account.key, reset: $0.id) }
-            for (reset, held, checkedAt) in spoken {
+        for account in accounts where account.asksForSaved {
+            guard let list = memory.list(of: account) else {
+                plan.standing.untouched.append(account.key)
+                continue
+            }
+            for reset in list.current(at: now) {
                 let name = Name(account: account.key, reset: reset.id)
                 let reminders = reminders(
-                    of: reset, held, checkedAt: checkedAt, name: name, account: account, now: now,
+                    of: reset, checkedAt: list.checkedAt, name: name, account: account, now: now,
                     calendar: calendar, locale: locale)
                 plan.later += reminders.filter { $0.planned.at > now }
                 // One alert left standing for each reset: the newest.
@@ -218,7 +237,7 @@ enum SavedResetAlerts {
                     plan.standing.ids.insert(due.planned.alert.id)
                     if !reset.hasShown(due.step) { plan.due.append(due) }
                 }
-                if held.usable > 0, due.map({ !reset.hasShown($0.step) }) ?? true {
+                if reset.held.usable > 0, due.map({ !reset.hasShown($0.step) }) ?? true {
                     plan.standing.ids.insert(name.id("new"))
                 }
             }
@@ -227,7 +246,7 @@ enum SavedResetAlerts {
     }
 
     private static func reminders(
-        of reset: AlertMemory.Reset, _ held: HeldReset, checkedAt: Date, name: Name, account: AlertAccount,
+        of reset: AlertMemory.Reset, checkedAt: Date, name: Name, account: AlertAccount,
         now: Date, calendar: Calendar, locale: Locale
     ) -> [Reminder] {
         guard let endsAt = reset.endsAt else { return [] }
@@ -236,29 +255,13 @@ enum SavedResetAlerts {
             calendar: calendar
         ).map { time in
             let body = ResetWords.endingText(
-                held, endsAt: endsAt, readAt: max(time.at, now), checkedAt: checkedAt) {
+                reset.held, endsAt: endsAt, readAt: max(time.at, now), checkedAt: checkedAt) {
                     ResetWords.moment($0, calendar: calendar, locale: locale)
                 }
             let alert = Alert(
-                id: name.id(time.step), title: ResetWords.ending(held), subtitle: account.title, body: body,
+                id: name.id(time.step), title: ResetWords.ending(reset.held), subtitle: account.title, body: body,
                 providerID: account.providerID)
             return Reminder(planned: PlannedAlert(alert: alert, at: time.at), name: name, step: time.step)
         }
-    }
-
-    /// The remembered resets of an account beside what its digest says of them
-    /// now; `silent` are the ones it says nothing about.
-    private static func pairs(
-        _ account: AlertAccount, _ memory: AlertMemory, now: Date
-    ) -> (spoken: [(AlertMemory.Reset, HeldReset, Date)], silent: [AlertMemory.Reset]) {
-        guard let list = memory.lists.first(where: { $0.account == account.key }) else { return ([], []) }
-        guard let answer = HeldReset.list(in: account.saved, at: now), answer.owner == list.owner,
-              !list.isNewer(than: answer.checkedAt, at: now)
-        else { return ([], list.resets) }
-        let found = ResetMatch.pair(list.resets, with: answer.held)
-        let spoken = zip(list.resets, found).compactMap { reset, index in
-            index.map { (reset, answer.held[$0].known(as: reset), answer.checkedAt) }
-        }
-        return (spoken, zip(list.resets, found).filter { $1 == nil }.map(\.0))
     }
 }

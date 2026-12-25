@@ -31,10 +31,17 @@ extension ProviderRegistry {
                     serviceName: harness.serviceName,
                     name: mine.count > 1 ? ProfileFacts.privateName(profile) : nil,
                     announced: harness.notices?.announcements(to: profile.key),
-                    saved: store(for: profile.key)?.savedResets,
+                    saved: savedResets(of: profile.key),
                     asksForSaved: profile.savedResetsIdentityKey != nil)
             }
         }
+    }
+
+    /// From the digest the notices are read from: an account's own store takes
+    /// it in at its own time, and the two would tell of different moments.
+    private func savedResets(of key: String) -> SavedResetsStatus? {
+        guard case .client(let feed) = role else { return store(for: key)?.savedResets }
+        return feed.digest?.viewing(profile: key)?.engine.savedResets
     }
 
     /// The accounts the Alerts card speaks of.

@@ -112,10 +112,12 @@ struct HeldReset: Codable, Sendable, Equatable, ResetNamed {
         "\(code)|\(endsAt.map { String(Int($0.timeIntervalSince1970) / 60) } ?? "-")"
     }
 
+    typealias Answer = (owner: String, checkedAt: Date, held: [HeldReset])
+
     /// The last clear answer in `status`, whoever may ask for a newer one now;
     /// nil when there is none to go by. `cantCheck` carries it too, and it says
     /// as much as on the day it came.
-    static func list(in status: SavedResetsStatus?, at now: Date) -> (owner: String, checkedAt: Date, held: [HeldReset])? {
+    static func list(in status: SavedResetsStatus?, at now: Date) -> Answer? {
         guard let status, let owner = status.owner, let checkedAt = status.checkedAt,
               status.stateValue == .known || status.stateValue == .cantCheck
         else { return nil }
@@ -138,6 +140,13 @@ struct HeldReset: Codable, Sendable, Equatable, ResetNamed {
         total = groups.reduce(0) { $0 + $1.count }
         availability = spoken.availability
         startsAt = spoken.startsAt
+    }
+
+    /// How many of the ones the person was told of are left, where the answer
+    /// before had `total`. The ones that went were told: only what can be used
+    /// is, and gets used. So the next one that can be used is news.
+    func stillTold(_ told: Int, before total: Int) -> Int {
+        max(0, told - max(0, total - self.total))
     }
 
     /// Today's facts under the name it was first given.

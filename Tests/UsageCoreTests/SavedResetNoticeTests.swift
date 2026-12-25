@@ -20,11 +20,13 @@ struct SavedResetNoticeTests {
             now: now, into: &ledger, profileID: profile, calendar: World.calendar)
     }
 
-    private func cards(_ ledger: NoticeLedger, names: [String: String] = [:]) -> [NoticeCard] {
+    private func cards(
+        _ ledger: NoticeLedger, names: [String: String] = [:], at now: String = "2027-01-07 15:00"
+    ) -> [NoticeCard] {
         NoticePhrasing.card(
             pending: ledger.pending, serviceName: "Claude",
             accountLabels: ["default": "me@example.com"], privateNames: names,
-            now: World.at("2027-01-07 15:00"), calendar: World.calendar, locale: World.locale).items
+            now: World.at(now), calendar: World.calendar, locale: World.locale).items
     }
 
     @Test("one row for each reset: available, then three times that it ends")
@@ -33,7 +35,8 @@ struct SavedResetNoticeTests {
         #expect(apply([World.weekly()], at: "2026-12-28 10:00", to: &ledger))
         #expect(!apply([World.weekly()], at: "2026-12-29 10:00", to: &ledger))
         #expect(cards(ledger).map(\.title) == ["Weekly reset available · Claude"])
-        #expect(cards(ledger).map(\.detail) == ["Use it until Jan 10, 14:15. It clears your weekly limit."])
+        #expect(cards(ledger, at: "2026-12-29 10:00").map(\.detail)
+            == ["Use it until Jan 10, 14:15. It clears your weekly limit."])
         for (time, step) in [("07 14:15", 72), ("09 14:15", 24), ("10 11:15", 3)] {
             #expect(apply([World.weekly()], at: "2027-01-\(time)", to: &ledger))
             #expect(!apply([World.weekly()], at: "2027-01-\(time)", to: &ledger))
@@ -70,6 +73,30 @@ struct SavedResetNoticeTests {
             #expect(apply([World.fable(end: end)], at: "2027-02-10 12:00", to: &ledger))
             #expect(cards(ledger).map(\.title) == ["Fable reset available · Claude"])
         }
+    }
+
+    @Test("the second of two has its own row when its turn comes, though the first was waved away")
+    func secondOfTwo() {
+        let second = World.weekly(startsAt: World.at("2027-01-05 10:00"))
+        var ledger = NoticeLedger()
+        _ = apply([World.weekly(), second], at: "2026-12-28 10:00", to: &ledger)
+        ledger.dismissAll(at: World.at("2026-12-28 11:00"))
+        _ = apply([second], at: "2026-12-30 10:00", to: &ledger)
+        #expect(ledger.pending.isEmpty)
+        #expect(apply([second], at: "2027-01-05 10:05", to: &ledger))
+        #expect(cards(ledger).map(\.title) == ["Weekly reset available · Claude"])
+    }
+
+    @Test("an answer over a day old: the row says when it is from, like the alert")
+    func oldAnswer() {
+        var ledger = NoticeLedger()
+        _ = apply([World.weekly()], at: "2027-01-05 09:10", to: &ledger)
+        #expect(cards(ledger).map(\.detail) == [
+            "Use it until Jan 10, 14:15. Last checked on Jan 5, 09:10, so you may have used it already.",
+        ])
+        // Checked again, with nothing new to tell.
+        #expect(!apply([World.weekly()], at: "2027-01-07 09:10", to: &ledger))
+        #expect(cards(ledger).map(\.detail) == ["Use it until Jan 10, 14:15. It clears your weekly limit."])
     }
 
     @Test("held back: no row before it ends soon; a pause hides it and brings it back")

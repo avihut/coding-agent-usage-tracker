@@ -157,9 +157,12 @@ public enum NoticePhrasing {
         case .nothingNew:
             "\(serviceName)'s list for this account shows no new one. Those you have are listed under the limits."
         case .noLonger: "\(serviceName)'s list for this account no longer shows one: used, or over."
-        case .asking, nil: "This app can't see whether you still have it."
+        case .asking, nil: unseenReset
         }
     }
+
+    /// No list has said anything about it.
+    static let unseenReset = "This app can't see whether you still have it."
 
     static func announcedReset(serviceName: String) -> String { "\(serviceName) announced a reset" }
 
@@ -255,10 +258,12 @@ public enum NoticePhrasing {
             let text: String
             if notice.kindValue == .resetEnding, let endsAt = row.held.endsAt {
                 title = ResetWords.ending(row.held)
-                text = ResetWords.endingText(row.held, endsAt: endsAt, readAt: now, moment: moment)
+                text = ResetWords.endingText(
+                    row.held, endsAt: endsAt, readAt: now, checkedAt: row.checkedAt, moment: moment)
             } else {
                 title = ResetWords.available(row.held)
-                text = ResetWords.availableText(row.held, readAt: now, moment: moment)
+                text = ResetWords.availableText(
+                    row.held, readAt: now, checkedAt: row.checkedAt, moment: moment)
             }
             return Words(
                 title: "\(title) · \(serviceName)",

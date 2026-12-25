@@ -232,6 +232,14 @@ struct SavedResetsDigestTests {
             calendar: calendar(), locale: posix).items.first)
     }
 
+    /// As the alerts read it off the digest.
+    private func announcement(_ ledger: NoticeLedger) throws -> Announcement? {
+        let card = NoticePhrasing.card(
+            pending: ledger.pending, serviceName: "Claude", accountLabels: [:], now: now,
+            calendar: calendar(), locale: posix)
+        return card.announcements(to: try #require(card.items.first?.profile)).first
+    }
+
     @Test("the account's own list says whether an announced reset is there")
     func verdicts() throws {
         var ledger = announced(at: now)
@@ -242,8 +250,14 @@ struct SavedResetsDigestTests {
         #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         NoticeDetector.compare(announcedWith: .init(), now: now + 7100, into: &ledger)
         #expect(try card(ledger).quiet == true)
+        // The lid closed on it: nobody has asked yet, and it may be used.
+        NoticeDetector.compare(announcedWith: .init(), now: now + 0.5 * day, into: &ledger)
+        #expect(try card(ledger).quiet == true)
+        var unasked = ledger
+        NoticeDetector.compare(announcedWith: .init(), now: now + day, into: &unasked)
+        #expect(try card(unasked).quiet == nil)
         // The answer never came: told as with the switch off.
-        NoticeDetector.compare(announcedWith: .init(), now: now + 7200, into: &ledger)
+        NoticeDetector.compare(announcedWith: .init(), isStuck: true, now: now + 7200, into: &ledger)
         #expect(try card(ledger).quiet == nil && card(ledger).resetKey != nil)
         #expect(try card(ledger).note == "This app can't see whether you still have it.")
         // And not taken back for the next wait.
@@ -292,13 +306,16 @@ struct SavedResetsDigestTests {
         var ledger = announced(at: now)
         NoticeDetector.compare(announcedWith: .init(checkedAt: now - 60), now: now, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "asking")
+        #expect(try announcement(ledger)?.isQuiet == true && announcement(ledger)?.isAsking == true)
         // Old, and nobody has asked since: it stands. Asked in vain: it falls.
         let old = SavedResetsLedger.Answer(checkedAt: now + 60)
         NoticeDetector.compare(announcedWith: old, now: now + 2 * day, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "notListed")
-        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 60 + day - 1, into: &ledger)
+        #expect(try announcement(ledger)?.isQuiet == true && announcement(ledger)?.isAsking == false)
+        // One refusal, a day's pause: still standing when it may ask again.
+        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 60 + 2 * day - 1, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "notListed")
-        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 2 * day, into: &ledger)
+        NoticeDetector.compare(announcedWith: old, isStuck: true, now: now + 60 + 2 * day, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == nil)
         #expect(try card(ledger).resetKey != nil)
         // One that has told of a new reset stands for good, also in vain.

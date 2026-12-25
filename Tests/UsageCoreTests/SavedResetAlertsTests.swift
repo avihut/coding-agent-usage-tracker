@@ -117,7 +117,8 @@ struct SavedResetAlertsTests {
         #expect(Set(life.macOS.held.keys.map { String($0.split(separator: "|").last!) }) == ["72h", "24h", "3h"])
         #expect(!id.contains("owner-a"))
         let file = try String(contentsOf: life.bench.file, encoding: .utf8)
-        #expect(!file.contains("Client work") && !file.contains("weekly"))
+        // What the reset is, as in `notices.json` beside it; never whose.
+        #expect(!file.contains("Client work") && file.contains("weekly"))
     }
 
     // MARK: - Which one it is
@@ -262,9 +263,48 @@ struct SavedResetAlertsTests {
         life.owner = nil
         await life.look(at: "2026-12-29 10:00")
         #expect(life.planned == all && life.macOS.standing.count == 1)
+        // They turn it on for themselves, and their first answer is "none".
+        let waiting = World.account(SavedResetsStatus(state: .waiting, owner: "owner-b"), name: "Client work")
+        for _ in 0..<2 { await life.bench.desk.look(at: [waiting], now: life.now) }
         life.owner = "owner-b"
         life.resets = []
         await life.look(at: "2026-12-29 11:00")
+        #expect(life.planned.isEmpty && life.macOS.standing.isEmpty)
+    }
+
+    @Test("taken back while nobody can say what there is: handed over again from memory", arguments: ["off", "no field"])
+    func silentAndBack(how: String) async {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        await life.look()
+        if how == "off" { life.owner = nil } else { life.hasField = false }
+        await life.look(at: "2026-12-29 10:00")
+        await life.bench.desk.setOn(false, now: life.now)
+        #expect(life.planned.isEmpty)
+        await life.bench.desk.setOn(true, now: life.now)
+        #expect(life.planned == all && life.titles.count == 1)
+        // And what a restart swallows meanwhile is made up for.
+        life.macOS.held = life.macOS.held.filter { !$0.key.hasSuffix("|72h") }
+        life.bench.restart(at: World.at("2027-01-07 18:00"))
+        await life.look(at: "2027-01-07 18:00")
+        #expect(life.titles == ["Weekly reset available", "Weekly reset ends soon"])
+        #expect(life.macOS.shown.last?.body.contains("Last checked on") == true)
+        // Over, it is over without an answer too.
+        await life.look(at: "2027-01-10 15:00")
+        #expect(life.planned.isEmpty && life.macOS.standing.isEmpty)
+    }
+
+    @Test("used while its reminders were being handed over: none is left behind")
+    func goneMeanwhile() async {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        life.macOS.whileScheduling = { [life] in
+            life.macOS.whileScheduling = nil
+            life.resets = []
+            await life.lookLate()
+        }
+        await life.look()
+        for _ in 0..<2 { await life.look(at: "2026-12-28 11:00") }
         #expect(life.planned.isEmpty && life.macOS.standing.isEmpty)
     }
 
@@ -361,6 +401,19 @@ struct SavedResetAlertsTests {
         #expect(life.titles == ["Weekly reset available", "Weekly reset ends soon"])
     }
 
+    @Test("started with a clock years behind: a swallowed one is still sent")
+    func wrongClock() async {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        await life.look()
+        life.macOS.held = life.macOS.held.filter { !$0.key.hasSuffix("|72h") }
+        // Set right after the start, before the first look.
+        life.bench.restart(at: World.at("2001-01-01 00:00"))
+        life.macOS.asleep = World.at("2027-01-07 18:00").timeIntervalSince(World.at("2001-01-01 00:00"))
+        for _ in 0..<2 { await life.look(at: "2027-01-07 18:00") }
+        #expect(life.titles == ["Weekly reset available", "Weekly reset ends soon"])
+    }
+
     @Test("it came with the app open and was cleared away: nothing")
     func cleared() async {
         let life = Life([World.weekly()])
@@ -425,13 +478,29 @@ struct SavedResetAlertsTests {
         #expect(Set(life.macOS.held.values.map(\.alert.title)) == ["2 weekly resets end soon"])
     }
 
+    @Test("the second of two is told when its turn comes, though the first was told and used")
+    func secondOfTwo() async {
+        let starts = World.at("2027-01-05 10:00")
+        for end in [World.weeklyEnd, nil] {
+            let life = Life([World.weekly(end: end), World.weekly(end: end, startsAt: starts)])
+            defer { life.close() }
+            await life.look()
+            #expect(life.titles == ["Weekly reset available"])
+            life.resets = [World.weekly(end: end, startsAt: starts)]
+            await life.look(at: "2026-12-30 10:00")
+            #expect(life.titles.count == 1)
+            for _ in 0..<2 { await life.look(at: "2027-01-05 10:05") }
+            #expect(life.titles == ["Weekly reset available", "Weekly reset available"])
+        }
+    }
+
     // MARK: - Beside an announcement
 
-    private func announcement(isQuiet: Bool) -> Announcement {
+    private func announcement(isQuiet: Bool, isAsking: Bool = false) -> Announcement {
         Announcement(
             key: "gift", startsAt: World.at("2026-12-28 09:00"),
             words: VendorWords(headline: "A thank-you", text: "You get a limit reset.", source: "s"),
-            isQuiet: isQuiet)
+            isQuiet: isQuiet, isAsking: isAsking)
     }
 
     @Test("announced loudly first: exactly one new reset takes its place without a banner")
@@ -481,6 +550,22 @@ struct SavedResetAlertsTests {
         #expect(life.titles == ["Weekly reset available"])
     }
 
+    @Test("the switch goes off before the list has answered: the announcement is told")
+    func askedInVain() async {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        await life.look()
+        life.announced = [announcement(isQuiet: true, isAsking: true)]
+        await life.look(at: "2026-12-28 11:00")
+        life.isSwitchOn = false
+        // The app knows of the switch first, the digest a moment later.
+        await life.look(at: "2026-12-28 11:01")
+        #expect(life.titles == ["Weekly reset available"])
+        life.announced = [announcement(isQuiet: false)]
+        await life.look(at: "2026-12-28 11:02")
+        #expect(life.titles == ["Weekly reset available", "Claude announced a reset"])
+    }
+
     // MARK: - Files and macOS
 
     @Test("the file from before saved resets is read, and nothing in it told again")
@@ -506,6 +591,24 @@ struct SavedResetAlertsTests {
         life.bench.restart(at: life.now)
         await life.look()
         #expect(life.titles.count == 2 && life.planned == all)
+        // Off, nothing comes, whatever the file knew.
+        try Data("{".utf8).write(to: life.bench.file)
+        life.bench.restart(at: life.now)
+        await life.look()
+        await life.bench.desk.setOn(false, now: life.now)
+        #expect(life.planned.isEmpty)
+    }
+
+    @Test("a broken file, and nobody can say what there is: what macOS holds stays")
+    func brokenAndSilent() async throws {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        await life.look()
+        try Data("{".utf8).write(to: life.bench.file)
+        life.bench.restart(at: life.now)
+        life.hasField = false
+        await life.look()
+        #expect(life.planned == all && life.macOS.standing.count == 1)
     }
 
     @Test("macOS takes nothing: nothing counts as told, and the next look tries again")
