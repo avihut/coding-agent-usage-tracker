@@ -137,9 +137,9 @@ pub(super) fn render(
         let rest = below(rows);
         if layout::shape(rest) == Shape::Strip {
             app.resets_in_footer = Some(if notice.is_shown() {
-                "saved resets are on, with a risk: make this window larger / q quit / ? help"
+                "saved resets on, with a risk: enlarge this window / q quit / ? help"
             } else {
-                "saved resets not asked yet: make this window larger / q quit / ? help"
+                "saved resets not asked yet: enlarge this window / q quit / ? help"
             });
             return area;
         }
@@ -317,17 +317,45 @@ mod tests {
                 let said = [
                     "saved resets not asked yet",
                     "saved resets are on, and that has a risk",
-                    "saved resets are on, with a risk",
+                    "saved resets on, with a risk",
                 ];
                 let found: Vec<bool> = said.iter().map(|text| shown.contains(text)).collect();
                 assert_eq!(found[0], !seen, "{shown}");
                 assert_eq!(found[1] || found[2], seen, "{shown}");
-                assert!(shown.contains("larger") && !shown.contains("Once an hour"));
+                assert!(
+                    shown.contains("larger") || shown.contains("enlarge"),
+                    "{shown}"
+                );
+                assert!(!shown.contains("Once an hour"));
                 assert!(app.resets_drawn.is_none() && key(&mut app, 60).is_empty());
             }
             let mut app = app_with(Vec::new());
             let shown = screen(&mut app, width, height, 0).join("\n");
             assert!(!shown.contains("saved resets"), "{shown}");
+        }
+    }
+
+    #[test]
+    fn the_line_in_the_footer_is_whole_at_72_columns() {
+        let healthy = serde_json::json!({
+            "providerID": "claude", "pageName": "Status", "pageURL": "",
+            "indicator": "none", "descriptionText": "", "checkedAt": "2026-09-19T11:59:00Z",
+            "stale": false,
+        });
+        for seen in [false, true] {
+            for status in [None, Some(&healthy)] {
+                let mut app = app_with(vec![card("a", None, seen, 0)]);
+                app.digest.as_mut().expect("digest").service_status =
+                    status.map(|card| serde_json::from_value(card.clone()).expect("status"));
+                let shown = screen(&mut app, 72, 10, 0);
+                let footer = shown.last().expect("footer").trim_end_matches(['●', ' ']);
+                assert!(app.resets_in_footer.is_some() && footer.starts_with("saved resets "));
+                // Nothing cut stands after it either.
+                assert!(
+                    footer.ends_with(": enlarge this window / q quit / ? help"),
+                    "{footer}"
+                );
+            }
         }
     }
 

@@ -2251,7 +2251,7 @@ fn footer<'a>(
                 style(WARNING),
             ));
         }
-    } else {
+    } else if app.resets_in_footer.is_none() {
         spans.push(Span::styled(
             format!(
                 "  {}{}v{}{}{}",
