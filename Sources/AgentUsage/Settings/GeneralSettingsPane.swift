@@ -102,13 +102,16 @@ final class DaemonItemState {
 final class LoginItemState {
     static let shared = LoginItemState()
     private(set) var enabled = false
+    /// Turned off in System Settings, and only there can it be turned on again.
+    private(set) var needsApproval = false
     private(set) var known = false
 
     func refresh() {
         Task.detached(priority: .userInitiated) {
-            let enabled = SMAppService.mainApp.status == .enabled
+            let status = SMAppService.mainApp.status
             await MainActor.run {
-                self.enabled = enabled
+                self.enabled = status == .enabled
+                self.needsApproval = status == .requiresApproval
                 self.known = true
             }
         }
@@ -182,6 +185,15 @@ struct GeneralSettingsPane: View {
     /// What the source checkout said about itself, once probed; nil on the
     /// release flavor and before the probe lands.
     @State private var checkoutState: SourceCheckoutState?
+
+    /// The Alerts card's offer, while there is something to offer.
+    private var openAtLogin: (() -> Void)? {
+        let login = LoginItemState.shared
+        guard login.known, !login.enabled, !MoveToApplicationsNotice.isNeeded else { return nil }
+        return login.needsApproval
+            ? { SMAppService.openSystemSettingsLoginItems() }
+            : { SettingsBindings.launchAtLogin().wrappedValue = true }
+    }
 
     /// Every harness this app actually meters, in roster order — the
     /// privacy inventory's subjects, hidden ones included: hiding stops the
@@ -270,6 +282,9 @@ struct GeneralSettingsPane: View {
                         .controlSize(.small)
                 }
                 note("Where the percent scale itself turns worrying: meters and the menu bar wear the warning color from the first cutoff and the error color from the second. The exhaustion forecast colors on its own yellow→red ramp and isn't affected. The two keep at least 5% apart.")
+            }
+            if let announcer = registry.providers.lazy.compactMap(\.announcer).first {
+                AlertsCard(desk: registry.alerts, announcer: announcer, onOpenAtLogin: openAtLogin)
             }
             SettingsCard("Activity") {
                 VStack(alignment: .leading, spacing: 4) {
@@ -398,6 +413,9 @@ struct GeneralSettingsPane: View {
                             ? " Promotions running for that account come from the same file: only their label, their dates and the sentence that announces them are kept."
                             : ""))
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            LoginItemState.shared.refresh()
         }
         .onAppear {
             LoginItemState.shared.refresh()

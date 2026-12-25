@@ -145,6 +145,8 @@ public enum NoticePhrasing {
 
     static let resetNote = "This app can't see whether you still have it."
 
+    static func announcedReset(serviceName: String) -> String { "\(serviceName) announced a reset" }
+
     struct Words: Equatable {
         let title: String
         let detail: String?
@@ -207,7 +209,7 @@ public enum NoticePhrasing {
             // and a reset), each with its own end: no date of ours beside it.
             return Words(
                 title: notice.announcesReset
-                    ? "\(serviceName) announced a reset"
+                    ? announcedReset(serviceName: serviceName)
                     : "\(notice.words?.headline ?? "") · \(serviceName)",
                 detail: [accountLabel, notice.words?.source].compactMap(\.self)
                     .joined(separator: " · "),

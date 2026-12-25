@@ -41,7 +41,11 @@ was learned the hard way.
   the standing mechanism; never replace it with a native read. A very
   specific dedicated feature MAY be an
   exception, but only with its own well-reasoned, documented §10 amendment
-  spelling out why no promptless path exists.
+  spelling out why no promptless path exists. ONE exists (§10 amendment
+  2026-12-25): macOS's notification prompt, and only as the result of the
+  person's click in the Alerts card. `AlertSender` is the one file that
+  touches the notification system (swiftlint holds it); an agent never runs
+  code that could show the prompt, `scripts/alerts-trial.sh`'s program included.
 - The token is never logged, persisted, placed in a URL, or included in any
   error surface. Cache response bodies only.
 - Four network destinations, and no others: `api.anthropic.com` (usage, with
@@ -129,7 +133,7 @@ was learned the hard way.
 | the scanner, cost arithmetic, pricing, forecasts | `docs/MEASUREMENT.md` |
 | `usage-cli` nouns, fields, flags, exit codes | `docs/CLI.md` |
 | `tui/` | `docs/TUI.md`, then `docs/TUI-PARITY.md` |
-| notices, outages, the status feed | `docs/NOTICES.md` |
+| notices, outages, the status feed, macOS alerts | `docs/NOTICES.md` |
 | committing, merging, releasing, scripts, lint, signing, the README's media | `docs/WORKFLOW.md` |
 | CloudKit sync (designed, NOT shipped) | `docs/SYNC.md` |
 

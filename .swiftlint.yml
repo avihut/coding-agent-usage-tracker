@@ -81,3 +81,11 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment]
     message: "Its only clamps are utility and background, and both starve a spawned agent tool on a saturated Mac: the quota probe's agy went from 0.1 s to over 10 s (2026-11-22). A spawned child runs unclamped (EngineWork.agentCommandQoS, docs/DAEMON.md Under load)."
     severity: error
+  notification_center:
+    name: "Notification center"
+    included: "(Sources|Tests|scripts)/.*\\.swift"
+    excluded: "Sources/AgentUsage/Alerts/AlertSender\\.swift"
+    regex: '(\bimport\s+UserNotifications\b|\bUNUserNotificationCenter\b|\bNSUserNotification)'
+    excluded_match_kinds: [comment, doccomment]
+    message: "Only the app sends notifications, and only through AlertSender: macOS's prompt may come from the person's click on Send alerts and from nothing else — never from the daemon, the CLI, a test or a demo (spec §10, notifications amendment 2026-12-25)."
+    severity: error

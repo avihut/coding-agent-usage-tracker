@@ -1,0 +1,58 @@
+import AppKit
+import UsageCore
+
+extension ProviderRegistry {
+    /// The desk of this process. Only the app itself, running normally from
+    /// its bundle, gets one that can send: a demo reads the live settings
+    /// domain, a snapshot run lives for seconds beside the real app, and a
+    /// bare binary has no notification center.
+    static func makeAlertDesk(
+        bundleID: String, isDemo: Bool, onOpen: @escaping @MainActor (String) -> Void
+    ) -> AlertDesk {
+        guard !isDemo, !CommandLine.arguments.contains("--snapshot"),
+              Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil
+        else { return AlertDesk(pictured: false) }
+        return AlertDesk(
+            defaults: .standard,
+            fileURL: StorageScope.rootSupportDirectory(bundleID: bundleID).appending(path: "alerts.json"),
+            delivery: AlertSender(onOpen: onOpen))
+    }
+
+    /// Every shown account with the resets announced to it; nil before the
+    /// first digest.
+    private var alertAccounts: [AlertAccount]? {
+        let listed = harnesses
+        guard !listed.isEmpty else { return nil }
+        return listed.filter(\.shown).flatMap { harness -> [AlertAccount] in
+            let mine = profiles(ofHarness: harness.id).filter { $0.isEnrolled && $0.enabled }
+            return mine.map { profile in
+                AlertAccount(
+                    key: profile.key, providerID: harness.id, agentName: harness.agentName,
+                    serviceName: harness.serviceName,
+                    name: mine.count > 1 ? ProfileFacts.privateName(profile) : nil,
+                    announced: harness.notices?.announcements(to: profile.key))
+            }
+        }
+    }
+
+    /// Called at launch, for every landing and when the host changes. The first
+    /// call makes the desk, digest or not: a click that started the app is
+    /// waiting for it.
+    func lookForAlerts() {
+        let desk = alerts
+        // After a shutdown the last digest can list an offer that is over by
+        // now. The next one is looked at when it lands.
+        if case .client(let feed) = role, let digest = feed.digestStaleness,
+           EngineHostBroker.heartbeatStale(
+               generatedAt: digest.generatedAt, nextPollAt: digest.nextPollAt, now: Date()) { return }
+        guard let accounts = alertAccounts else { return }
+        Task { await desk.look(at: accounts) }
+    }
+
+    /// The provider's own usage page, where a reset is used. Opening it is all
+    /// this app ever does about one.
+    func openUsagePage(ofHarness id: String) {
+        guard let url = providers.first(where: { $0.id == id })?.links.usageSettings else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
