@@ -336,18 +336,19 @@ mod tests {
         assert!(!line.contains("ends"), "{line}");
     }
 
-    /// The section draws four rows at most, newest first, and "dismiss all"
-    /// takes every one.
+    /// The section draws four rows at most.
     #[test]
     fn an_announced_reset_is_never_below_the_cut() {
         let mut crowded = golden();
-        let items = crowded["notices"]["items"].as_array_mut().unwrap();
-        items.sort_by_key(|item| item["note"].is_string());
-        let other = items[0].clone();
-        assert!(other["note"].is_null());
-        for _ in 0..5 {
-            items.insert(0, other.clone());
-        }
+        let items = crowded["notices"]["items"].as_array().unwrap().iter();
+        let (announced, others): (Vec<_>, Vec<_>) =
+            items.cloned().partition(|item| item["note"].is_string());
+        assert_eq!((announced.len(), others.len()), (1, 1));
+        let mut newer = others[0].clone();
+        newer["occurredAt"] = "2027-01-01T00:00:00Z".into();
+        let items = [vec![newer; 5], announced].concat();
+        let agent = crowded["engine"]["providerID"].as_str().unwrap().to_owned();
+        crate::notices::tests::put(&mut crowded, &agent, &items);
         let text = screen(crowded, 140, 40, NOW);
         assert!(text.contains("Claude announced a reset"), "{text}");
     }

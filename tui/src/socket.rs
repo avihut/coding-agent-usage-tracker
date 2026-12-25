@@ -76,11 +76,7 @@ pub fn dismiss_notice(socket_path: Option<&Path>, id: &str) -> Option<Reply> {
     )
 }
 
-pub fn dismiss_all_notices(socket_path: Option<&Path>) -> Option<Reply> {
-    send(socket_path, &serde_json::json!({ "dismissAllNotices": {} }))
-}
-
-/// The pane drew these while they were pending. Seen is not dismissed: the
+/// Somebody was at the pane while it drew these. Seen is not dismissed: the
 /// dot stays, but an outage watched here ends with "Outage ended" rather
 /// than a full recount.
 pub fn mark_notices_seen(socket_path: Option<&Path>, ids: &[String]) -> Option<Reply> {

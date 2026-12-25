@@ -78,8 +78,8 @@ alert.
   place: `ongoing=false`, `endedAt` set, `seenWhileOngoing` remembers
   whether any face rendered it, `seenAt` reset so the epilogue is fresh
   news. SEEN ≠ DISMISSED: seen = a face rendered it while pending (panel
-  open, hover popover shown, TUI drawn); dismissed = the person's ×. The
-  indicator keys off dismissal; epilogue COPY keys off seen ("Outage ended
+  open, hover popover shown, drawn in a TUI somebody is at); dismissed = the
+  person's ×. The indicator keys off dismissal; epilogue COPY keys off seen ("Outage ended
   · lasted 2 hr" vs "Outage overnight"/"Outage while away" with the whole
   span — overnight = any part inside 22:00–08:00 local).
 - ALL COPY IS DECIDED ONCE in `NoticePhrasing` (Digests/NoticeCard.swift)
@@ -165,12 +165,12 @@ alert.
   it again and a dismissed one that comes back doesn't, also under an offer given
   another start; a second sign-in in the same home is told its own; and an offer
   that begins after the other's end is told even in the same words. SEEN DECIDES
-  NOTHING here, because a terminal left open sees everything: a row the app took
+  NOTHING here, because on screen isn't read: a row the app took
   off itself has no `seenAt` (`Notice.isWavedAway`), and told again it comes
   back. The dot is every loud notice's: it goes out with the dismissal or the
-  offer's end, not with the look. The TUI lists this row first, since its section
-  is capped at four, with the headline in quotes beside the title. The digest
-  has the key too (`NoticeCard.resetKey`), so whatever else tells an announced
+  offer's end, not with the look. The TUI lists this row with the resets, ahead of
+  everything else, since its section is capped at four, with the headline in
+  quotes beside the title. The digest has the key too (`NoticeCard.resetKey`), so whatever else tells an announced
   reset follows this row and needs no rule of its own ([DAEMON.md](DAEMON.md)).
   IDs: `promotion|<profile>|<start minute>`, so an extended offer isn't
   announced twice, and `promotionEnding|<profile>|<start>|<end minute>`, so an
@@ -241,13 +241,30 @@ alert.
   status host's `incidents.json` at start and wake only (600s floor), same
   host, spec §10 extended — not a new destination.
 - TUI: `NoticesCard` mirrored in tui/src/digest.rs (must decode the
-  golden); `layout::plan_with_status(area, status_rows, notice_rows, …)`
+  golden). ONE ANSWER, `notices::pending` (tui/src/notices.rs): Swift's
+  `pendingNotices()`, each notice with its agent. The section, the header's
+  count and dot, the strip's dot and `--status` all ask it. The digest's top
+  level is the FOCUSED agent's card alone: read directly, it showed nothing of a
+  Claude reset while Codex was in front (2026-12-25). Where several agents are
+  shown, a row's rail has its agent's color and its title starts with the
+  agent's name; with one, the rows are as they were.
+  `layout::plan_with_status(area, status_rows, notice_rows, …)`
   seats the section between banner and meters and yields it BEFORE the
-  banner when the meters would pay; rows list only notices that don't own
-  a surface (the ongoing outage stays the banner's); hits `Hit::Notice(id)`
-  (focus target) + `Hit::NoticeDismiss(id)` on the × cell; keys `n` (cursor
-  to the section), `x` (dismiss focused), `X` (dismiss all); drawn notices
-  are marked seen once per run over the socket.
+  banner when the meters would pay, a row at a time and then whole; the focused
+  agent's ongoing outage stays the banner's, another agent's has a row.
+  A RESET IS NEVER DROPPED WITHOUT A WORD: whatever is about a reset comes
+  first (`Pending::listed`), the one that ends soonest at the top as far as the
+  digest says when (in the notice's id), and what doesn't fit is counted on the
+  last row ("+3 more · agent-usage notices"). The header's count is always the
+  whole number (an offline engine's header has only the dot). In a narrow column
+  the time goes before the title is cut.
+  Hits `Hit::Notice(id)` (focus target) + `Hit::NoticeDismiss(id)` on the ×
+  cell; keys `n` (cursor to the section), `x` (dismiss focused), `X`: dismisses
+  the rows on screen, by id, and says how many are still pending. Never
+  `dismissAllNotices`, which also takes what this pane had no room for.
+  Notices on screen are marked seen once per run over the socket, but only when
+  somebody then presses a key or uses the mouse in the pane: one left open for
+  days would call every outage watched that nobody saw.
 - CLI: `usage-cli notices` (table kind/when/title/state/id; `--raw` swaps
   the phrase for the ISO instant; fields `count`/`indicator`/`items`;
   `--json` the card; `--check` exits 23 while anything is pending; absent

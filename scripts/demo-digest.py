@@ -675,6 +675,8 @@ def focus(state, section):
             state[key] = copy.deepcopy(section[key])
         else:
             state.pop(key, None)
+    state["notices"] = copy.deepcopy(next(
+        h["notices"] for h in state["harnesses"] if h["id"] == section["providerID"]))
     state["focusedProfile"] = section["id"]
 
 

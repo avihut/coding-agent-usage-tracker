@@ -505,6 +505,11 @@ pub struct App {
     /// which of focus/hover wins `hover_hit` when both exist.
     pub keyboard_mode: bool,
     pub hits: HitMap,
+    /// The notices on screen since the last draw, by id: what `X` takes and
+    /// what counts as seen.
+    pub drawn_notices: Vec<String>,
+    /// The last `X`, or its answer.
+    pub dismissed_at: Option<Instant>,
 }
 
 impl App {
@@ -539,6 +544,8 @@ impl App {
             focus_hit: None,
             keyboard_mode: false,
             hits: HitMap::default(),
+            drawn_notices: Vec::new(),
+            dismissed_at: None,
         };
         app.reload();
         app
@@ -649,7 +656,11 @@ impl App {
         let switched = before.is_some() && before != state.focused_profile;
         self.digest = Some(state);
         self.decode_error = None;
-        self.notice = None;
+        // Each dismissal brings a digest at once: the answer to `X` outlasts it.
+        let is_answer = |at: Instant| at.elapsed() < std::time::Duration::from_secs(5);
+        if !self.dismissed_at.is_some_and(is_answer) {
+            self.notice = None;
+        }
         if switched {
             self.surface = Surface::Dashboard;
             self.scrub = None;
@@ -1365,5 +1376,19 @@ mod tests {
         old.engine.stale = true;
         assert_eq!(app_with(old).freshness(now), Freshness::Stale);
         assert_eq!(app_with(digest).freshness(now), Freshness::Live);
+    }
+
+    /// Dismissing changes the digest at once, and the pane still says what
+    /// `X` did.
+    #[test]
+    fn the_answer_to_dismissing_outlasts_the_next_digest() {
+        let mut app = app_with(golden_digest());
+        app.notice = Some("dismissed 3, 3 still pending".into());
+        app.dismissed_at = Some(Instant::now());
+        app.adopt(golden_digest());
+        assert!(app.notice.is_some());
+        app.dismissed_at = Instant::now().checked_sub(std::time::Duration::from_secs(5));
+        app.adopt(golden_digest());
+        assert!(app.notice.is_none());
     }
 }

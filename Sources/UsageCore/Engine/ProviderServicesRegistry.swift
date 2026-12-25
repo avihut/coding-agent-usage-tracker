@@ -92,7 +92,7 @@ public final class ProviderServicesRegistry {
         return all[routed.providerID]?.notices.mutate { $0.dismiss(id: routed.id) } ?? false
     }
 
-    public func dismissAll() {
-        for services in all.values { services.notices.mutate { $0.dismissAll() } }
+    public func dismissAll(of providerIDs: [String]) {
+        for id in providerIDs { all[id]?.notices.mutate { $0.dismissAll() } }
     }
 }

@@ -29,7 +29,7 @@ dormant, harness shown — and the footer calls a switch done only when the
 digest shows it.
 
 `usage-tui --digest <file>` reads that file and talks to NO engine: no
-command (refresh, pace, focus, dismiss, the automatic "seen" marks) unless
+command (refresh, pace, focus, dismiss, the "seen" marks) unless
 `--socket` names a socket too, and never `usaged ensure` either way; a key
 that would send one says "no engine — this pane reads a --digest file". A demo
 digest that aged past the heartbeat horizon used to read as offline and
@@ -45,7 +45,10 @@ Consumption reads every agent at once, as the panel's Activity section
 does: TODAY, the model table and the activity chart total all the
 accounts on the strip (the digest's `allAgents` section), and `u`
 switches to the focused account and back. The header always shows the
-focused account's limits — limits never add up. Under the
+focused account's limits — limits never add up. NOTIFICATIONS are every
+shown agent's too, whoever is in focus, resets first; the last row counts
+what doesn't fit, and `X` dismisses only the rows on screen
+([NOTICES.md](NOTICES.md), "TUI"). Under the
 meters come the extra lines (`ui/extras.rs`): the saved resets, if a person turned
 them on ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
 why, or "checking…" and "next check 20:55" before the first answer). Where that doesn't fit beside their label, the label takes a line of its

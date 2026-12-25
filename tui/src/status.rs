@@ -4,6 +4,7 @@
 //! offline (a status bar must never flash an error).
 
 use crate::digest::{LiveState, Rgb};
+use crate::notices::pending;
 use crate::state::look;
 use std::path::Path;
 
@@ -100,11 +101,14 @@ pub fn render(digest_path: &Path) -> String {
             " stale"
         });
     }
-    // Pending notices: one dot cell and the count, only while the digest's
-    // indicator is lit (a lone ongoing outage lights nothing here either).
-    if let Some(card) = state.notices.as_ref().filter(|card| card.indicator) {
+    // Every shown agent's pending notices: one dot cell and the count, only
+    // while the digest's indicator is lit (a lone ongoing outage lights
+    // nothing here either).
+    let pending = pending(&state);
+    if pending.indicator {
         let dot = if look().ascii { "*" } else { "●" };
-        let count = card.items.iter().filter(|item| item.lights_dot()).count();
+        let loud = pending.items.iter().filter(|item| item.card.lights_dot());
+        let count = loud.count();
         out.push_str(&format!(" {dot}{count}"));
     }
     out
@@ -355,5 +359,22 @@ mod tests {
             })
             .collect();
         assert!(spent.len() >= cell_segments, "{spent:?}");
+    }
+
+    /// The dot and its number count every shown agent's, whoever is in
+    /// focus, and a hidden agent's never.
+    #[test]
+    fn the_dot_counts_every_shown_agents_notices() {
+        use crate::notices::tests::{codex_in_focus, put};
+        let file = std::env::temp_dir().join(format!("usage-line-{}.json", std::process::id()));
+        let line = |digest: &serde_json::Value| {
+            std::fs::write(&file, digest.to_string()).unwrap();
+            render(&file)
+        };
+        let mut digest = codex_in_focus();
+        assert!(line(&digest).ends_with(" ●1"), "{}", line(&digest));
+        put(&mut digest, "claude", &[]);
+        assert!(!line(&digest).contains('●'), "{}", line(&digest));
+        let _ = std::fs::remove_file(&file);
     }
 }
