@@ -279,6 +279,10 @@ lists the full catalog, including the AX verification pair
   Both scripts run it on all three programs, `dist.sh` on both processors'
   halves: it refuses a recorded SDK of another major version than the building
   one, and a `minos` that isn't Info.plist's `LSMinimumSystemVersion`.
+- THAT IT RUNS ON macOS 15 is CI's to prove: its `oldest-macos` job takes the
+  image `package-app` built and runs it there (`mise run test-app-runs --
+  <dmg>`): both tools answer, and the app draws its panel from an invented
+  digest. The pictures are kept with the run for a week.
 - A plain `swift build`, and the command line package (`package-cli.sh`),
   still record 15.0: the first is never launched as an app, the second draws
   no window.

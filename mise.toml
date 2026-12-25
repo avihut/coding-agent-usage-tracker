@@ -67,6 +67,10 @@ run = "scripts/verify-app.sh"
 description = "Install the app's image with Homebrew and by hand, upgrade, update and uninstall it (CI only: it replaces the running app and engine)"
 run = "scripts/test-app-package.sh"
 
+[tasks.test-app-runs]
+description = "Check that a built disk image's app and tools run on this macOS, and look at what the app draws (args: dmg [folder for the pictures]; CI's macOS 15 job)"
+run = "scripts/test-app-runs.sh"
+
 [tasks.notary-login]
 description = "Once per Mac: save the Apple notary login in the keychain, for package-app and publish (asks; run it yourself)"
 run = "scripts/notary-login.sh"
