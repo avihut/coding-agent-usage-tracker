@@ -94,6 +94,10 @@ public enum SavedResetsFailure: String, Codable, Sendable {
     case offline
     case signInExpired
     case unreadable
+    /// The time of a request couldn't be written down, so none is sent.
+    case notSaved
+    /// The agent's sessions are still being read, and they name the version.
+    case stillReading
 
     /// Answered with a no: it isn't asked again for a day.
     var stopsAsking: Bool { self == .refused || self == .tooOld }

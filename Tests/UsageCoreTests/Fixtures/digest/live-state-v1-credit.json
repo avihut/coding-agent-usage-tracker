@@ -57,6 +57,15 @@
     "paceMultiplier" : 1,
     "pid" : 909,
     "providerID" : "claude",
+    "savedResets" : {
+      "groups" : [
+
+      ],
+      "nextCheckAt" : "2026-12-24T20:55:00Z",
+      "owner" : "fedcba9876543210",
+      "state" : "waiting",
+      "waitCaption" : "next check 20:55"
+    },
     "serviceName" : "Claude",
     "stale" : false
   },
@@ -316,6 +325,15 @@
         "paceMultiplier" : 1,
         "pid" : 909,
         "providerID" : "claude",
+        "savedResets" : {
+          "groups" : [
+
+          ],
+          "nextCheckAt" : "2026-12-24T20:55:00Z",
+          "owner" : "fedcba9876543210",
+          "state" : "waiting",
+          "waitCaption" : "next check 20:55"
+        },
         "serviceName" : "Claude",
         "stale" : false
       },

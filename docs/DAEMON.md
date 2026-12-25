@@ -248,9 +248,15 @@ Contents, by section:
     person's to use and count. `notNow` is held back by the vendor and `notYet` hasn't
     started (`startsAt`): not counted, still theirs, and they still end. Those two
     carry `blockedCaption` ("can't be used right now").
+  - `waitCaption`, only in `waiting`: "checking…" while the app is asking, else "next
+    check 20:55" with `nextCheckAt`. Beside "checking…" that is the soonest the app
+    could try again, 180 s after it began: how long the word is to be believed if the
+    engine dies. Absent from older writers and when there is no time to name. A reader
+    says "not checked yet" then, once `nextCheckAt` has passed, and for a `known`
+    without groups whose `checkedAt` is a day old; never nothing.
   - `checkedAt`, the last clear answer, with `asOfCaption` once it is two hours old.
   - `problem`, exactly in `cantCheck`: `cause` (`refused` | `tooOld` | `noVersion` |
-    `offline` | `signInExpired` | `unreadable`), `since`, `nextTryAt` while a refusal
+    `offline` | `signInExpired` | `unreadable` | `notSaved` | `stillReading`), `since`, `nextTryAt` while a refusal
     lasts, and the words `caption`, `detail`, `shortReason`, `lastKnown`,
     `nextTryCaption`.
   - `owner`: opaque, another value after somebody else signed in. Never shown.

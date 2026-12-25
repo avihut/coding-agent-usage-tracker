@@ -62,6 +62,15 @@ struct LiveStateCreditTests {
             now: now, calendar: utc, locale: posix)
     }
 
+    /// Turned off and on again: no answer, and the hour isn't over.
+    private var waiting: SavedResetsStatus {
+        SavedResetsStatus(
+            SavedResetsInput(
+                words: ClaudeProvider().savedResets!.words, owner: "fedcba9876543210",
+                nextCheckAt: DigestQueryTests.iso("2026-12-24T20:55:00Z")),
+            now: now, calendar: utc, locale: posix)
+    }
+
     private func section(
         _ credit: PromoCredit?, promotions: [Promotion] = [], stale: Bool = false,
         state: DisplayState? = nil, resets: SavedResetsStatus? = nil, now: Date? = nil
@@ -108,7 +117,7 @@ struct LiveStateCreditTests {
                     notices: notices.pending, outages: []),
             ],
             sections: [
-                account("default", ".claude", order: 0, credit: nil),
+                account("default", ".claude", order: 0, credit: nil, resets: waiting),
                 account(
                     "ab12cd34", ".claude-work", order: 1, credit: credit, promotions: worded,
                     resets: saved),

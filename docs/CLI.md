@@ -267,7 +267,9 @@ Mac its view IS that account's, so 28 applies there too.
   prints what the engine found. "None" and "don't know" are different answers. A
   clear none prints "no saved resets" and `count` prints 0. When the list can't be
   checked the line says since when and why, with what was last known on the next,
-  and `count` and `--raw` print nothing (`null` under `--json`). Turned off, all of
+  and `count` and `--raw` print nothing (`null` under `--json`). Before the first
+  answer they do the same, and the line is "saved resets: checking…", "saved resets:
+  next check 20:55" or "saved resets: not checked yet". Turned off, all of
   it prints nothing. `count` leaves out what can't be used yet or for now. `--json`
   is the digest's whole `engine.savedResets`, `--raw` is kind, count, end and
   availability as TSV (`--header`, `--unix`). Takes `--account`. Always exit 0.

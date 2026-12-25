@@ -102,6 +102,48 @@ struct SavedResetsDigestTests {
         #expect(failed.problem?.lastKnown == nil && failed.problem?.nextTryAt == nil)
     }
 
+    private func waiting(
+        _ answer: SavedResetsLedger.Answer = .init(), asked: Date? = nil, next: Date? = nil
+    ) -> SavedResetsStatus {
+        SavedResetsStatus(
+            SavedResetsInput(
+                words: words, owner: "mark", answer: answer, askedSince: asked, nextCheckAt: next),
+            now: now, calendar: calendar(), locale: posix)
+    }
+
+    @Test("a wait is never blank: it is being asked, or when it will be, or not yet")
+    func waits() {
+        let checking = waiting(asked: now - 10, next: now + 60)
+        #expect(checking.waitLine(at: now) == "checking…" && checking.isShown(at: now))
+        // Nobody rewrites the digest of an engine that died meanwhile.
+        let again = now - 10 + TriggerGate.floor
+        #expect(checking.nextCheckAt == again)
+        #expect(checking.waitLine(at: again - 1) == "checking…" && checking.waitLine(at: again) == "not checked yet")
+        // Nor does one that hangs claim it for good.
+        #expect(waiting(asked: now - TriggerGate.floor, next: now + 3300).waitCaption == "next check 08:55")
+        let next = waiting(next: now + 3300)
+        #expect(next.waitLine(at: now) == "next check 08:55" && next.nextCheckAt == now + 3300)
+        // A time that has passed is no promise, whoever reads it.
+        #expect(next.waitLine(at: now + 3300) == "not checked yet")
+        #expect(waiting(next: now - 1) == SavedResetsStatus(state: .waiting, owner: "mark"))
+        // Another day, and a date once the day of the week would be ambiguous.
+        #expect(waiting(next: now + 23 * 3600).waitCaption == "next check Mon 07:00")
+        #expect(waiting(next: now + 8 * day).waitCaption == "next check Jan 18, 08:00")
+        // A writer from before the words.
+        let older = SavedResetsStatus(state: .waiting)
+        #expect(older.waitLine(at: now) == "not checked yet" && older.isShown(at: now))
+        // After days with the Mac off: in the digest from before, and in the
+        // first new one.
+        let friday = known([])
+        #expect(friday.waitLine(at: now) == nil && !friday.isShown(at: now))
+        #expect(friday.waitLine(at: now + 3 * day) == "not checked yet" && friday.isShown(at: now + 3 * day))
+        #expect(waiting(.init(checkedAt: now - 3 * day), asked: now).waitLine(at: now) == "checking…")
+        // Nothing else says it.
+        #expect(known([reset(.weekly)]).waitLine(at: now) == nil)
+        #expect(SavedResetsStatus(state: .off).waitLine(at: now) == nil)
+        #expect(status(.init(failingSince: now, failure: .offline)).waitLine(at: now) == nil)
+    }
+
     @Test("a failure is told once the last answer is a day old, with what was known")
     func patience() {
         let answer = SavedResetsLedger.Answer(
@@ -137,13 +179,17 @@ struct SavedResetsDigestTests {
         // A digest nobody rewrote.
         #expect(status(answer).groups(at: now + 3600).map(\.kind) == ["session"])
         #expect(status(answer).groups(at: now + 6 * day).isEmpty)
-        #expect(!status(answer).isShown(at: now + 6 * day))
+        // All over, and nobody has looked since: that isn't "none".
+        #expect(status(answer).waitLine(at: now + 6 * day) == "not checked yet")
+        let brief = status(.init(resets: [reset(.weekly, in: 0.01)], checkedAt: now))
+        #expect(!brief.isShown(at: now + 3600))
     }
 
     @Test("every cause has its sentence and its short form")
     func reasons() {
         for cause in [
             SavedResetsFailure.refused, .tooOld, .noVersion, .offline, .signInExpired, .unreadable,
+            .notSaved, .stillReading,
         ] {
             let problem = status(.init(failingSince: now, failure: cause)).problem
             #expect(problem?.cause == cause.rawValue)
@@ -197,7 +243,9 @@ struct SavedResetsDigestTests {
 
         let died = SavedResetsStatus(state: .known, checkedAt: now - 2 * day)
         #expect(try run(["resets", "count"], died).stdout == "")
-        #expect(try run(["resets"], died).stdout == "saved resets not checked yet")
+        #expect(try run(["resets"], died).stdout == "saved resets: not checked yet")
+        #expect(try run(["resets"], waiting(asked: now)).stdout == "saved resets: checking…")
+        #expect(try run(["resets"], waiting(next: now + 3300)).stdout == "saved resets: next check 08:55")
 
         let failed = status(
             .init(resets: [reset(.weekly, 2)], checkedAt: now - 3 * day, failingSince: now - 2 * day, failure: .refused))
@@ -322,5 +370,25 @@ struct SavedResetsDigestTests {
         let told = SavedResetsLedger.Answer(resets: [reset(.weekly)], checkedAt: now + 60, newAt: now + 60)
         NoticeDetector.compare(announcedWith: told, isStuck: true, now: now + 5 * day, into: &ledger)
         #expect(ledger.pending.first?.listVerdict == "listed")
+    }
+
+    @Test("held back for an answer, told after two hours without one", arguments: [
+        SavedResetsFailure.notSaved, .stillReading,
+    ])
+    @MainActor func neverKept(failure: SavedResetsFailure) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "resets-kept-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let asked = SavedResetsLedger(directory: folder, now: now)
+        var ledger = announced(at: now)
+        let compare = { (later: TimeInterval) in
+            asked.fail(failure, for: "mark", at: now + later)
+            NoticeDetector.compare(
+                announcedWith: asked.answers["mark"], isStuck: asked.isStuck("mark", at: now + later),
+                now: now + later, into: &ledger)
+            return ledger.pending.first?.listVerdict
+        }
+        #expect(compare(0) == "asking" && compare(3600) == "asking")
+        #expect(compare(7200) == nil)
+        #expect(try card(ledger).resetKey != nil && card(ledger).quiet == nil)
     }
 }

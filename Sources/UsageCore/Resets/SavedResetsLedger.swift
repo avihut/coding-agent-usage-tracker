@@ -53,6 +53,8 @@ public final class SavedResetsLedger {
     /// `breakAfter` without one begins a new run: a failure from before the
     /// Mac was closed on Friday says nothing about Monday.
     private var failing: [String: (since: Date, last: Date)] = [:]
+    /// Whose request is out right now.
+    private(set) var asking: Set<String> = []
 
     init(directory: URL, now: Date = Date()) {
         timesURL = directory.appending(path: "resets-request.json")
@@ -75,11 +77,20 @@ public final class SavedResetsLedger {
     // MARK: - Asking
 
     func mayAsk(_ owner: String, at now: Date) -> Bool {
-        if let heldUntil, now < heldUntil { return false }
         followClock(owner, at: now)
-        guard let known = times[owner] else { return true }
-        if let paused = known.pausedUntil, now < paused { return false }
-        return now.timeIntervalSince(known.askedAt) >= Self.spacing
+        return soonest(owner, at: now).map { now >= $0 } ?? true
+    }
+
+    /// When the hour, a pause and unreadable times are all over; nil when
+    /// nothing holds the request back. For the digest too, so it changes
+    /// nothing, and reckons with a clock set back as `followClock` does.
+    func soonest(_ owner: String, at now: Date) -> Date? {
+        let known = times[owner]
+        let ahead = max(0, known?.askedAt.timeIntervalSince(now) ?? 0)
+        return [
+            heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
+            known?.pausedUntil.map { $0 - ahead },
+        ].compactMap(\.self).max()
     }
 
     /// Asked "in the future": the clock was set back. What is left of the hour
@@ -117,11 +128,15 @@ public final class SavedResetsLedger {
         times[owner] = Times(askedAt: now)
         guard save(times, to: timesURL) else {
             times = before
-            noteInVain(owner, at: now)
+            fail(.notSaved, for: owner, at: now)
             return false
         }
+        asking.insert(owner)
         return true
     }
+
+    /// The request that `begin` allowed is over, whatever came of it.
+    func finish(_ owner: String) { asking.remove(owner) }
 
     func land(_ outcome: SavedResetsOutcome, for owner: String, at now: Date) {
         rest(after: outcome, for: owner, at: now)

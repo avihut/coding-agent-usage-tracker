@@ -191,6 +191,31 @@ struct MeteringHostTests {
         })
     }
 
+    /// Two folders with one sign-in share the hour and the answer, so the one
+    /// that didn't ask must not wait for an hour that has nothing to bring.
+    @Test("saved resets: the other folder of the same sign-in shows the answer at once")
+    func savedResetsShared() async throws {
+        let fixture = try Fixture()
+        defer { fixture.tearDown() }
+        try Data(#"{"oauthAccount":{"accountUuid":"u-default","organizationUuid":"o","emailAddress":"p@example.com"}}"#.utf8)
+            .write(to: fixture.personal.identityFileURL)
+        fixture.enroll(fixture.personal)
+        let host = fixture.makeHost()
+        host.start()
+        defer { host.shutdown() }
+        let status = { (key: String) in host.engines[key]?.lastPublished?.engine.savedResets }
+        let other = fixture.personalID
+        #expect(await eventually { status("default") != nil && status(other) != nil })
+        for engine in host.engines.values { engine.allowSavedResets(for: "u-default|o") }
+        #expect(status(other)?.stateValue == .waiting)
+        let ledger = try #require(host.serviceRegistry["claude"]).savedResets
+        ledger.land(
+            .known([SavedReset(kind: .session, count: 1, endsAt: nil)]),
+            for: SavedResetsLedger.owner(of: "u-default|o"), at: Date())
+        host.engines["default"]?.endSavedResetsTurn()
+        #expect(status(other)?.stateValue == .known)
+    }
+
     /// Issue #24: an idle session off the shortlist for good still answers
     /// by id — and only from its own account's engine.
     @Test("the session verb answers any indexed session, from the named account's engine only")

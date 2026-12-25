@@ -3,12 +3,14 @@ import Foundation
 /// The account's saved limit resets (spec §10 amendment 2026-12-25): asked
 /// for only while a person's switch is on for whoever is signed in, right
 /// after this account's own ordinary request went well, and at most once an
-/// hour. Two requests in a row, then; the ordinary ones keep their rhythm.
+/// hour. Two requests in a row, then; the ordinary ones keep their rhythm,
+/// except while the first answer is owed (`UsageEngine+SavedResetsWait`).
 extension UsageEngine {
     /// The host passes on the person's switch for this folder.
-    func allowSavedResets(for identityKey: String?) {
+    func allowSavedResets(for identityKey: String?, now: Date = Date()) {
         guard provider.savedResets != nil, savedResetsAllowed != identityKey else { return }
         savedResetsAllowed = identityKey
+        if identityKey != nil { startWaitingForSavedResets(now: now) }
         noteSavedResets(now: Date())
         publishNow()
     }
@@ -33,11 +35,14 @@ extension UsageEngine {
     /// What the digest says about them; nil for a provider that can't list any.
     func savedResetsStatus(now: Date) -> SavedResetsStatus? {
         provider.savedResets.map { source in
-            let owner = savedResetsOwner
+            let owner = savedResetsOwner, ledger = services.savedResets
+            let soonest = owner.flatMap { ledger.soonest($0, at: now) }
             return SavedResetsStatus(
                 SavedResetsInput(
                     words: source.words, owner: owner, answer: savedResetsAnswer ?? .init(),
-                    times: owner.flatMap { services.savedResets.times[$0] }),
+                    times: owner.flatMap { ledger.times[$0] },
+                    askedSince: owner.flatMap { savedResetsAskedSince($0, at: now) },
+                    nextCheckAt: nextRefreshAt.map { max($0, soonest ?? $0) }),
                 now: now)
         }
     }
@@ -45,14 +50,18 @@ extension UsageEngine {
     /// `state` is how the ordinary request just went. Anything but fresh
     /// limits means no request here either.
     func askForSavedResets(after state: DisplayState) async {
-        guard !service.offline, let source = provider.savedResets, let owner = savedResetsOwner
-        else { return }
+        guard let source = provider.savedResets, let owner = savedResetsOwner else { return }
         let ledger = services.savedResets
         let now = Date()
         let before = (ledger.answers[owner], ledger.times[owner])
         ledger.noteOrdinary(state.error, for: owner, at: now)
+        if case .live = state, !sessionsIndexed, ledger.mayAsk(owner, at: now) {
+            holdSavedResets(for: owner, at: now)
+        }
         // Before the first scan "no version" would only mean "not looked yet".
-        if case .live(let snapshot) = state, sessionsIndexed, ledger.mayAsk(owner, at: now) {
+        // One still out from before the Mac slept is as old as the night.
+        if case .live(let snapshot) = state, sessionsIndexed, ledger.mayAsk(owner, at: now),
+           !ledger.asking.contains(owner) {
             if let version = source.agentVersion(in: sessions, now: now) {
                 willAskForSavedResets?()
                 // Read again: somebody else may have signed in a moment ago,
@@ -64,6 +73,7 @@ extension UsageEngine {
                 else { return }
                 countRequest(at: now)
                 let outcome = await service.savedResets(from: source, version: version, isTheirs: isTheirs)
+                ledger.finish(owner)
                 // Not sent, or another host may hold the files now.
                 guard let outcome, !isShutDown else { return }
                 // Turned off meanwhile, or somebody else signed in: nothing of

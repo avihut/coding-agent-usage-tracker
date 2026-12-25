@@ -33,10 +33,23 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
     /// Whose resets these are: another value after somebody else signed in.
     /// Opaque, never shown; absent in `off`.
     public let owner: String?
+    /// Only in `waiting`: when the app asks next. While it is asking, the
+    /// soonest it could try again, which is how long "checking…" is to be
+    /// believed: an engine that died can't take it back.
+    public let nextCheckAt: Date?
+    /// Only in `waiting`: "checking…" while the app is asking, else
+    /// "next check 20:55". A face reads `waitLine(at:)`.
+    public let waitCaption: String?
+
+    static let checking = "checking…"
+    /// What a face says when it can't tell more: a writer from before
+    /// `waitCaption`, or a digest nobody has rewritten for a while.
+    public static let notChecked = "not checked yet"
 
     public init(
         state: State, groups: [SavedResetGroup] = [], checkedAt: Date? = nil,
-        asOfCaption: String? = nil, problem: SavedResetsProblem? = nil, owner: String? = nil
+        asOfCaption: String? = nil, problem: SavedResetsProblem? = nil, owner: String? = nil,
+        nextCheckAt: Date? = nil, waitCaption: String? = nil
     ) {
         self.state = state.rawValue
         self.groups = groups
@@ -44,6 +57,8 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
         self.asOfCaption = asOfCaption
         self.problem = problem
         self.owner = owner
+        self.nextCheckAt = nextCheckAt
+        self.waitCaption = waitCaption
     }
 
     public var stateValue: State? { State(rawValue: state) }
@@ -60,9 +75,22 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
             && (!groups(at: now).isEmpty || checkedAt.map { Self.isFresh($0, at: now) } ?? false)
     }
 
+    /// The words beside "Saved resets" while there is no answer to go by; nil
+    /// in every other state. Never blank, which would look like "none", and
+    /// never a time that has passed.
+    public func waitLine(at now: Date) -> String? {
+        switch stateValue {
+        case .waiting where nextCheckAt.map { $0 > now } ?? true: waitCaption ?? Self.notChecked
+        case .waiting: Self.notChecked
+        case .known: groups(at: now).isEmpty && !isKnown(at: now) ? Self.notChecked : nil
+        case .off, .cantCheck, nil: nil
+        }
+    }
+
     /// Whether a face has anything to say under the limits.
     public func isShown(at now: Date) -> Bool {
-        stateValue == .cantCheck || (stateValue == .known && !groups(at: now).isEmpty)
+        stateValue == .cantCheck || waitLine(at: now) != nil
+            || (stateValue == .known && !groups(at: now).isEmpty)
     }
 }
 
@@ -103,7 +131,7 @@ public struct SavedResetGroup: Codable, Sendable, Equatable {
 /// Why the list can't be checked.
 public struct SavedResetsProblem: Codable, Sendable, Equatable {
     /// `SavedResetsFailure`: "refused" | "tooOld" | "noVersion" | "offline" |
-    /// "signInExpired" | "unreadable".
+    /// "signInExpired" | "unreadable" | "notSaved" | "stillReading".
     public let cause: String
     /// The first failure since the last clear answer.
     public let since: Date
@@ -129,6 +157,10 @@ struct SavedResetsInput {
     let owner: String?
     var answer = SavedResetsLedger.Answer()
     var times: SavedResetsLedger.Times?
+    /// Since when the app is asking; nil when it isn't, and then `nextCheckAt`
+    /// says when it will.
+    var askedSince: Date?
+    var nextCheckAt: Date?
 }
 
 extension SavedResetsStatus {
@@ -156,14 +188,16 @@ extension SavedResetsStatus {
             UsageFormatting.updatedStamp(
                 date, now: now, calendar: calendar, timeZone: calendar.timeZone, locale: locale)
         }
+        // With the date once the day of the week would be ambiguous.
+        let upcoming = { (date: Date) in
+            date.timeIntervalSince(now) < 6 * 86400
+                ? stamp(date)
+                : UsageFormatting.promotionEnd(date, timeZone: calendar.timeZone, locale: locale)
+        }
         let isFresh = answer.checkedAt.map { Self.isFresh($0, at: now) } ?? false
         if !isFresh, let failure = answer.failure, let since = answer.failingSince {
             let next = input.times.flatMap { $0.pausedUntil }.flatMap { $0 > now ? $0 : nil }
-            let nextCaption = next.map {
-                "next try " + ($0.timeIntervalSince(now) < 6 * 86400
-                    ? stamp($0)
-                    : UsageFormatting.promotionEnd($0, timeZone: calendar.timeZone, locale: locale))
-            }
+            let nextCaption = next.map { "next try \(upcoming($0))" }
             let reason = input.words.reason(failure)
             self.init(
                 state: .cantCheck, groups: groups, checkedAt: answer.checkedAt,
@@ -184,7 +218,12 @@ extension SavedResetsStatus {
         // Nobody has asked since: what was there still ends when it ends, but
         // an old "none" may be wrong by now.
         guard let checkedAt = answer.checkedAt, isFresh || !groups.isEmpty else {
-            self.init(state: .waiting, owner: owner)
+            let ahead = { (date: Date) in date > now ? date : nil }
+            let again = input.askedSince.flatMap { ahead($0 + TriggerGate.floor) }
+            let next = again ?? input.nextCheckAt.flatMap(ahead)
+            self.init(
+                state: .waiting, owner: owner, nextCheckAt: next,
+                waitCaption: again != nil ? Self.checking : next.map { "next check \(upcoming($0))" })
             return
         }
         self.init(
