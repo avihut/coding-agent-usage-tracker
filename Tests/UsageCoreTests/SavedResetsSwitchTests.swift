@@ -200,6 +200,12 @@ struct SavedResetsSwitchTests {
         #expect(ledger.mayAsk(a, from: now + 60, at: now + 60) && ledger.mayAsk(b, from: from, at: from))
         seconds += wait - 60
         #expect(ledger.mayAsk(a, from: from, at: from))
+        // The settings were lost and it was shown again: ten minutes of its own.
+        let again = from + 86400 + wait
+        ledger.noteReading(a, until: again, at: from + 86400)
+        #expect(!ledger.mayAsk(a, from: again, at: again))
+        seconds += wait
+        #expect(ledger.mayAsk(a, from: again, at: again))
     }
 
     @Test("a clock that falls back and is put right again: still ten minutes")

@@ -89,8 +89,8 @@ public final class SavedResetsLedger {
     /// The switch says that this sign-in's wait ends at `from`. A date that
     /// moved with the Mac's clock is still the same wait.
     func noteReading(_ owner: String, until from: Date, at now: Date) {
-        if reading[owner] == nil { reading[owner] = (from, steady() + from.timeIntervalSince(now)) }
-        reading[owner]?.from = from
+        let running = reading[owner].flatMap { $0.until > steady() ? $0.until : nil }
+        reading[owner] = (from, running ?? steady() + from.timeIntervalSince(now))
     }
 
     /// `from`, or later if the Mac's clock was put forward since. Another date
