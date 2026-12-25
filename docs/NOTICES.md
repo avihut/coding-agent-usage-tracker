@@ -305,14 +305,19 @@ alert.
   somebody then presses a key or uses the mouse in the pane: one left open for
   days would call every outage watched that nobody saw. THE ONE ABOUT SAVED
   RESETS IS NO ROW (`Pending::listed` leaves it out): it has its own place, `o` and
-  `x` (above), so `X` and the ordinary "seen" never reach it. Until it was shown it
+  `x` (above), so `X` and the ordinary "seen" never reach it. AS LONG AS IT SAYS "x OK",
+  `x` IS OK AND TAKES NO ROW, wherever the pointer or the cursor rests (2026-12-26):
+  whoever read it and pressed `x` would lose a reset that ends soon, unseen.
+  A click on a row's own × still takes that row. After `x` or `o` the rows move up under
+  a pointer that rests, so `x` takes one again only once the pointer or the cursor has
+  moved with the notice gone (`App::x_needs_aim`). Until it was shown it
   lights the dot, and a dot alone says nothing, so the count has it too
   (`Pending::count`), beside a chart in an offline engine's header too. A chart never
   has the notice itself, alone in the pane or beside the dashboard: no key counts there.
   Until it is answered `n` goes back to it, but once it was shown the rows beside a chart
-  go first. The cursor stays off the rows then, or an `x` meant for the notice would take
-  one; the next `n` goes to them. The pane is drawn twice, and the two seconds start when
-  the second frame is written.
+  go first. The cursor stays off the rows then; the next `n` goes to them, and the footer
+  says whose `x` is. The pane is drawn twice, and the two seconds start when the second
+  frame is written.
 - CLI: `usage-cli notices` (table kind/when/title/state/id; `--raw` swaps
   the phrase for the ISO instant; fields `count`/`indicator`/`items`;
   `--json` the card; `--check` exits 23 while anything is pending; absent

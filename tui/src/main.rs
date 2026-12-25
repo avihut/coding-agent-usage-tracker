@@ -322,15 +322,7 @@ fn run(
                 handle_key(app, key.code, &reply_tx);
             }
             Event::Mouse(mouse) => match mouse.kind {
-                MouseEventKind::Moved => {
-                    app.pointer = Some((mouse.column, mouse.row));
-                    let was_keyboard = app.keyboard_mode;
-                    app.keyboard_mode = false;
-                    // Repaint only when the hover target actually changed —
-                    // waving the mouse over dead space costs nothing.
-                    let target = app.hits.at(mouse.column, mouse.row).cloned();
-                    redraw = was_keyboard || target != app.hover_hit;
-                }
+                MouseEventKind::Moved => redraw = point(app, mouse.column, mouse.row),
                 MouseEventKind::Down(MouseButton::Left) => {
                     let hit = app.hits.at(mouse.column, mouse.row).cloned();
                     if let Some(hit) = hit {
@@ -352,6 +344,17 @@ fn run(
     Ok(())
 }
 
+/// The mouse moved. Repaint only when the hover target actually changed —
+/// waving it over dead space costs nothing.
+fn point(app: &mut App, column: u16, row: u16) -> bool {
+    app.pointer = Some((column, row));
+    app.aimed();
+    let was_keyboard = app.keyboard_mode;
+    app.keyboard_mode = false;
+    let target = app.hits.at(column, row).cloned();
+    was_keyboard || target != app.hover_hit
+}
+
 /// Draws the pane. After `n` on a chart that filled it, twice: only the
 /// dashboard on screen says which row is the first, if it has room for one.
 fn draw<B: Backend>(
@@ -361,8 +364,8 @@ fn draw<B: Backend>(
 ) -> Result<(), B::Error> {
     draw_frame(terminal, app, &clock)?;
     if std::mem::take(&mut app.to_first_notice) {
-        // The one at the top is the first, and no row gets the cursor: an `x`
-        // meant for the notice would take it away.
+        // The one at the top is the first, and `x` is for it: no row gets the
+        // cursor.
         if app.resets_drawn.is_some() {
             app.notice = Some(AT_THE_TOP.into());
         } else {
@@ -507,11 +510,13 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
         }
         KeyCode::Char('n') => first_notice(app),
         KeyCode::Char('o') if app.resets_drawn.is_some() => resets_off(app, reply_tx),
+        // As long as the notice says "x OK", that is what `x` does, wherever
+        // the pointer or the cursor rests.
+        KeyCode::Char('x') if app.resets_drawn.is_some() => resets_ok(app, reply_tx),
         KeyCode::Char('x') => match app.hover_hit.clone() {
-            Some(Hit::Notice(id)) | Some(Hit::NoticeDismiss(id)) => {
+            Some(Hit::Notice(id) | Hit::NoticeDismiss(id)) if !app.x_needs_aim => {
                 dismiss_notice(app, id, reply_tx)
             }
-            _ if app.resets_drawn.is_some() => resets_ok(app, reply_tx),
             _ => app.notice = Some("focus a notification first (n)".into()),
         },
         KeyCode::Char('X') => dismiss_drawn(app, reply_tx),
@@ -554,6 +559,7 @@ fn focus_move(app: &mut App, dx: i32, dy: i32) {
     let origin = app.focus_hit.as_ref().and_then(|hit| app.hits.rect_of(hit));
     if let Some(next) = app.hits.spatial_next(origin, dx, dy) {
         app.focus_hit = Some(next);
+        app.aimed();
     }
 }
 
@@ -756,6 +762,11 @@ fn first_notice(app: &mut App) {
     if let Some(first) = app.hits.find(|hit| matches!(hit, Hit::Notice(_))) {
         app.keyboard_mode = true;
         app.focus_hit = Some(first);
+        app.aimed();
+        // The row is chosen, and `x` is still the notice's.
+        if app.resets_drawn.is_some() {
+            app.notice = Some(AT_THE_TOP.into());
+        }
     } else {
         app.notice = Some(none_drawn(app));
     }
@@ -791,6 +802,7 @@ fn resets_off(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
     let Some(drawn) = app.resets_drawn.clone() else {
         return;
     };
+    app.x_needs_aim = true;
     app.pending_shown.clear();
     app.notice = Some("turning off…".into());
     let socket_path = app.socket_path.clone();
@@ -835,6 +847,7 @@ fn resets_ok(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
         app.notice = Some(why.into());
         return;
     }
+    app.x_needs_aim = true;
     // Sent here instead: it can't be dismissed before it was shown.
     let shown = std::mem::take(&mut app.pending_shown);
     let socket_path = app.socket_path.clone();
@@ -1208,14 +1221,140 @@ mod tests {
         serde_json::json!({ "dismissNotice": { "id": id } })
     }
 
-    /// `x` and `X` on the rows never answer it, its `x` never takes a row, and
-    /// the ordinary "seen" leaves it out.
+    const ROWS: [&str; 2] = [
+        "resetEnding|default|r0|29680000|24h",
+        "resetEnding|default|r1|29680001|24h",
+    ];
+
+    /// The mouse goes to where this is on the screen.
+    fn point_at(app: &mut App, hit: &Hit) {
+        let rect = app.hits.rect_of(hit).expect("on screen");
+        point(app, rect.x, rect.y);
+        assert_eq!(app.hits.at(rect.x, rect.y), Some(hit));
+        redraw(app);
+        assert_eq!(app.hover_hit.as_ref(), Some(hit));
+    }
+
+    /// Every way to be on the first row: the mouse on it, the mouse on its
+    /// own ×, and the cursor.
+    const ON_A_ROW: [fn(&mut App); 3] = [
+        |app| point_at(app, &Hit::Notice(ROWS[0].into())),
+        |app| point_at(app, &Hit::NoticeDismiss(ROWS[0].into())),
+        |app| {
+            handle_key(app, KeyCode::Char('n'), &mpsc::channel().0);
+            redraw(app);
+            assert_eq!(app.hover_hit, Some(Hit::Notice(ROWS[0].into())));
+        },
+    ];
+
+    fn ok_to_saved_resets() -> [serde_json::Value; 2] {
+        let shown = serde_json::json!({ "noticesShown": { "ids": ["savedResetsOn|a"] } });
+        [shown, dismissed("savedResetsOn|a")]
+    }
+
+    /// Whoever reads "x OK" and presses it gets that, and never loses the
+    /// reset under the pointer. Before there was time to read, nothing goes.
+    #[test]
+    fn x_is_ok_wherever_the_pointer_rests() {
+        let (tx, _rx) = mpsc::channel();
+        for go in ON_A_ROW {
+            let sent = asked(&unshown_beside(2), |app| {
+                go(app);
+                let drawn = app.resets_drawn.as_mut().unwrap();
+                let long_ago = std::mem::replace(&mut drawn.since, OffsetDateTime::now_utc());
+                handle_key(app, KeyCode::Char('x'), &tx);
+                let said = app.notice.as_deref();
+                assert_eq!(said, Some("read the notice first, then x"));
+                app.resets_drawn.as_mut().unwrap().since = long_ago;
+                handle_key(app, KeyCode::Char('x'), &tx);
+            });
+            assert_eq!(sent, ok_to_saved_resets());
+        }
+        // After `n` the pane says so too, and only the row's own × takes it.
+        let sent = asked(&unshown_beside(2), |app| {
+            ON_A_ROW[2](app);
+            assert_eq!(app.notice.as_deref(), Some(AT_THE_TOP));
+            activate(app, Hit::NoticeDismiss(ROWS[0].into()));
+            let clicked = app.pending_dismiss.take().unwrap();
+            dismiss_notice(app, clicked, &tx);
+        });
+        assert_eq!(sent, [dismissed(ROWS[0])]);
+    }
+
+    /// The engine takes a moment, and then the rows move up under a pointer
+    /// that rests: pressed again, `x` takes none until something moved.
+    #[test]
+    fn a_second_x_after_the_answer_takes_no_row() {
+        let off = serde_json::json!({ "savedResetsOff": { "owner": "a" } });
+        for (key, answer) in [('x', ok_to_saved_resets().to_vec()), ('o', vec![off])] {
+            for go in ON_A_ROW {
+                let (tx, rx) = mpsc::channel();
+                let sent = asked(&unshown_beside(2), |app| {
+                    handle_key(app, KeyCode::Char(key), &tx);
+                    rx.recv().unwrap();
+                    // While it is still there a move changes nothing.
+                    go(app);
+                    let mut rows = six_resets();
+                    let two = rows["harnesses"][0]["notices"]["items"].take();
+                    let two = &two.as_array().unwrap()[..2];
+                    notices::tests::put(&mut rows, "claude", two);
+                    app.digest = Some(notices::tests::state(&rows));
+                    redraw(app);
+                    assert!(app.resets_drawn.is_none());
+                    let row = app.hits.rect_of(&Hit::Notice(ROWS[0].into())).unwrap();
+                    app.pointer = Some((row.x, row.y));
+                    redraw(app);
+                    assert!(matches!(app.hover_hit, Some(Hit::Notice(_))));
+                    for _ in 0..2 {
+                        handle_key(app, KeyCode::Char('x'), &tx);
+                        let said = app.notice.as_deref();
+                        assert_eq!(said, Some("focus a notification first (n)"));
+                    }
+                    go(app);
+                    handle_key(app, KeyCode::Char('x'), &tx);
+                });
+                let (last, first) = sent.split_last().unwrap();
+                assert_eq!((first, last), (&answer[..], &dismissed(ROWS[0])));
+            }
+        }
+    }
+
+    /// Where "x OK" is not on the screen, `x` takes the row as ever.
+    #[test]
+    fn x_takes_a_row_where_the_notice_has_no_room() {
+        let (tx, _rx) = mpsc::channel();
+        let on_the_row = |app: &mut App, width, height| {
+            let row = app.hits.rect_of(&Hit::Notice(ROWS[0].into())).unwrap();
+            point(app, row.x, row.y);
+            draw_in(app, width, height);
+            handle_key(app, KeyCode::Char('x'), &tx);
+        };
+        let sent = asked(&unshown_beside(2), |app| {
+            let has_one_line = |height: &u16| {
+                let all = draw_in(app, 100, *height).join(" ");
+                app.resets_drawn.is_none()
+                    && !app.drawn_notices.is_empty()
+                    && all.contains("saved resets not asked yet")
+            };
+            let height = (10..50).rev().find(has_one_line).expect("a small window");
+            on_the_row(app, 100, height);
+        });
+        assert_eq!(sent, [dismissed(ROWS[0])]);
+        let sent = asked(&unshown_beside(2), |app| {
+            app.open_meter(0);
+            draw_in(app, 160, 40);
+            on_the_row(app, 160, 40);
+        });
+        assert_eq!(sent, [dismissed(ROWS[0])]);
+    }
+
+    /// `X` on the rows never answers it, its `x` never takes a row, and the
+    /// ordinary "seen" leaves it out.
     #[test]
     fn rows_and_the_notice_on_saved_resets_are_answered_apart() {
         let (tx, rx) = mpsc::channel();
-        let rows = [0, 1].map(|n| format!("resetEnding|default|r{n}|{}|24h", 29_680_000 + n));
         let on_screen = |app: &App| {
-            assert_eq!(app.drawn_notices, rows);
+            assert_eq!(app.drawn_notices, ROWS);
             assert_eq!(app.resets_drawn.as_ref().unwrap().notices.len(), 1);
         };
         let digest = unshown_beside(2);
@@ -1224,7 +1363,7 @@ mod tests {
             on_screen(app);
             handle_key(app, KeyCode::Char('X'), &tx);
         });
-        assert_eq!(sent, [dismissed(&rows[0]), dismissed(&rows[1])]);
+        assert_eq!(sent, ROWS.map(dismissed));
         let Ok(Echo::Dismissed(said)) = rx.try_recv() else {
             panic!("no answer");
         };
@@ -1233,7 +1372,7 @@ mod tests {
         let sent = asked(&digest, |app| {
             mark_seen(app, &mut std::collections::HashSet::new());
         });
-        let seen = serde_json::json!({ "markNoticesSeen": { "ids": rows } });
+        let seen = serde_json::json!({ "markNoticesSeen": { "ids": ROWS } });
         assert_eq!(sent, [seen]);
 
         let sent = asked(&digest, |app| {
@@ -1242,11 +1381,10 @@ mod tests {
             on_screen(app);
             handle_key(app, KeyCode::Char('x'), &tx);
         });
-        assert_eq!(sent, [dismissed(&rows[0])]);
+        assert_eq!(sent, ok_to_saved_resets());
 
         let sent = asked(&digest, |app| handle_key(app, KeyCode::Char('x'), &tx));
-        let shown = serde_json::json!({ "noticesShown": { "ids": ["savedResetsOn|a"] } });
-        assert_eq!(sent, [shown, dismissed("savedResetsOn|a")]);
+        assert_eq!(sent, ok_to_saved_resets());
     }
 
     /// No chart has it, so there no key counts for it: it is only counted.

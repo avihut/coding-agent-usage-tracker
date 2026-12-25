@@ -511,6 +511,9 @@ pub struct App {
     pub resets_in_footer: Option<&'static str>,
     /// Notices a person was shown, waiting for the loop to tell the engine.
     pub pending_shown: Vec<String>,
+    /// The notice about saved resets was answered: an impatient second `x`
+    /// takes no row until the pointer or the cursor moved to one.
+    pub x_needs_aim: bool,
     /// The variables this pane was started with; empty in tests.
     pub environment: HashSet<String>,
     /// A header mark activated by click/enter, waiting for the same.
@@ -563,6 +566,12 @@ impl App {
             && !self.is_agents_shell()
     }
 
+    /// The pointer or the cursor moved. While the notice about saved resets
+    /// is there that proves nothing: the rows move up when it goes.
+    pub fn aimed(&mut self) {
+        self.x_needs_aim &= self.resets_drawn.is_some();
+    }
+
     /// The engine lists the variables beside a notice still to be shown.
     pub fn is_agents_shell(&self) -> bool {
         self.digest
@@ -589,6 +598,7 @@ impl App {
             resets_drawn: None,
             resets_in_footer: None,
             pending_shown: Vec::new(),
+            x_needs_aim: false,
             environment: HashSet::new(),
             pending_focus: None,
             focus_request: None,
