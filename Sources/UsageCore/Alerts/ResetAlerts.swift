@@ -13,17 +13,21 @@ public struct Alert: Sendable, Equatable {
     public let body: String
     /// Whose usage page a click opens.
     public let providerID: String
+    /// The account (`ProfileKey`) at which a click opens the panel instead.
+    public let account: String?
     /// Back in Notification Center, without a banner: it was told before.
     public let isQuiet: Bool
 
     public init(
-        id: String, title: String, subtitle: String, body: String, providerID: String, isQuiet: Bool = false
+        id: String, title: String, subtitle: String, body: String, providerID: String,
+        account: String? = nil, isQuiet: Bool = false
     ) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.body = body
         self.providerID = providerID
+        self.account = account
         self.isQuiet = isQuiet
     }
 }
@@ -90,10 +94,13 @@ public struct AlertAccount: Sendable, Equatable {
     /// word that it goes, which the digest's `off` isn't: that also stands for
     /// somebody else's sign-in.
     public let asksForSaved: Bool
+    /// The notice that they are on, while nobody was shown it.
+    public let unshown: UnshownNotice?
 
     public init(
         key: String, providerID: String, agentName: String, serviceName: String, name: String?,
-        announced: [Announcement]?, saved: SavedResetsStatus? = nil, asksForSaved: Bool = false
+        announced: [Announcement]?, saved: SavedResetsStatus? = nil, asksForSaved: Bool = false,
+        unshown: UnshownNotice? = nil
     ) {
         self.key = key
         self.providerID = providerID
@@ -103,6 +110,7 @@ public struct AlertAccount: Sendable, Equatable {
         self.announced = announced
         self.saved = saved
         self.asksForSaved = asksForSaved
+        self.unshown = unshown
     }
 
     var title: String { [agentName, name].compactMap(\.self).joined(separator: " · ") }
@@ -136,6 +144,10 @@ struct AlertMemory: Codable, Sendable, Equatable {
     /// Optional, or a file from before it couldn't be read and everything in
     /// it would be told again.
     var saved: [List]?
+    /// The sign-ins whose notice about saved resets had its alert
+    /// (`UnshownNoticeAlerts`). Once is enough, so they stay. Optional like
+    /// `saved`.
+    var toldUnshown: [String]?
 
     func told(_ key: String, account: String) -> Told? {
         announcements.first { $0.account == account && $0.key == key }

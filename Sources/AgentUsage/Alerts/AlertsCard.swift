@@ -50,9 +50,9 @@ struct AlertsCard: View {
                 }
             }
             // One way to the switches, beside the first line that needs it.
-            let toAccounts = watches.isEmpty ? nil : lines.first { $0.state != .on }?.state
-            ForEach(lines, id: \.state) { line in
-                if line.state == toAccounts {
+            let toAccounts = watches.isEmpty ? nil : lines.first { $0.state != .on }?.text
+            ForEach(lines, id: \.text) { line in
+                if line.text == toAccounts {
                     row(note(line.text)) { Button("Accounts…", action: onOpenAccounts) }
                 } else {
                     note(line.text)
@@ -71,7 +71,7 @@ struct AlertsCard: View {
             } else {
                 note(whenTold)
             }
-            if isSending, watches.contains(where: { $0.state != .off }) {
+            if isSending, watches.contains(where: { $0.state == .on || $0.state == .unread }) {
                 note("After you use a reset, a reminder can still come. \(app) takes it back at its next hourly check while it's open.")
             }
         }

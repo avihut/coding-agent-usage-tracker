@@ -29,6 +29,11 @@ extension AppDelegate {
             ("mixed-off", card(off, mixed)),
             ("one-account", card(on, one)),
             ("unread", card(on, [ResetWatch(name: nil, state: .unread)])),
+            ("unshown", card(on, [ResetWatch(name: nil, state: .unshown)])),
+            ("signed-out", card(on, [ResetWatch(
+                name: nil, state: .unread,
+                problem: "saved resets haven't been checked since 18:10. The sign-in ran out. Open Claude"
+                    + " Code to renew it. Until that changes, you may not hear of a new one.")])),
             ("no-account", card(on, [])),
             ("mixed-unread", card(on, mixed + [ResetWatch(name: "research", state: .unread)])),
         ]

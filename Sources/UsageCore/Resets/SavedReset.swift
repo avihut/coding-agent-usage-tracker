@@ -133,6 +133,9 @@ public struct SavedResetsWords: Sendable {
     /// is what a person has to have read before anything is asked.
     public let onTitle: String
     public let onText: String
+    /// The alert that leads to that notice, and never stands for it.
+    public let alertTitle: String
+    public let alertText: String
     /// What a person misses while it is off.
     public let withoutIt: String
     public let privacyLine: String
@@ -146,7 +149,7 @@ public struct SavedResetsWords: Sendable {
     public let reason: @Sendable (SavedResetsFailure) -> (sentence: String, short: String)
 
     public init(
-        consent: String, onTitle: String, onText: String, withoutIt: String, privacyLine: String, lookYourself: String,
+        consent: String, onTitle: String, onText: String, alertTitle: String, alertText: String, withoutIt: String, privacyLine: String, lookYourself: String,
         name: @escaping @Sendable (SavedReset.Kind, String?) -> String,
         effect: @escaping @Sendable (SavedReset.Kind, String?) -> String?,
         reason: @escaping @Sendable (SavedResetsFailure) -> (sentence: String, short: String)
@@ -154,6 +157,8 @@ public struct SavedResetsWords: Sendable {
         self.consent = consent
         self.onTitle = onTitle
         self.onText = onText
+        self.alertTitle = alertTitle
+        self.alertText = alertText
         self.withoutIt = withoutIt
         self.privacyLine = privacyLine
         self.lookYourself = lookYourself

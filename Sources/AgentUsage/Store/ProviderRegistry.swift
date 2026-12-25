@@ -57,7 +57,7 @@ final class ProviderRegistry {
 
     /// macOS alerts, for this process (ProviderRegistry+Alerts).
     @ObservationIgnored private(set) lazy var alerts = Self.makeAlertDesk(
-        bundleID: bundleID, isDemo: isDemo, onOpen: { [weak self] in self?.openUsagePage(ofHarness: $0) })
+        bundleID: bundleID, isDemo: isDemo, onOpen: { [weak self] in self?.follow(alertOf: $0, account: $1) })
 
     @ObservationIgnored private let lease: EngineLease
     @ObservationIgnored private var redetectTimer: Timer?

@@ -3,8 +3,9 @@ import Foundation
 /// The account's saved limit resets (spec §10 amendment 2026-12-25): asked
 /// for only while the switch is on for whoever is signed in, which it isn't
 /// before a person was shown the notice (`SavedResetsSwitch`), right after this
-/// account's own ordinary request went well, and at most once an hour. Two requests in a row, then; the ordinary ones keep their rhythm,
-/// except while the first answer is owed (`UsageEngine+SavedResetsWait`).
+/// account's own ordinary request went well, and at most once an hour. Two
+/// requests in a row, then; the ordinary ones keep their rhythm, except while
+/// the first answer is owed (`UsageEngine+SavedResetsWait`).
 extension UsageEngine {
     /// Somebody may have used the switch, been shown the notice, or signed in.
     /// The first look, at the start, only takes note.
@@ -75,7 +76,8 @@ extension UsageEngine {
                     answer: savedResetsAnswer ?? .init(),
                     times: owner.flatMap { ledger.times[$0] },
                     askedSince: owner.flatMap { savedResetsAskedSince($0, at: now) },
-                    nextCheckAt: nextRefreshAt.map { max($0, soonest ?? $0) }),
+                    nextCheckAt: nextRefreshAt.map { max($0, soonest ?? $0) },
+                    isStuck: isStuckOnSavedResets(at: now)),
                 now: now)
         }
     }
@@ -85,10 +87,10 @@ extension UsageEngine {
     func askForSavedResets(after state: DisplayState) async {
         guard let source = provider.savedResets else { return }
         // Another folder of this sign-in may have taken it along.
-        noteSavedResetsAreOn(now: Date())
+        noteSavedResetsAreOn(now: clock())
         guard let owner = savedResetsOwner else { return }
         let ledger = services.savedResets
-        let now = Date()
+        let now = clock()
         let before = (ledger.answers[owner], ledger.times[owner])
         ledger.noteOrdinary(state.error, for: owner, at: now)
         if case .live = state, !sessionsIndexed, mayAskForSavedResets(owner, at: now) {
@@ -102,9 +104,9 @@ extension UsageEngine {
                 willAskForSavedResets?()
                 // Read again, last of all before it is sent: somebody else may
                 // have signed in a moment ago, or a person turned it off.
-                let isTheirs: @Sendable () -> Bool = { [identitySource, savedResetsSwitch] in
+                let isTheirs: @Sendable () -> Bool = { [identitySource, savedResetsSwitch, clock] in
                     (identitySource?.currentIdentity()?.key).map(SavedResetsLedger.owner) == owner
-                        && savedResetsSwitch.mayAsk(owner, at: Date())
+                        && savedResetsSwitch.mayAsk(owner, at: clock())
                 }
                 guard !isShutDown, savedResetsOwner == owner, isTheirs(), ledger.begin(owner, at: now)
                 else { return }
@@ -116,14 +118,14 @@ extension UsageEngine {
                 // Turned off meanwhile, or somebody else signed in: nothing of
                 // the answer is kept.
                 guard savedResetsOwner == owner, isTheirs() else {
-                    return ledger.rest(after: outcome, for: owner, at: Date())
+                    return ledger.rest(after: outcome, for: owner, at: clock())
                 }
-                ledger.land(outcome.naming(models: snapshot.meters), for: owner, at: Date())
+                ledger.land(outcome.naming(models: snapshot.meters), for: owner, at: clock())
             } else {
                 ledger.fail(.noVersion, for: owner, at: now)
             }
         }
-        noteSavedResets(now: Date())
+        noteSavedResets(now: clock())
         if before != (ledger.answers[owner], ledger.times[owner]) { publishNow() }
     }
 

@@ -183,10 +183,10 @@ struct ResetRemindersTests {
 
     @Test("the switch alone doesn't count: somebody must be able to read the list")
     func watchState() {
-        func state(_ list: SavedResetsStatus?, isOn: Bool = true) -> ResetWatch.State {
-            ResetWatch(name: nil, isOn: isOn, list: list).state
-        }
         let now = World.at("2027-01-07 10:00")
+        func state(_ list: SavedResetsStatus?, isOn: Bool = true) -> ResetWatch.State {
+            ResetWatch(name: nil, isOn: isOn, list: list, now: now).state
+        }
         let known = World.status([World.weekly()], checkedAt: now, now: now)
         #expect(state(known) == .on && state(known, isOn: false) == .off)
         #expect(state(SavedResetsStatus(state: .waiting)) == .on)
@@ -195,6 +195,19 @@ struct ResetRemindersTests {
         let old = now.addingTimeInterval(-2 * 86400)
         #expect(state(World.status([World.weekly()], checkedAt: old, failingSince: old, now: now)) == .unread)
         #expect(state(nil, isOn: false) == .off)
+        // Nobody was shown the notice, whatever an earlier sign-in here has.
+        let unshown = SavedResetsStatus(state: .off, offBecause: .notShown)
+        #expect(state(unshown, isOn: false) == .unshown && state(unshown) == .unshown)
+        #expect(state(SavedResetsStatus(state: .off, offBecause: .turnedOff), isOn: false) == .off)
+    }
+
+    @Test("before the notice was seen the card promises only what is announced")
+    func beforeTheNotice() {
+        #expect(lines([.init(name: nil, state: .unshown)]) == [
+            "Only resets Anthropic announces, until you have seen the notice about saved resets in the panel. No reminder comes before a saved reset ends.",
+        ])
+        #expect(lines([.init(name: "work", state: .unshown), .init(name: "Client work", state: .on)]).last
+            == "work: only resets Anthropic announces, until you have seen the notice about saved resets in the panel. No reminder comes before a saved reset ends.")
     }
 
     @Test("beside the account's switch stands what a reminder still needs")

@@ -21,6 +21,8 @@ struct SavedResetsEngineTests {
         let answer = Box<(Int, Data)>((200, SavedResetsRequestTests.answer([])))
         let delay = Box<TimeInterval>(0)
         let ordinary = Box<Int>(200)
+        /// The engine's clock; nil is the real one.
+        let now = Box<Date?>(nil)
         private(set) var engine: UsageEngine!
         private(set) var services: ProviderServices!
 
@@ -82,11 +84,11 @@ struct SavedResetsEngineTests {
                 client: stubbedClient())
             services = ProviderServices(
                 provider: provider, bundleID: "com.test.resets", roots: roots, pollsStatus: false)
-            let box = published, waits = waits
+            let box = published, waits = waits, now = now
             engine = UsageEngine(
                 provider: provider, profileID: "default", services: services,
                 defaults: settings, bundleID: "com.test.resets", roots: roots,
-                host: .daemon, launchDelay: launchDelay,
+                host: .daemon, launchDelay: launchDelay, clock: { now.value ?? Date() },
                 publish: { state in
                     box.value = state
                     waits.mutate { $0.append(state.engine.savedResets?.waitCaption) }

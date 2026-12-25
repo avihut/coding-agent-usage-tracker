@@ -15,14 +15,16 @@ import UserNotifications
 @MainActor
 final class AlertSender: NSObject, AlertDelivery {
     nonisolated private static let providerKey = "provider"
+    nonisolated private static let accountKey = "account"
     nonisolated private static let momentKey = "at"
     private static let category = "reset"
 
     private let center = UNUserNotificationCenter.current()
-    /// A click, with the provider whose page it is about.
-    private let onOpen: @MainActor (String) -> Void
+    /// A click, with the provider whose page it is about, or the account at
+    /// which the panel is to open.
+    private let onOpen: @MainActor (_ provider: String, _ account: String?) -> Void
 
-    init(onOpen: @escaping @MainActor (String) -> Void) {
+    init(onOpen: @escaping @MainActor (_ provider: String, _ account: String?) -> Void) {
         self.onOpen = onOpen
         super.init()
         // Set at launch: a click on an alert starts a closed app, and macOS
@@ -88,6 +90,7 @@ final class AlertSender: NSObject, AlertDelivery {
         content.body = alert.body
         content.categoryIdentifier = Self.category
         content.userInfo = [Self.providerKey: alert.providerID]
+        if let account = alert.account { content.userInfo[Self.accountKey] = account }
         if let date { content.userInfo[Self.momentKey] = date.timeIntervalSinceReferenceDate }
         if alert.isQuiet { content.interruptionLevel = .passive }
         let request = UNNotificationRequest(identifier: alert.id, content: content, trigger: trigger)
@@ -121,7 +124,8 @@ final class AlertSender: NSObject, AlertDelivery {
         return PlannedAlert(
             alert: Alert(
                 id: request.identifier, title: content.title, subtitle: content.subtitle,
-                body: content.body, providerID: content.userInfo[providerKey] as? String ?? ""),
+                body: content.body, providerID: content.userInfo[providerKey] as? String ?? "",
+                account: content.userInfo[accountKey] as? String),
             // One without its moment differs from every plan and is replaced.
             at: Date(timeIntervalSinceReferenceDate: content.userInfo[momentKey] as? Double ?? 0))
     }
@@ -151,7 +155,8 @@ extension AlertSender: UNUserNotificationCenterDelegate {
     ) {
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
            let provider = response.notification.request.content.userInfo[Self.providerKey] as? String {
-            Task { @MainActor in self.onOpen(provider) }
+            let account = response.notification.request.content.userInfo[Self.accountKey] as? String
+            Task { @MainActor in self.onOpen(provider, account) }
         }
         completionHandler()
     }

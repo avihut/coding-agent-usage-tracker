@@ -7,7 +7,7 @@ extension ProviderRegistry {
     /// domain, a snapshot run lives for seconds beside the real app, and a
     /// bare binary has no notification center.
     static func makeAlertDesk(
-        bundleID: String, isDemo: Bool, onOpen: @escaping @MainActor (String) -> Void
+        bundleID: String, isDemo: Bool, onOpen: @escaping @MainActor (String, String?) -> Void
     ) -> AlertDesk {
         guard !isDemo, !CommandLine.arguments.contains("--snapshot"),
               Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil
@@ -32,9 +32,15 @@ extension ProviderRegistry {
                     serviceName: harness.serviceName,
                     name: mine.count > 1 ? ProfileFacts.privateName(profile) : nil,
                     announced: harness.notices?.announcements(to: profile.key),
-                    saved: saved, asksForSaved: asksForSaved(of: profile.key, status: saved))
+                    saved: saved, asksForSaved: asksForSaved(of: profile.key, status: saved),
+                    unshown: unshownNotice(in: harness.notices, for: profile))
             }
         }
+    }
+
+    private func unshownNotice(in card: NoticesCard?, for profile: Profile) -> UnshownNotice? {
+        guard let words = provider(for: profile).savedResets?.words else { return nil }
+        return card?.unshownOwner(of: profile.key).map { UnshownNotice(owner: $0, words: words) }
     }
 
     /// From the digest the notices are read from: an account's own store takes
@@ -62,7 +68,8 @@ extension ProviderRegistry {
                 .map {
                     let list = store(for: $0.key)?.savedResets
                     return ResetWatch(
-                        name: ProfileFacts.privateName($0), isOn: asksForSaved(of: $0.key, status: list), list: list)
+                        name: ProfileFacts.privateName($0), isOn: asksForSaved(of: $0.key, status: list), list: list,
+                        now: Date())
                 }
         }
     }
@@ -81,9 +88,15 @@ extension ProviderRegistry {
         Task { await desk.look(at: accounts) }
     }
 
+    /// A click on an alert. The one about the notice leads to the notice; that
+    /// it was shown is for the panel to say.
+    func follow(alertOf harness: String, account: String?) {
+        if let account { onShowPanel?(account) } else { openUsagePage(ofHarness: harness) }
+    }
+
     /// The provider's own usage page, where a reset is used. Opening it is all
     /// this app ever does about one.
-    func openUsagePage(ofHarness id: String) {
+    private func openUsagePage(ofHarness id: String) {
         guard let url = providers.first(where: { $0.id == id })?.links.usageSettings else { return }
         NSWorkspace.shared.open(url)
     }

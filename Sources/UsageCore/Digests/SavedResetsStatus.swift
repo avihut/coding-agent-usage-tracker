@@ -44,6 +44,13 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
     public let asOfCaption: String?
     /// Present exactly in `cantCheck`.
     public let problem: SavedResetsProblem?
+    /// Only in `known`, while the app has tried in vain for two hours or more:
+    /// the list stands, and a new reset wouldn't be noticed. `checkedAt` is
+    /// when it last was.
+    public let failingSince: Date?
+    /// "The sign-in ran out. Open Claude Code to renew it."; present exactly
+    /// when `failingSince` is.
+    public let failingReason: String?
     /// Whose resets these are: another value after somebody else signed in.
     /// Opaque, never shown; absent in `off`.
     public let owner: String?
@@ -64,7 +71,8 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
     public init(
         state: State, groups: [SavedResetGroup] = [], checkedAt: Date? = nil,
         asOfCaption: String? = nil, problem: SavedResetsProblem? = nil, owner: String? = nil,
-        nextCheckAt: Date? = nil, waitCaption: String? = nil, offBecause: OffReason? = nil
+        nextCheckAt: Date? = nil, waitCaption: String? = nil, offBecause: OffReason? = nil,
+        failing: (since: Date, reason: String)? = nil
     ) {
         self.state = state.rawValue
         self.offBecause = offBecause?.rawValue
@@ -76,6 +84,8 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
         self.owner = owner
         self.nextCheckAt = nextCheckAt
         self.waitCaption = waitCaption
+        failingSince = failing?.since
+        failingReason = failing?.reason
     }
 
     public var stateValue: State? { State(rawValue: state) }
@@ -181,6 +191,8 @@ struct SavedResetsInput {
     /// says when it will.
     var askedSince: Date?
     var nextCheckAt: Date?
+    /// `SavedResetsLedger.isStuck`
+    var isStuck = false
 }
 
 extension SavedResetsStatus {
@@ -248,11 +260,15 @@ extension SavedResetsStatus {
                 waitCaption: again != nil ? Self.checking : next.map { "next check \(upcoming($0))" })
             return
         }
+        var failing: (since: Date, reason: String)?
+        if input.isStuck, let since = answer.failingSince, let failure = answer.failure {
+            failing = (since, input.words.reason(failure).sentence)
+        }
         self.init(
             state: .known, groups: groups, checkedAt: checkedAt,
             asOfCaption: now.timeIntervalSince(checkedAt) >= Self.agingAfter
                 ? "as of \(stamp(checkedAt))" : nil,
-            owner: owner)
+            owner: owner, failing: failing)
     }
 }
 

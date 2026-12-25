@@ -208,6 +208,9 @@ struct ClaudeSavedResets: SavedResetsSource {
             + " which limit resets are saved for it, and says it is Claude Code, because Anthropic"
             + " tells only Claude Code. The first request goes out 10 minutes after you first see"
             + " this, at the earliest. Turned off, nothing reminds you before a saved reset ends.",
+        alertTitle: "Saved resets are on. That has a risk.",
+        alertText: "Anthropic doesn't allow how this works and could limit or close the account. Nothing is"
+            + " asked until you have seen the notice. Click to read it.",
         withoutIt: "Without this, no reminder comes before a reset expires. The app can then only"
             + " pass on what Claude Code announces, not which resets you have, how many, or until"
             + " when.",
