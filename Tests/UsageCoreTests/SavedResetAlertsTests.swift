@@ -336,6 +336,18 @@ struct SavedResetAlertsTests {
         #expect(life.titles == ["Weekly reset available", "Weekly reset ends soon"])
     }
 
+    @Test("swallowed while the Mac slept, with the app open: sent once more")
+    func swallowedAsleep() async {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        await life.look()
+        await life.look(at: "2027-01-07 10:00")
+        life.macOS.held = life.macOS.held.filter { !$0.key.hasSuffix("|72h") }
+        life.macOS.asleep = 6 * 3600
+        for _ in 0..<3 { await life.look(at: "2027-01-07 18:00") }
+        #expect(life.titles == ["Weekly reset available", "Weekly reset ends soon"])
+    }
+
     @Test("it came with the app open and was cleared away: nothing")
     func cleared() async {
         let life = Life([World.weekly()])

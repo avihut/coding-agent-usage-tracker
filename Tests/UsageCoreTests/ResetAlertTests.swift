@@ -58,6 +58,8 @@ struct ResetAlertTests {
 
         var held: [String: PlannedAlert] = [:]
         var handedOver = 0
+        /// Seconds this Mac has slept so far.
+        var asleep: TimeInterval = 0
         /// How often it was asked what it holds.
         var looks = 0
 
@@ -98,13 +100,15 @@ struct ResetAlertTests {
             if isOn { defaults.set(true, forKey: AlertDesk.onKey) }
             desk = AlertDesk(
                 defaults: defaults, fileURL: folder.appending(path: "alerts.json"), delivery: macOS,
-                startedAt: startedAt, calendar: { ResetWorld.calendar }, locale: ResetWorld.locale)
+                startedAt: startedAt, calendar: { ResetWorld.calendar }, locale: ResetWorld.locale,
+                uptime: { [macOS] in $0.timeIntervalSinceReferenceDate - macOS.asleep })
         }
 
         func restart(at date: Date = .distantPast) {
             desk = AlertDesk(
                 defaults: UserDefaults(suiteName: suite)!, fileURL: file, delivery: macOS, startedAt: date,
-                calendar: { ResetWorld.calendar }, locale: ResetWorld.locale)
+                calendar: { ResetWorld.calendar }, locale: ResetWorld.locale,
+                uptime: { [macOS] in $0.timeIntervalSinceReferenceDate - macOS.asleep })
         }
 
         func close() {

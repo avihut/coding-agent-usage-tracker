@@ -47,8 +47,12 @@ public final class AlertDesk {
     @ObservationIgnored private let delivery: (any AlertDelivery)?
     @ObservationIgnored private let calendar: () -> Calendar
     @ObservationIgnored private let locale: Locale
-    /// What was due before that came with the app closed, or not at all.
-    @ObservationIgnored private let startedAt: Date
+    /// Since when the app has been open on a Mac that was awake. What was due
+    /// before that came unseen, or not at all.
+    @ObservationIgnored private var watchingSince: Date
+    /// Seconds the Mac has been awake, at that moment.
+    @ObservationIgnored private let uptime: @MainActor (Date) -> TimeInterval
+    @ObservationIgnored private var lastCall: (at: Date, uptime: TimeInterval)?
     @ObservationIgnored private var memory = AlertMemory()
     /// What the file holds. Differs from `memory` until a write succeeds.
     @ObservationIgnored private var saved = AlertMemory()
@@ -75,14 +79,16 @@ public final class AlertDesk {
 
     public init(
         defaults: UserDefaults, fileURL: URL, delivery: any AlertDelivery, startedAt: Date = Date(),
-        calendar: @escaping () -> Calendar = { .current }, locale: Locale = .current
+        calendar: @escaping () -> Calendar = { .current }, locale: Locale = .current,
+        uptime: @escaping @MainActor (Date) -> TimeInterval = { _ in ProcessInfo.processInfo.systemUptime }
     ) {
         self.defaults = defaults
         self.fileURL = fileURL
         self.delivery = delivery
-        self.startedAt = startedAt
+        watchingSince = startedAt
         self.calendar = calendar
         self.locale = locale
+        self.uptime = uptime
         isOn = defaults.bool(forKey: Self.onKey)
         permission = .unknown
         // Missing or broken: told again rather than swallowed.
@@ -99,9 +105,10 @@ public final class AlertDesk {
         defaults = nil
         fileURL = nil
         delivery = nil
-        startedAt = .distantPast
+        watchingSince = .distantPast
         calendar = { .current }
         locale = .current
+        uptime = { _ in 0 }
         self.isOn = isOn
         self.permission = permission
     }
@@ -144,6 +151,7 @@ public final class AlertDesk {
     private func tell(now: Date) async {
         hasMore = true
         clock = now
+        noteSleep(now: now)
         if let tellingSince, abs(now.timeIntervalSince(tellingSince)) < Self.givesUpAfter { return }
         tellingSince = now
         defer { if tellingSince == now { tellingSince = nil } }
@@ -154,6 +162,16 @@ public final class AlertDesk {
             await tellSaved()
             await takeBack()
         }
+    }
+
+    /// More time has passed than the Mac was awake for: it slept, or its clock
+    /// was set.
+    private func noteSleep(now: Date) {
+        let uptime = uptime(now)
+        if let lastCall, now.timeIntervalSince(lastCall.at) - (uptime - lastCall.uptime) > Self.macOSIsLate {
+            watchingSince = now
+        }
+        lastCall = (now, uptime)
     }
 
     private func tellNews() async {
@@ -224,9 +242,10 @@ public final class AlertDesk {
             if waiting[id] != nil, now.timeIntervalSince(due.planned.at) < Self.macOSIsLate { continue }
             let wasGiven = memory.reset(due.name.reset, account: due.name.account)?.given.contains(due.step) ?? false
             // Neither waiting nor there: it came and was cleared away, unless
-            // nobody was watching. Then a restart may have swallowed it.
+            // nobody was watching. Then a restart or the Mac's sleep may have
+            // swallowed it.
             let hasCome = delivered.contains(id)
-                || (waiting[id] == nil && wasGiven && due.planned.at >= startedAt)
+                || (waiting[id] == nil && wasGiven && due.planned.at >= watchingSince)
             if !hasCome {
                 guard (try? await delivery.post(due.planned.alert)) != nil else { continue }
                 delivery.cancel([id])

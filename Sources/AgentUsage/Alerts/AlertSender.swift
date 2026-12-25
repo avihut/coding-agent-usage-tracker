@@ -73,9 +73,12 @@ final class AlertSender: NSObject, AlertDelivery {
         // With its time zone, so a trip doesn't move the moment.
         let moment = calendar.dateComponents(
             [.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.at)
+        // Whole seconds, and only ahead: a moment that is over by the time it
+        // gets here would never come, so that one is shown now.
+        let isAhead = planned.at.timeIntervalSinceNow > 1
         try await add(
             planned.alert, at: planned.at,
-            trigger: UNCalendarNotificationTrigger(dateMatching: moment, repeats: false))
+            trigger: isAhead ? UNCalendarNotificationTrigger(dateMatching: moment, repeats: false) : nil)
     }
 
     private func add(_ alert: Alert, at date: Date? = nil, trigger: UNNotificationTrigger? = nil) async throws {
