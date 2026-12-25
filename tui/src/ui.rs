@@ -1071,13 +1071,16 @@ fn header<'a>(
     // Pending notices, counted where the dot can't say how many.
     let count = notice_count(&pending)
         .map(|count| Span::styled(format!("{}{count}", glyphs().sep), style(DIM)));
+    // Beside a chart nothing but the count tells that saved resets are on.
+    let only_here = app.surface != Surface::Dashboard && pending.unshown() > 0;
     let build = |compact: bool| -> Vec<Span<'a>> {
         let mut status: Vec<Span> = Vec::new();
         // An error's words can be longer than the pane, and an old reading's
         // day takes half a narrow one. Where no section lists the notices,
         // neither may push the count off its edge.
-        let count_first =
-            compact && unlisted && matches!(freshness, Freshness::Stale | Freshness::Old);
+        let count_first = compact
+            && (unlisted || only_here)
+            && matches!(freshness, Freshness::Stale | Freshness::Old);
         match freshness {
             Freshness::Live => {
                 status.push(Span::styled(glyphs().live, style(accent)));
@@ -1212,10 +1215,12 @@ fn header<'a>(
                 ));
             }
             Freshness::EngineOffline => {
-                status.push(Span::styled(
-                    "engine offline — start: agent-usage daemon install",
-                    style(CRITICAL),
-                ));
+                status.push(Span::styled("engine offline", style(CRITICAL)));
+                if only_here {
+                    status.extend(count.clone());
+                }
+                let start = " — start: agent-usage daemon install";
+                status.push(Span::styled(start, style(CRITICAL)));
                 return status;
             }
         }

@@ -60,8 +60,8 @@ own: when a reset ends is never cut off, and a pane too short for all of them
 lists none. THAT NOTICE (`ui/saved_resets.rs`) stands over everything else, at
 the full width, whole or not at all, whichever agent is in focus: `o` turns saved resets
 off for the accounts it lists, `x` is OK, and any key counts as seen once it has been
-there for two seconds, but not under the help and not in an agent's shell. An open chart doesn't have it, only
-its number in the count of notices, and `n` goes back to it. A long account
+there for two seconds, but not under the help and not in an agent's shell. An open chart doesn't have it: until
+it was shown the count of notices there has it too, and `n` goes back to it. A long account
 name is cut. Where it would cost the limits their
 place, one line says what to do instead, or the footer does, and stays until the notice
 is answered: "not asked yet" before it was shown, and after that that they are on, with a

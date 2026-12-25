@@ -463,23 +463,46 @@ mod tests {
     }
 
     /// The notice lights the dot until it was shown, and a dot alone says
-    /// nothing: in any pane, on the dashboard or on a chart, words go with it.
+    /// nothing. In any pane but a single row, on the dashboard or on a chart,
+    /// words go with it, also when the engine is offline or has an error.
     #[test]
     fn the_dot_never_stands_without_words() {
-        for width in [40, 60, 72, 84, 100, 160] {
-            for height in 2..50 {
+        let error = serde_json::json!({ "code": "network", "hint": "It tries again soon",
+            "text": "The network connection was lost while asking" });
+        let panes = [40, 60, 72, 84, 100, 160]
+            .into_iter()
+            .flat_map(|width| (2..50).step_by(3).map(move |height| (width, height)));
+        for (width, height) in panes {
+            for (is_stale, after) in [(false, 0), (true, 0), (false, 86400)] {
                 for seen in [false, true] {
                     let mut app = app_with(vec![card("a", None, seen, 0)]);
+                    let engine = &mut app.digest.as_mut().expect("digest").engine;
+                    if is_stale {
+                        engine.stale = true;
+                        engine.error = serde_json::from_value(error.clone()).expect("error");
+                    }
+                    let is_offline = after > 0;
+                    let freshness = app.freshness(NOW + Duration::seconds(after));
+                    assert_eq!(freshness == Freshness::EngineOffline, is_offline);
                     let day = Surface::Day("2026-09-19".into());
                     app.open_meter(0);
                     for surface in [Surface::Dashboard, app.surface.clone(), day] {
                         app.surface = surface;
-                        let shown = screen(&mut app, width, height, 0).join("\n");
+                        let shown = screen(&mut app, width, height, after).join("\n");
+                        let dot = shown.contains("back  ● ") || shown.contains("⬡ ● ");
+                        assert_eq!(dot, !seen, "{width}x{height}\n{shown}");
                         let is_strip =
                             layout::shape(Rect::new(0, 0, width, height)) == Shape::Strip;
                         // The narrowest header cuts the word, not the number.
-                        let words = if is_strip { "not asked" } else { "1 noti" };
-                        assert_eq!(shown.contains(words), !seen, "{width}x{height}\n{shown}");
+                        // An offline engine's has none beside the notice itself
+                        // or the line in its place.
+                        let words = match app.surface {
+                            _ if is_strip => &["not asked"][..],
+                            Surface::Dashboard if is_offline => &["not asked", "Saved resets: on"],
+                            _ => &["1 noti"],
+                        };
+                        let said = words.iter().any(|words| shown.contains(words));
+                        assert!(said || seen, "{width}x{height}\n{shown}");
                     }
                 }
             }

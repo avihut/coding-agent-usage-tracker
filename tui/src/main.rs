@@ -359,16 +359,40 @@ fn draw<B: Backend>(
     app: &mut App,
     clock: impl Fn() -> OffsetDateTime,
 ) -> Result<(), B::Error> {
-    terminal.draw(|frame| ui::render(frame, app, clock()))?;
+    draw_frame(terminal, app, &clock)?;
     if std::mem::take(&mut app.to_first_notice) {
-        first_notice(app);
-        // Nobody could read the frame before this one, so the time to read the
-        // notice about saved resets starts here.
+        // The one at the top is the first, and no row gets the cursor: an `x`
+        // meant for the notice would take it away.
+        if app.resets_drawn.is_some() {
+            app.notice = Some(AT_THE_TOP.into());
+        } else {
+            first_notice(app);
+        }
+        // Nobody could read the frame before, so the time starts again.
         app.resets_drawn = None;
-        terminal.draw(|frame| ui::render(frame, app, clock()))?;
+        draw_frame(terminal, app, &clock)?;
     }
     Ok(())
 }
+
+/// The notice about saved resets can be read once the frame is written, and a
+/// terminal can take its time.
+fn draw_frame<B: Backend>(
+    terminal: &mut Terminal<B>,
+    app: &mut App,
+    clock: impl Fn() -> OffsetDateTime,
+) -> Result<(), B::Error> {
+    let begun = clock();
+    terminal.draw(|frame| ui::render(frame, app, begun))?;
+    if let Some(drawn) = &mut app.resets_drawn
+        && drawn.since == begun
+    {
+        drawn.since = clock();
+    }
+    Ok(())
+}
+
+const AT_THE_TOP: &str = "at the top: o turn off, x OK";
 
 fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
     app.shown_by_key(OffsetDateTime::now_utc());
@@ -713,14 +737,18 @@ fn fills_pane(app: &App) -> bool {
     app.hits.find(|hit| matches!(hit, Hit::Back)).is_some()
 }
 
-/// Whether only the dashboard has the notices to read. Beside a chart its list
-/// is on screen, but never the notice that saved resets are on.
+/// Whether `n` leaves the chart. Beside one the list is on screen, but never
+/// the notice that saved resets are on. Once that was shown the rows go first.
 fn notices_are_behind(app: &App) -> bool {
-    app.digest.as_ref().is_some_and(|digest| {
-        let pending = notices::pending(digest);
-        let is_hidden = pending.unshown() > 0 || fills_pane(app) && pending.count() > 0;
-        app.surface != Surface::Dashboard && is_hidden
-    })
+    let Some(digest) = &app.digest else {
+        return false;
+    };
+    let pending = notices::pending(digest);
+    let rows = pending.listed().len();
+    let is_behind = pending.unshown() > 0
+        || rows > 0 && fills_pane(app)
+        || rows == 0 && !notices::saved_resets(digest).is_empty();
+    app.surface != Surface::Dashboard && is_behind
 }
 
 /// The cursor to the first notice on screen, or a word on where they are.
@@ -737,19 +765,20 @@ fn first_notice(app: &mut App) {
 /// narrowest footer. A chart that fills the pane has no footer: its answer is
 /// read back on the dashboard, which may list them all.
 fn none_drawn(app: &App) -> String {
-    let (listed, all) = app.digest.as_ref().map_or((0, 0), |digest| {
-        let pending = notices::pending(digest);
-        (pending.listed().len(), pending.count())
-    });
-    match listed {
+    let Some(digest) = &app.digest else {
+        return "no notifications pending".into();
+    };
+    let pending = notices::pending(digest);
+    let all = pending.count();
+    match pending.listed().len() {
         _ if all > 0 && fills_pane(app) => {
             format!("{}, none on the chart", ui::counted(all, "notice"))
         }
         // The notice that saved resets are on is no row to go to.
-        0 if app.resets_drawn.is_some() => "at the top: o turn off, x OK".into(),
-        0 if all > 0 => "read it: agent-usage resets".into(),
+        0 if app.resets_drawn.is_some() => AT_THE_TOP.into(),
+        0 if !notices::saved_resets(digest).is_empty() => "read it: agent-usage resets".into(),
         0 => "no notifications pending".into(),
-        _ => format!("{listed} more: agent-usage notices"),
+        listed => format!("{listed} more: agent-usage notices"),
     }
 }
 
@@ -1232,7 +1261,8 @@ mod tests {
                     let chart = app.surface.clone();
                     let top = draw_in(app, width, height)[..2].concat();
                     let said = ui::counted(rows + 1, "notice");
-                    assert!(top.contains('●') && top.contains(&said), "{top}");
+                    let dot = ["back  ● ", "⬡ ● "].iter().any(|dot| top.contains(dot));
+                    assert!(dot && top.contains(&said), "{top}");
                     let keys = [' ', 'x', 'o', 's', 'v'].map(KeyCode::Char);
                     for key in keys.into_iter().chain([KeyCode::Left, KeyCode::Down]) {
                         app.focus_hit = None;
@@ -1246,12 +1276,33 @@ mod tests {
                     let all = draw_in(app, width, height).join(" ");
                     assert_eq!(app.surface, Surface::Dashboard);
                     assert!(all.contains("Saved resets: on") && app.pending_shown.is_empty());
+                    assert_eq!(app.notice.as_deref(), Some(AT_THE_TOP));
+                    // The next `x` is for the notice. Only another `n` goes to a row.
+                    assert!(!matches!(app.hover_hit, Some(Hit::Notice(_))));
+                    handle_key(app, KeyCode::Char('n'), &tx);
+                    draw_in(app, width, height);
                     let first = matches!(app.hover_hit, Some(Hit::Notice(_)));
                     assert_eq!(first, rows > 0);
-                    let said = (rows == 0).then_some("at the top: o turn off, x OK");
-                    assert_eq!(app.notice.as_deref(), said);
                 });
                 assert!(sent.is_empty(), "{sent:?}");
+                // Shown and not answered yet: `n` goes there unless rows are
+                // on screen beside the chart.
+                let mut digest = unshown_beside(rows);
+                let last = digest["harnesses"][0]["notices"]["items"]
+                    .as_array()
+                    .unwrap();
+                let mut items = last[..rows as usize].to_vec();
+                items.push(notices::tests::saved_resets_on("a", true));
+                notices::tests::put(&mut digest, "claude", &items);
+                asked(&digest, |app| {
+                    open(app);
+                    draw_in(app, width, height);
+                    handle_key(app, KeyCode::Char('n'), &tx);
+                    draw_in(app, width, height);
+                    let stays = width == 160 && rows > 0;
+                    assert_eq!(app.surface != Surface::Dashboard, stays);
+                    assert_ne!(app.notice.as_deref(), Some("no notifications pending"));
+                });
             }
         }
         // Where the dashboard has no room for it either, a word on where it is.
@@ -1282,14 +1333,16 @@ mod tests {
         handle_key(&mut app, KeyCode::Char('n'), &tx);
         let backend = ratatui::backend::TestBackend::new(100, 50);
         let mut terminal = Terminal::new(backend).unwrap();
-        // The first one takes five seconds to write.
+        // Each of them takes five seconds to write.
         let seconds = std::cell::Cell::new(0);
         let clock = || after(seconds.replace(seconds.get() + 5));
         draw(&mut terminal, &mut app, clock).unwrap();
-        assert_eq!(seconds.get(), 10, "two frames");
-        app.shown_by_key(after(6));
+        assert_eq!(seconds.get(), 20, "two frames");
+        app.shown_by_key(after(16));
         assert!(app.pending_shown.is_empty());
-        app.shown_by_key(after(7));
+        // Drawing it again doesn't start the time again.
+        draw(&mut terminal, &mut app, || after(16)).unwrap();
+        app.shown_by_key(after(17));
         assert_eq!(app.pending_shown, ["savedResetsOn|a"]);
     }
 

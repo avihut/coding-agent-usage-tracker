@@ -307,9 +307,12 @@ alert.
   RESETS IS NO ROW (`Pending::listed` leaves it out): it has its own place, `o` and
   `x` (above), so `X` and the ordinary "seen" never reach it. Until it was shown it
   lights the dot, and a dot alone says nothing, so the count has it too
-  (`Pending::count`). A chart never has the notice itself, alone in the pane or beside
-  the dashboard: no key counts there, and `n` goes back to the dashboard. The pane is
-  drawn twice then, and the two seconds start with the second frame.
+  (`Pending::count`), beside a chart in an offline engine's header too. A chart never
+  has the notice itself, alone in the pane or beside the dashboard: no key counts there.
+  Until it is answered `n` goes back to it, but once it was shown the rows beside a chart
+  go first. The cursor stays off the rows then, or an `x` meant for the notice would take
+  one; the next `n` goes to them. The pane is drawn twice, and the two seconds start when
+  the second frame is written.
 - CLI: `usage-cli notices` (table kind/when/title/state/id; `--raw` swaps
   the phrase for the ISO instant; fields `count`/`indicator`/`items`;
   `--json` the card; `--check` exits 23 while anything is pending; absent
