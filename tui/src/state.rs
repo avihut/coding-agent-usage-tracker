@@ -567,8 +567,8 @@ impl App {
     pub fn is_agents_shell(&self) -> bool {
         self.digest
             .iter()
-            .flat_map(|digest| digest.saved_resets_notices())
-            .filter_map(|(_, item)| item.agent_variables.as_ref())
+            .flat_map(crate::notices::saved_resets)
+            .filter_map(|notice| notice.card.agent_variables.as_ref())
             .flatten()
             .any(|name| self.environment.contains(name))
     }

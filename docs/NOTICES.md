@@ -303,8 +303,13 @@ alert.
   `dismissAllNotices`, which also takes what this pane had no room for.
   Notices on screen are marked seen once per run over the socket, but only when
   somebody then presses a key or uses the mouse in the pane: one left open for
-  days would call every outage watched that nobody saw. The one about saved resets
-  isn't among them: it has its own place, `o` and `x` (above).
+  days would call every outage watched that nobody saw. THE ONE ABOUT SAVED
+  RESETS IS NO ROW (`Pending::listed` leaves it out): it has its own place, `o` and
+  `x` (above), so `X` and the ordinary "seen" never reach it. Until it was shown it
+  lights the dot, and a dot alone says nothing, so the count has it too
+  (`Pending::count`). A chart never has the notice itself, alone in the pane or beside
+  the dashboard: no key counts there, and `n` goes back to the dashboard. The pane is
+  drawn twice then, and the two seconds start with the second frame.
 - CLI: `usage-cli notices` (table kind/when/title/state/id; `--raw` swaps
   the phrase for the ISO instant; fields `count`/`indicator`/`items`;
   `--json` the card; `--check` exits 23 while anything is pending; absent

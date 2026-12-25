@@ -171,8 +171,13 @@ struct SavedResetsOnNoticeTests {
             await engine.askForSavedResets(after: engine.state)
         }
 
+        host.serviceRegistry["claude"]?.notices.mutate {
+            $0.record(Notice(id: "reset|1", kind: "reset", occurredAt: Date(), recordedAt: Date()))
+        }
+        #expect(card()?.items.count == 3)
         host.markNoticesSeen(card()?.items.map(\.id) ?? [])
         host.dismissAllNotices()
+        #expect(card()?.items.count == 2)
         #expect(await host.handle(.dismissNotice(id: id)).ok == false)
         for _ in 0..<5 { await refresh("default") }
         #expect(asked.value == [] && item()?.seen == false && card()?.indicator == true)

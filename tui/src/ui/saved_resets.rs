@@ -23,17 +23,17 @@ impl Notice<'_> {
 }
 
 fn notice(digest: &LiveState) -> Option<Notice<'_>> {
-    let all = digest.saved_resets_notices();
+    let all = crate::notices::saved_resets(digest);
     // One still to be shown goes before one that was.
-    let (accent, first) = *all.iter().find(|(_, item)| !item.seen).or(all.first())?;
+    let first = all.iter().find(|item| !item.card.seen).or(all.first())?;
     Some(Notice {
-        title: &first.title,
-        text: first.detail.as_deref()?,
-        accent,
+        title: &first.card.title,
+        text: first.card.detail.as_deref()?,
+        accent: first.agent.accent,
         cards: all
             .iter()
-            .map(|(_, item)| *item)
-            .filter(|item| item.detail == first.detail)
+            .map(|item| item.card)
+            .filter(|card| card.detail == first.card.detail)
             .collect(),
     })
 }
@@ -233,28 +233,23 @@ mod tests {
             "id": format!("savedResetsOn|{owner}"), "kind": "savedResetsOn", "severity": null,
             "title": "Saved resets: on", "detail": TEXT, "when": "12:00",
             "occurredAt": format!("2026-09-19T11:{minute:02}:00Z"), "endedAt": null,
-            "ongoing": false, "dismissable": seen, "seen": seen, "ownsMenuBarSurface": false,
+            "ongoing": false, "dismissable": seen, "seen": seen, "quiet": seen, "ownsMenuBarSurface": false,
             "url": null, "components": [], "owner": owner, "account": account,
             "agentVariables": ["AN_AGENT"],
         })
     }
 
+    /// Claude's notices, with Codex in front and nothing of its own.
     fn app_with(cards: Vec<serde_json::Value>) -> App {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../Tests/UsageCoreTests/Fixtures/digest/live-state-v1-harnesses.json");
-        let bytes = std::fs::read(path).expect("golden");
-        let mut digest: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-        let card =
-            serde_json::json!({ "indicator": true, "pendingCount": cards.len(), "items": cards });
-        digest["harnesses"][0]["notices"] = card.clone();
-        digest["notices"] = card;
+        let mut digest = crate::notices::tests::codex_in_focus();
+        crate::notices::tests::put(&mut digest, "claude", &cards);
         let socket = Some(PathBuf::from("/nonexistent/control.sock"));
         let mut app = App::new(
             PathBuf::from("/nonexistent/live-state.json"),
             socket,
             UtcOffset::UTC,
         );
-        app.digest = Some(serde_json::from_value(digest).expect("digest"));
+        app.digest = Some(crate::notices::tests::state(&digest));
         app
     }
 
@@ -463,7 +458,31 @@ mod tests {
     fn it_is_no_row_among_the_notices() {
         let app = app_with(vec![card("a", None, false, 0)]);
         let digest = app.digest.as_ref().expect("digest");
-        assert_eq!(pending(digest).items.len(), 1);
+        assert!(!crate::notices::saved_resets(digest).is_empty());
         assert!(pending(digest).listed().is_empty());
+    }
+
+    /// The notice lights the dot until it was shown, and a dot alone says
+    /// nothing: in any pane, on the dashboard or on a chart, words go with it.
+    #[test]
+    fn the_dot_never_stands_without_words() {
+        for width in [40, 60, 72, 84, 100, 160] {
+            for height in 2..50 {
+                for seen in [false, true] {
+                    let mut app = app_with(vec![card("a", None, seen, 0)]);
+                    let day = Surface::Day("2026-09-19".into());
+                    app.open_meter(0);
+                    for surface in [Surface::Dashboard, app.surface.clone(), day] {
+                        app.surface = surface;
+                        let shown = screen(&mut app, width, height, 0).join("\n");
+                        let is_strip =
+                            layout::shape(Rect::new(0, 0, width, height)) == Shape::Strip;
+                        // The narrowest header cuts the word, not the number.
+                        let words = if is_strip { "not asked" } else { "1 noti" };
+                        assert_eq!(shown.contains(words), !seen, "{width}x{height}\n{shown}");
+                    }
+                }
+            }
+        }
     }
 }

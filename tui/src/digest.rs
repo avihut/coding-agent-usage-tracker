@@ -167,39 +167,6 @@ pub struct HarnessState {
     pub deprecation_note: Option<String>,
 }
 
-impl LiveState {
-    /// The notices that saved resets are on, with their agent's colour,
-    /// whichever agent is in focus: nothing is asked before somebody was shown
-    /// them. In the order the accounts have everywhere.
-    pub fn saved_resets_notices(&self) -> Vec<(Rgb, &NoticeCard)> {
-        let cards: Vec<(Rgb, &NoticesCard)> = match &self.harnesses {
-            Some(all) => all
-                .iter()
-                .filter(|harness| harness.shown)
-                .filter_map(|harness| Some((harness.accent, harness.notices.as_ref()?)))
-                .collect(),
-            None => self
-                .notices
-                .iter()
-                .map(|card| (self.engine.accent, card))
-                .collect(),
-        };
-        let place = |card: &NoticeCard| {
-            let mut profiles = self.profiles.iter().flatten();
-            profiles
-                .position(|profile| Some(&profile.id) == card.profile.as_ref())
-                .unwrap_or(usize::MAX)
-        };
-        let mut found: Vec<(Rgb, &NoticeCard)> = cards
-            .into_iter()
-            .flat_map(|(accent, card)| card.items.iter().map(move |item| (accent, item)))
-            .filter(|(_, item)| item.is_about_saved_resets_on() && item.owner.is_some())
-            .collect();
-        found.sort_by_key(|(_, item)| (place(item), item.occurred_at));
-        found
-    }
-}
-
 /// Mirror of `ProfileState`: one profile's (account's) section. Identity
 /// facts are always present; the metering sections are `None` for a
 /// profile whose engine is not running (dormant or disabled) — absent,

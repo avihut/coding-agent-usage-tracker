@@ -304,7 +304,7 @@ fn run(
         }
         // A 1s tick redraws clocks and countdowns even when nothing moved.
         if dirty || last_draw.elapsed() >= Duration::from_secs(1) {
-            draw(&mut terminal, app, OffsetDateTime::now_utc())?;
+            draw(&mut terminal, app, OffsetDateTime::now_utc)?;
             last_draw = Instant::now();
         }
 
@@ -345,7 +345,7 @@ fn run(
             _ => redraw = false,
         }
         if redraw {
-            draw(&mut terminal, app, OffsetDateTime::now_utc())?;
+            draw(&mut terminal, app, OffsetDateTime::now_utc)?;
             last_draw = Instant::now();
         }
     }
@@ -357,12 +357,15 @@ fn run(
 fn draw<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
-    now: OffsetDateTime,
+    clock: impl Fn() -> OffsetDateTime,
 ) -> Result<(), B::Error> {
-    terminal.draw(|frame| ui::render(frame, app, now))?;
+    terminal.draw(|frame| ui::render(frame, app, clock()))?;
     if std::mem::take(&mut app.to_first_notice) {
         first_notice(app);
-        terminal.draw(|frame| ui::render(frame, app, now))?;
+        // Nobody could read the frame before this one, so the time to read the
+        // notice about saved resets starts here.
+        app.resets_drawn = None;
+        terminal.draw(|frame| ui::render(frame, app, clock()))?;
     }
     Ok(())
 }
@@ -473,7 +476,7 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
         // Notifications: `n` parks the cursor on the first row, `x`
         // dismisses the focused one, `X` every one on screen. The engine owns
         // the ledger — the pane only asks, and the next digest shows.
-        KeyCode::Char('n') if fills_pane(app) && listed(app) > 0 => {
+        KeyCode::Char('n') if notices_are_behind(app) => {
             app.surface = Surface::Dashboard;
             app.scrub = None;
             app.to_first_notice = true;
@@ -663,8 +666,8 @@ fn dismiss_drawn(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
         return;
     }
     let Some(digest) = &app.digest else { return };
-    let listed = notices::pending(digest).listed();
-    let pending = listed.len();
+    let all = notices::pending(digest);
+    let (listed, pending) = (all.listed(), all.count());
     let drawn: Vec<_> = listed
         .iter()
         .filter(|notice| app.drawn_notices.contains(&notice.card.id))
@@ -710,9 +713,14 @@ fn fills_pane(app: &App) -> bool {
     app.hits.find(|hit| matches!(hit, Hit::Back)).is_some()
 }
 
-fn listed(app: &App) -> usize {
-    let count = |digest| notices::pending(digest).listed().len();
-    app.digest.as_ref().map_or(0, count)
+/// Whether only the dashboard has the notices to read. Beside a chart its list
+/// is on screen, but never the notice that saved resets are on.
+fn notices_are_behind(app: &App) -> bool {
+    app.digest.as_ref().is_some_and(|digest| {
+        let pending = notices::pending(digest);
+        let is_hidden = pending.unshown() > 0 || fills_pane(app) && pending.count() > 0;
+        app.surface != Surface::Dashboard && is_hidden
+    })
 }
 
 /// The cursor to the first notice on screen, or a word on where they are.
@@ -729,12 +737,19 @@ fn first_notice(app: &mut App) {
 /// narrowest footer. A chart that fills the pane has no footer: its answer is
 /// read back on the dashboard, which may list them all.
 fn none_drawn(app: &App) -> String {
-    match listed(app) {
-        0 => "no notifications pending".into(),
-        count if fills_pane(app) => {
-            format!("{}, none on the chart", ui::counted(count, "notice"))
+    let (listed, all) = app.digest.as_ref().map_or((0, 0), |digest| {
+        let pending = notices::pending(digest);
+        (pending.listed().len(), pending.count())
+    });
+    match listed {
+        _ if all > 0 && fills_pane(app) => {
+            format!("{}, none on the chart", ui::counted(all, "notice"))
         }
-        count => format!("{count} more: agent-usage notices"),
+        // The notice that saved resets are on is no row to go to.
+        0 if app.resets_drawn.is_some() => "at the top: o turn off, x OK".into(),
+        0 if all > 0 => "read it: agent-usage resets".into(),
+        0 => "no notifications pending".into(),
+        _ => format!("{listed} more: agent-usage notices"),
     }
 }
 
@@ -932,7 +947,7 @@ mod tests {
     fn draw_in(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let backend = ratatui::backend::TestBackend::new(width, height);
         let mut terminal = Terminal::new(backend).unwrap();
-        draw(&mut terminal, app, notices::tests::NOW).unwrap();
+        draw(&mut terminal, app, || notices::tests::NOW).unwrap();
         let buffer = terminal.backend().buffer();
         let row = |y| (0..width).map(|x| buffer[(x, y)].symbol()).collect();
         (0..height).map(row).collect()
@@ -1148,6 +1163,134 @@ mod tests {
                 assert_ne!(app.surface, Surface::Dashboard);
             }
         }
+    }
+
+    /// That saved resets are on, unshown, and `count` resets of Claude's.
+    fn unshown_beside(count: i64) -> serde_json::Value {
+        let mut digest = six_resets();
+        let resets = digest["harnesses"][0]["notices"]["items"].take();
+        let mut items = resets.as_array().unwrap()[..count as usize].to_vec();
+        items.push(notices::tests::saved_resets_on("a", false));
+        notices::tests::put(&mut digest, "claude", &items);
+        digest
+    }
+
+    fn dismissed(id: &str) -> serde_json::Value {
+        serde_json::json!({ "dismissNotice": { "id": id } })
+    }
+
+    /// `x` and `X` on the rows never answer it, its `x` never takes a row, and
+    /// the ordinary "seen" leaves it out.
+    #[test]
+    fn rows_and_the_notice_on_saved_resets_are_answered_apart() {
+        let (tx, rx) = mpsc::channel();
+        let rows = [0, 1].map(|n| format!("resetEnding|default|r{n}|{}|24h", 29_680_000 + n));
+        let on_screen = |app: &App| {
+            assert_eq!(app.drawn_notices, rows);
+            assert_eq!(app.resets_drawn.as_ref().unwrap().notices.len(), 1);
+        };
+        let digest = unshown_beside(2);
+
+        let sent = asked(&digest, |app| {
+            on_screen(app);
+            handle_key(app, KeyCode::Char('X'), &tx);
+        });
+        assert_eq!(sent, [dismissed(&rows[0]), dismissed(&rows[1])]);
+        let Ok(Echo::Dismissed(said)) = rx.try_recv() else {
+            panic!("no answer");
+        };
+        assert_eq!(said, "dismissed 2, 1 still pending");
+
+        let sent = asked(&digest, |app| {
+            mark_seen(app, &mut std::collections::HashSet::new());
+        });
+        let seen = serde_json::json!({ "markNoticesSeen": { "ids": rows } });
+        assert_eq!(sent, [seen]);
+
+        let sent = asked(&digest, |app| {
+            handle_key(app, KeyCode::Char('n'), &tx);
+            redraw(app);
+            on_screen(app);
+            handle_key(app, KeyCode::Char('x'), &tx);
+        });
+        assert_eq!(sent, [dismissed(&rows[0])]);
+
+        let sent = asked(&digest, |app| handle_key(app, KeyCode::Char('x'), &tx));
+        let shown = serde_json::json!({ "noticesShown": { "ids": ["savedResetsOn|a"] } });
+        assert_eq!(sent, [shown, dismissed("savedResetsOn|a")]);
+    }
+
+    /// No chart has it, so there no key counts for it: it is only counted.
+    /// `n` goes where it can be read, from beside the dashboard too.
+    #[test]
+    fn a_chart_only_counts_the_notice_on_saved_resets() {
+        let (tx, _rx) = mpsc::channel();
+        for open in CHARTS {
+            for (width, height, rows) in [(100, 50, 0), (100, 50, 2), (160, 40, 0), (160, 40, 2)] {
+                let sent = asked(&unshown_beside(rows), |app| {
+                    open(app);
+                    let chart = app.surface.clone();
+                    let top = draw_in(app, width, height)[..2].concat();
+                    let said = ui::counted(rows + 1, "notice");
+                    assert!(top.contains('●') && top.contains(&said), "{top}");
+                    let keys = [' ', 'x', 'o', 's', 'v'].map(KeyCode::Char);
+                    for key in keys.into_iter().chain([KeyCode::Left, KeyCode::Down]) {
+                        app.focus_hit = None;
+                        handle_key(app, key, &tx);
+                        draw_in(app, width, height);
+                        assert!(app.resets_drawn.is_none() && app.pending_shown.is_empty());
+                    }
+                    (app.surface, app.notice) = (chart, None);
+                    draw_in(app, width, height);
+                    handle_key(app, KeyCode::Char('n'), &tx);
+                    let all = draw_in(app, width, height).join(" ");
+                    assert_eq!(app.surface, Surface::Dashboard);
+                    assert!(all.contains("Saved resets: on") && app.pending_shown.is_empty());
+                    let first = matches!(app.hover_hit, Some(Hit::Notice(_)));
+                    assert_eq!(first, rows > 0);
+                    let said = (rows == 0).then_some("at the top: o turn off, x OK");
+                    assert_eq!(app.notice.as_deref(), said);
+                });
+                assert!(sent.is_empty(), "{sent:?}");
+            }
+        }
+        // Where the dashboard has no room for it either, a word on where it is.
+        let mut app = App::new("/nonexistent/live-state.json".into(), None, UtcOffset::UTC);
+        app.digest = Some(notices::tests::state(&unshown_beside(0)));
+        app.open_meter(0);
+        draw_in(&mut app, 60, 10);
+        handle_key(&mut app, KeyCode::Char('n'), &tx);
+        let rows = draw_in(&mut app, 60, 10);
+        assert!(app.resets_drawn.is_none());
+        assert!(rows[9].contains("read it: agent-usage resets"), "{rows:#?}");
+    }
+
+    /// After `n` the pane is drawn twice, and nobody can read the first one.
+    #[test]
+    fn the_time_to_read_starts_with_the_frame_that_stays() {
+        let (tx, _rx) = mpsc::channel();
+        let after = |seconds| notices::tests::NOW + time::Duration::seconds(seconds);
+        let socket = Some("/nonexistent/control.sock".into());
+        let mut app = App::new(
+            "/nonexistent/live-state.json".into(),
+            socket,
+            UtcOffset::UTC,
+        );
+        app.digest = Some(notices::tests::state(&unshown_beside(2)));
+        app.open_meter(0);
+        redraw(&mut app);
+        handle_key(&mut app, KeyCode::Char('n'), &tx);
+        let backend = ratatui::backend::TestBackend::new(100, 50);
+        let mut terminal = Terminal::new(backend).unwrap();
+        // The first one takes five seconds to write.
+        let seconds = std::cell::Cell::new(0);
+        let clock = || after(seconds.replace(seconds.get() + 5));
+        draw(&mut terminal, &mut app, clock).unwrap();
+        assert_eq!(seconds.get(), 10, "two frames");
+        app.shown_by_key(after(6));
+        assert!(app.pending_shown.is_empty());
+        app.shown_by_key(after(7));
+        assert_eq!(app.pending_shown, ["savedResetsOn|a"]);
     }
 
     /// Beside the dashboard the list is on screen, and the chart stays.
