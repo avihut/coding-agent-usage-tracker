@@ -63,7 +63,9 @@ struct ClaudePromotions: Decodable {
             // "Up to 2x" is the more careful claim of the two.
             return Promotion(
                 label: partialLabel.flatMap(ClaudePromotions.plain) ?? label,
-                startsAt: startsAt, endsAt: endsAt)
+                startsAt: startsAt, endsAt: endsAt,
+                multiplier: ClaudePromotions.multiplier(
+                    [label, partialLabel.flatMap(ClaudePromotions.plain)].compactMap { $0 }))
         }
     }
 
@@ -85,5 +87,28 @@ struct ClaudePromotions: Decodable {
     /// "2x", "1.5×", "50%".
     static func statesAnAmount(_ label: String) -> Bool {
         label.firstMatch(of: /\d\s?(?:[x×%])/.ignoresCase()) != nil
+    }
+
+    /// The most the offer multiplies usage by: "2x" and "Up to 2x" are 2, "50%
+    /// more" is 1.5. Nil for anything less plain ("50%", "50% off", "2–3x"),
+    /// and when the entry's labels don't say the same: the forecast then stays
+    /// what it would be without an offer.
+    static func multiplier(_ labels: [String]) -> Double? {
+        let stated = labels.filter(statesAnAmount).map(multiplier(in:))
+        guard let first = stated.first, stated.allSatisfy({ $0 == first }) else { return nil }
+        return first
+    }
+
+    /// More than this is a plan's name ("20x"), not an offer.
+    private static let largestMultiplier = 10.0
+
+    private static func multiplier(in label: String) -> Double? {
+        let amount = /(\d+(?:[.,]\d+)?)\s?(?:[x×](?![\p{L}\p{N}])|(%)\s+more\b)/.ignoresCase()
+        guard label.matches(of: /\d+(?:[.,]\d+)?/).count == 1,
+              let match = label.firstMatch(of: amount),
+              let number = Double(match.1.replacing(",", with: "."))
+        else { return nil }
+        let multiplier = match.2 == nil ? number : 1 + number / 100
+        return multiplier > 1 && multiplier <= largestMultiplier ? multiplier : nil
     }
 }

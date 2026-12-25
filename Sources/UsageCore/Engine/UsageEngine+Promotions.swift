@@ -31,7 +31,7 @@ extension UsageEngine {
                 }
             }
         }
-        return promotions != shown
+        return !promotions.elementsEqual(shown) { $0.looksLike($1) }
     }
 
     /// What a face shows now: nothing past its end, nothing for an account

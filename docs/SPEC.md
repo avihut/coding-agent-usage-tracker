@@ -430,8 +430,9 @@ Non-negotiable; flag rather than work around:
   `cachedFeatureFlags` and `cachedFeatureFlagsAt`, where Claude Code caches
   the offers it shows. An offer's entry has a code name that changes, so
   every cached flag is looked through for the SHAPE of an offer (two dates
-  and a label) and everything else is dropped in memory. Kept: a short label
-  and the two dates. The offer's account-tied id is never decoded, and its
+  and a label) and everything else is dropped in memory. Kept: a short label,
+  the two dates and, since 2026-12-25, the number that label states ("Up to
+  2x" is 2), for the forecast alone. The offer's account-tied id is never decoded, and its
   text and links are neither shown nor kept. Read-only, no new destination,
   no other file read, no timer of its own, nothing sent anywhere. The privacy card
   names it on its own line.

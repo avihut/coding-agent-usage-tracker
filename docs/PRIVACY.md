@@ -150,8 +150,10 @@ who is signed in now also looks there.
   a code name that changes with every offer. An entry with a start, an end and
   a short label is an offer; everything else is dropped in memory at once.
 - **What is kept.** The label ("Up to 2x") and the two dates, in the digest and
-  in the notices list, and the dates alone in `promotions.json` in the app's
-  own Application Support folder, so forecasts can skip those days.
+  in the notices list, and the dates in `promotions.json` in the app's
+  own Application Support folder, so forecasts can skip those days. Since
+  2026-12-25 `promotions.json` also keeps the offer's number (2 for "Up to 2x"),
+  taken from the label the app already reads, so forecasts can allow for it.
 - **What is never read.** The offer also carries an id tied to your account.
   The app has no field for it, so it can't be stored, shown or logged. The
   offer's text and links are not shown or kept either.

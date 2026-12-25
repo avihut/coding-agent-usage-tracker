@@ -144,9 +144,12 @@ public final class UsageEngine {
     private(set) var metersSettled = false
     private var predictionsInFlight = 0
     /// Stamps each forecast pass; only the newest may land. Passes are no
-    /// longer single-flight: the cached snapshot's pass at init and the
-    /// launch poll's can overlap, and under load the older could finish last.
+    /// longer single-flight: the cached snapshot's pass at init, the launch
+    /// poll's and the first tokens' can overlap, and under load the older
+    /// could finish last.
     private var predictionGeneration = 0
+    /// Whether the forecasts held were made with the account's tokens known.
+    private var predictionsSawTokens = false
     /// Every first thing this engine owes a start has landed: meters, a scan
     /// (when it has traces to scan), and the forecast pass over them.
     public var startupSettled: Bool {
@@ -330,7 +333,7 @@ public final class UsageEngine {
     func landCachedScan(_ cached: CachedScan, activity merged: [DailyActivity]) -> Bool {
         guard !isShutDown, !sessionsIndexed else { return false }
         activity = merged
-        tokenTimeline = cached.scan.timeline
+        landTimeline(cached.scan.timeline)
         sessions = cached.scan.sessions
         activityStatus = .cached(asOf: cached.asOf)
         publishState()
@@ -683,6 +686,18 @@ public final class UsageEngine {
         }
     }
 
+    /// A forecast made before any tokens were known could not tell what a
+    /// running offer does to the meters. The first ones to land settle it,
+    /// rather than leaving a false warning up until the next poll.
+    /// Internal for tests.
+    func landTimeline(_ timeline: [TokenSlot]) {
+        let isFirst = tokenTimeline.isEmpty && !timeline.isEmpty
+        tokenTimeline = timeline
+        if isFirst, !isShutDown, !promotionDates.offers.isEmpty, case .live(let snapshot) = state {
+            recomputePredictions(for: snapshot)
+        }
+    }
+
     private func startActivityScan() {
         guard let source = localActivity else { return }
         // Observation rides the scan pass by design: the lines this scan
@@ -697,7 +712,7 @@ public final class UsageEngine {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.activity = activity
-                self.tokenTimeline = scan.timeline
+                self.landTimeline(scan.timeline)
                 // Seed the persistent model-color ledger in overall usage
                 // order, so first-ever assignment doesn't depend on which
                 // chart happens to render first.
@@ -793,19 +808,23 @@ public final class UsageEngine {
     private func recomputePredictions(for snapshot: Snapshot) {
         let now = Date()
         let samples = self.samples
-        let offers = promotionDates.spans
-        let previous = self.predictions
+        let offers = promotionDates.offers
         let meters = snapshot.meters
         let readingAt = snapshot.fetchedAt
         // Read off the main actor's state here — the detached body cannot.
         let timeline = self.tokenTimeline
+        let sawTokens = !timeline.isEmpty
+        // A verdict moves only when two forecasts in a row agree. With an
+        // offer on, one made before the tokens were known is no first of two:
+        // it would hold its warning up for another poll.
+        let previous = offers.isEmpty || predictionsSawTokens || !sawTokens ? self.predictions : [:]
         let pricing = self.pricing
         let generation = beginPredictionPass()
         Task.detached(priority: EngineWork.heavy) { [weak self] in
             var profiles: [String: WeeklyProfile] = [:]
             for meter in meters {
                 if let profile = WeeklyProfile.build(
-                    samples: samples, label: meter.label, excluding: offers) {
+                    samples: samples, label: meter.label, excluding: offers.map(\.interval)) {
                     profiles[meter.label] = profile
                 }
             }
@@ -813,9 +832,14 @@ public final class UsageEngine {
             // reads its shorter-window siblings, so a spent 5h session
             // stops the weeklies climbing until it resets.
             // An OLD reading (`ReadingAge`) forecasts nothing at all.
+            // Hours inside a vendor's offer count at what they are measured
+            // to cost; with none running this is empty and changes nothing.
+            let paces = OfferPace.measure(
+                meters: meters, offers: offers, samples: samples, profiles: profiles,
+                timeline: timeline, pricing: pricing, now: now)
             let fresh = PredictionEngine.predictAll(
                 meters: meters, samples: samples, profiles: profiles,
-                previous: previous, readingAt: readingAt, now: now)
+                previous: previous, offers: paces, readingAt: readingAt, now: now)
             // What covering each forecast crossing would cost, priced on
             // the window's own tokens — nothing to state for a meter whose
             // forecast lands inside its limit.
@@ -830,7 +854,8 @@ public final class UsageEngine {
             }
             await MainActor.run { [profiles, fresh, overshoots] in
                 _ = self?.landPredictions(
-                    generation: generation, profiles: profiles, predictions: fresh, overshoots: overshoots)
+                    generation: generation, profiles: profiles, predictions: fresh, overshoots: overshoots,
+                    sawTokens: sawTokens)
             }
         }
     }
@@ -846,12 +871,13 @@ public final class UsageEngine {
     @discardableResult
     func landPredictions(
         generation: Int, profiles: [String: WeeklyProfile], predictions: [String: UsagePrediction],
-        overshoots: [String: ForecastOvershoot]
+        overshoots: [String: ForecastOvershoot], sawTokens: Bool = true
     ) -> Bool {
         predictionsInFlight -= 1
         guard generation == predictionGeneration else { return false }
         self.profiles = profiles
         self.predictions = predictions
+        self.predictionsSawTokens = sawTokens
         self.forecastOvershoots = overshoots
         StartupTrace.shared.mark("forecast \(traceName)")
         publishState()

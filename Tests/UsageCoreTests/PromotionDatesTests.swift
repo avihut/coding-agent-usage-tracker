@@ -43,6 +43,38 @@ struct PromotionDatesTests {
         #expect(dates.spans.map(\.end) == [longer.endsAt])
     }
 
+    @Test("the number is kept beside the dates, and follows its record")
+    func number() throws {
+        let dir = directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let offer = PromotionTests.offer, now = PromotionTests.now
+        let file = dir.appending(path: "promotions.json")
+        // A file from before the number was kept: the dates, and no number.
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"{"version":1,"spans":[{"startsAt":"2026-12-21T19:00:00Z","endsAt":"2027-01-04T00:00:00Z"}]}"#.utf8)
+            .write(to: file)
+        var dates = PromotionDates(directory: dir)
+        #expect(dates.offers.map(\.multiplier) == [nil] && dates.spans.map(\.start) == [offer.startsAt])
+        // The next look at the record fills it in; that alone is a change.
+        let filled = dates.remember([offer], now: now)
+        let again = dates.remember([offer], now: now)
+        #expect(filled && !again)
+        #expect(PromotionDates(directory: dir).offers.map(\.multiplier) == [2])
+        // An older app finds what it knows where it was.
+        let written = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let span = try #require((written["spans"] as? [[String: Any]])?.first)
+        #expect(written["version"] as? Int == 1 && Set(span.keys) == ["startsAt", "endsAt", "multiplier"])
+        #expect(span["startsAt"] as? String == "2026-12-21T19:00:00Z")
+        // Ended early, it was still that offer while it ran.
+        dates.remember([], completeAsOf: now, now: now)
+        #expect(dates.offers.map(\.multiplier) == [2] && dates.spans.map(\.end) == [now])
+        // A label without a plain number takes it away again.
+        dates.remember(
+            [Promotion(label: "50%", startsAt: offer.startsAt, endsAt: offer.endsAt)], now: now)
+        #expect(PromotionDates(directory: dir).offers.map(\.multiplier) == [nil])
+    }
+
     /// The likelier way for a vendor to end an offer early.
     @Test("an offer dropped from a trusted record ends there; listed again, it gets its end back")
     func dropped() {

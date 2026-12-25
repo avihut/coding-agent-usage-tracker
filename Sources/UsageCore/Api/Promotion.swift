@@ -8,11 +8,22 @@ public struct Promotion: Codable, Sendable, Equatable {
     public let label: String
     public let startsAt: Date
     public let endsAt: Date
+    /// How many times the usual the offer allows at most (2 for "Up to 2x"),
+    /// where the vendor's label says so plainly. For the forecast alone: the
+    /// digest doesn't carry it.
+    public let multiplier: Double?
 
-    public init(label: String, startsAt: Date, endsAt: Date) {
+    public init(label: String, startsAt: Date, endsAt: Date, multiplier: Double? = nil) {
         self.label = label
+        self.multiplier = multiplier
         self.startsAt = startsAt
         self.endsAt = endsAt
+    }
+
+    /// The same to look at. The number is the forecast's business alone, so a
+    /// change in it is no reason to redraw or to say anything again.
+    func looksLike(_ other: Promotion) -> Bool {
+        label == other.label && startsAt == other.startsAt && endsAt == other.endsAt
     }
 
     /// Judged when it is SHOWN, so an offer hides itself at its end with no

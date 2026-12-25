@@ -23,6 +23,10 @@ struct LiveStateCreditTests {
     }
 
     private let offer = PromotionTests.offer
+    /// The offer as a digest tells it: the forecast's number stays home.
+    private var told: Promotion {
+        Promotion(label: offer.label, startsAt: offer.startsAt, endsAt: offer.endsAt)
+    }
 
     private func section(
         _ credit: PromoCredit?, promotions: [Promotion] = [], stale: Bool = false,
@@ -180,7 +184,7 @@ struct LiveStateCreditTests {
     @Test("a running promotion publishes its dates and its words, on its own account")
     func promotion() throws {
         let status = try #require(section(nil, promotions: [offer]).engine.promotions?.first)
-        #expect(status.promotion == offer)
+        #expect(status.promotion == told)
         #expect(status.caption == "Up to 2x usage")
         #expect(status.endsCaption == "ends Jan 4, 00:00")
         let state = buildFixture()
@@ -213,7 +217,7 @@ struct LiveStateCreditTests {
             try LiveState.decoder().decode(
                 [PromotionStatus].self, from: Data(run(["promotions", "--json"], on: state).stdout.utf8))
         }
-        #expect(try json(state).map(\.promotion) == [offer])
+        #expect(try json(state).map(\.promotion) == [told])
         #expect(try json(section(nil)).isEmpty)
         #expect(try run(["promotions", "x"], on: state).exitCode == 19)
         // None, and a digest nobody has rewritten since the offer ended.

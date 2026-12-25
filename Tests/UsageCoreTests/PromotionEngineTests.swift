@@ -3,13 +3,13 @@ import Testing
 
 @testable import UsageCore
 
+private let weekly = "Weekly · all models"
+
 /// Promotions through a real engine: a home of its own, a stubbed endpoint,
 /// and the files the engine keeps, across restarts.
 @MainActor
 @Suite("Promotions: engine", .serialized)
 struct PromotionEngineTests {
-    private static let weekly = "Weekly · all models"
-
     @MainActor private final class Rig {
         let root = FileManager.default.temporaryDirectory.appending(path: "promo-engine-\(UUID().uuidString)")
         let suite = "promo-engine-\(UUID().uuidString)"
@@ -24,10 +24,10 @@ struct PromotionEngineTests {
             StorageScope.supportDirectory(
                 bundleID: "com.test.promo", providerID: "claude", profileID: "default", roots: roots)
         }
-        private var home: ClaudeHome { ClaudeHome.standard(userHome: root.appending(path: "home")) }
+        var home: ClaudeHome { ClaudeHome.standard(userHome: root.appending(path: "home")) }
 
-        init(record: Data) throws {
-            StubURLProtocol.register(token: token) { _ in (200, loadFixture("real-2026-08-07")) }
+        init(record: Data, usage: Data = loadFixture("real-2026-08-07")) throws {
+            StubURLProtocol.register(token: token) { _ in (200, usage) }
             try write(record)
         }
 
@@ -128,7 +128,7 @@ struct PromotionEngineTests {
             endsAt: now.addingTimeInterval(-6 * 86400))
         // Six weeks sampled every two hours.
         let samples = (0..<504).map { step in
-            UsageSample(t: now.addingTimeInterval(Double(step - 504) * 7200), percents: [Self.weekly: step % 84])
+            UsageSample(t: now.addingTimeInterval(Double(step - 504) * 7200), percents: [weekly: step % 84])
         }
         try FileManager.default.createDirectory(at: rig.support, withIntermediateDirectories: true)
         try JSONEncoder().encode(samples).write(to: rig.support.appending(path: "history.json"))
@@ -150,6 +150,136 @@ struct PromotionEngineTests {
         #expect(await eventually { rig.engine.weeklyProfile != nil })
         let watched = try #require(rig.engine.weeklyProfile).historySpan
         #expect(abs(watched - (42 - 14) * 86400) < 86400, "\(watched / 86400) days")
+    }
+
+    /// An invented person who works around the clock, half as dear while the
+    /// offer runs, `into` days into a weekly window.
+    private struct Worker {
+        static let day = 86400.0
+        let now = Date()
+        /// Points on an ordinary day.
+        let pace: Double
+        let into: Double
+        var reset: Date { Date(timeIntervalSince1970: (now.timeIntervalSince1970 + (7 - into) * Self.day).rounded()) }
+        var offer: Date { now.addingTimeInterval(-10 * Self.day) }
+        var steps: [Date] { stride(from: -45 * Self.day, to: 0, by: 3600).map { now.addingTimeInterval($0) } }
+        /// What the week really comes to.
+        var truth: Double { 7 * pace / 2 }
+
+        var samples: [UsageSample] {
+            var used = 0.0, samples: [UsageSample] = []
+            for (step, t) in steps.enumerated() {
+                let windows = (reset.timeIntervalSince(t) / (7 * Self.day)).rounded(.down)
+                let end = reset.addingTimeInterval(-windows * 7 * Self.day)
+                if step > 0, samples[step - 1].resets?[weekly] != end { used = 0 }
+                samples.append(UsageSample(t: t, percents: [weekly: Int(used)], resets: [weekly: end]))
+                used += pace / 24 * (t < offer ? 1 : 0.5)
+            }
+            return samples
+        }
+
+        @MainActor func rig() throws -> Rig {
+            let iso = ISO8601DateFormatter()
+            var usage = try #require(
+                try JSONSerialization.jsonObject(with: loadFixture("real-2026-08-07")) as? [String: Any])
+            usage["limits"] = [[
+                "kind": "weekly_all", "group": "weekly", "percent": Int(into * pace / 2),
+                "severity": "normal", "resets_at": iso.string(from: reset),
+            ]]
+            let rig = try Rig(
+                record: PromotionTests.record(writtenAt: now) { flags in
+                    flags = ["x": [
+                        "from": iso.string(from: offer),
+                        "to": iso.string(from: now.addingTimeInterval(8 * Self.day)), "label": "2x",
+                    ]]
+                },
+                usage: JSONSerialization.data(withJSONObject: usage))
+            try FileManager.default.createDirectory(at: rig.support, withIntermediateDirectories: true)
+            try JSONEncoder().encode(samples).write(to: rig.support.appending(path: "history.json"))
+            return rig
+        }
+    }
+
+    @Test("a running offer's hours are forecast at what they cost", arguments: [true, false])
+    func forecast(withTokens: Bool) async throws {
+        let worker = Worker(pace: 12, into: 3.5)
+        let rig = try worker.rig()
+        defer { rig.teardown() }
+        if withTokens {
+            let iso = ISO8601DateFormatter()
+            let project = rig.home.projectsDirectory.appending(path: "p")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            let lines = worker.steps.enumerated().map { step, t in
+                #"{"type":"assistant","timestamp":"\#(iso.string(from: t))","requestId":"r\#(step)","message":"#
+                    + #"{"id":"m\#(step)","model":"claude-opus-4-6","usage":{"input_tokens":1000,"output_tokens":100}}}"#
+            }
+            try Data(lines.joined(separator: "\n").utf8).write(to: project.appending(path: "s.jsonl"))
+        }
+
+        rig.start()
+        let projected = { rig.engine.predictions[weekly]?.projectedUnclamped }
+        if withTokens {
+            // However the scan and the poll race each other.
+            #expect(
+                await eventually { projected().map { abs($0 - worker.truth) < 5 } ?? false },
+                "\(projected() ?? -1)")
+        } else {
+            // Nothing says what the offer does here: the ordinary forecast,
+            // 63 less what half a pace takes off its first day.
+            #expect(await eventually { projected() != nil })
+            #expect(abs(try #require(projected()) - 58) < 3)
+        }
+    }
+
+    /// A verdict only moves when two forecasts in a row say so. One made
+    /// before the tokens were known must not count as the first of them.
+    @Test("the first tokens take a launch's false warning back at once")
+    func firstTokens() async throws {
+        let worker = Worker(pace: 14, into: 0.5)
+        let rig = try worker.rig()
+        defer { rig.teardown() }
+        rig.start()
+        let forecast = { rig.engine.predictions[weekly] }
+        #expect(await eventually { rig.engine.startupSettled && forecast()?.verdict == .yellow })
+        rig.engine.landTimeline(worker.steps.map {
+            TokenSlot(t: $0, model: "claude-opus-4-6", tally: TokenTally(input: 1000, output: 100))
+        })
+        #expect(await eventually { forecast()?.rawVerdict == .green })
+        #expect(forecast()?.verdict == .green)
+        #expect(abs((forecast()?.projectedUnclamped ?? 0) - worker.truth) < 6)
+    }
+
+    /// The first run of a version that keeps the number, over the files of one
+    /// that didn't: the offer was announced, and the person waved it away.
+    @Test("filling in an offer's number is no news")
+    func numberIsNoNews() throws {
+        let rig = try Rig(record: signedInOnly())
+        defer { rig.teardown() }
+        let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 86400).rounded())
+        let end = start.addingTimeInterval(14 * 86400)
+        let plain = Promotion(label: "Up to 2x", startsAt: start, endsAt: end)
+        let numbered = Promotion(label: "Up to 2x", startsAt: start, endsAt: end, multiplier: 2)
+        let look = { (promotion: Promotion) in
+            rig.engine.notePromotions(
+                AccountRecord(
+                    identity: AccountIdentity(accountUuid: "u", organizationUuid: "o"),
+                    promotions: PromotionReading(promotions: [promotion], writtenAt: Date())),
+                epochs: [], now: Date())
+        }
+        rig.start()
+        #expect(look(plain) && rig.pending.count == 1)
+        rig.engine.services.notices.mutate { $0.dismissAll(at: Date()) }
+        #expect(PromotionDates(directory: rig.support).offers.map(\.multiplier) == [nil])
+
+        rig.start()
+        #expect(look(plain))
+        let told = rig.engine.services.notices.notices
+        #expect(told.count == 1 && rig.pending.isEmpty)
+        // Nothing to redraw, nothing to say, and the forecast has its number.
+        #expect(!look(numbered) && !look(numbered))
+        #expect(rig.pending.isEmpty && rig.engine.services.notices.notices == told)
+        #expect(PromotionDates(directory: rig.support).offers.map(\.multiplier) == [2])
+        #expect(rig.engine.promotionDates.offers.map(\.multiplier) == [2])
     }
 
     @Test("away for a week: the row hides, the notice is neither taken back nor repeated")

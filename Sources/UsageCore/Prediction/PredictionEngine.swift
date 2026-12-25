@@ -172,11 +172,13 @@ public enum PredictionEngine {
     /// heuristics; an unknown limit window keeps the meter pure-linear.
     /// `lockouts` are the stretches in which a shorter-window sibling has
     /// the account gated (see `lockouts(on:from:predictions:now:)`); none
-    /// is the forecast exactly as it was before they existed.
+    /// is the forecast exactly as it was before they existed. `offers` is how
+    /// far work moves this meter while a vendor's offer runs, and none is
+    /// again exactly the forecast without it.
     public static func predict(
         meter: Meter, samples: [UsageSample], profile: WeeklyProfile? = nil,
         previous: UsagePrediction? = nil, lockouts: [DateInterval] = [],
-        now: Date
+        offers: OfferPace = .none, now: Date
     ) -> UsagePrediction? {
         guard let percent = meter.percent else { return nil }
         // A spent limit is a measurement, not a forecast — and it must not
@@ -198,12 +200,12 @@ public enum PredictionEngine {
         }
         guard let rate = ratePerHour(
             samples: samples, label: meter.label,
-            window: meter.rateWindow, now: now)
+            window: meter.rateWindow, offers: offers, now: now)
         else { return nil }
         return prediction(
             percent: percent, resetsAt: meter.resetsAt, ratePerHour: rate,
             windowLength: meter.limitWindow ?? 0,
-            profile: profile, previous: previous, lockouts: lockouts, now: now)
+            profile: profile, previous: previous, lockouts: lockouts, offers: offers, now: now)
     }
 
     // MARK: - Lockouts
@@ -347,7 +349,7 @@ public enum PredictionEngine {
     public static func predictAll(
         meters: [Meter], samples: [UsageSample],
         profiles: [String: WeeklyProfile], previous: [String: UsagePrediction],
-        readingAt: Date? = nil, now: Date
+        offers: [String: OfferPace] = [:], readingAt: Date? = nil, now: Date
     ) -> [String: UsagePrediction] {
         if let readingAt, ReadingAge.isOld(fetchedAt: readingAt, meters: meters, now: now) {
             return [:]
@@ -371,7 +373,8 @@ public enum PredictionEngine {
                 on: meter, from: meters, predictions: fresh, now: now)
             if let prediction = predict(
                 meter: meter, samples: samples, profile: profiles[meter.label],
-                previous: previous[meter.label], lockouts: gates, now: now) {
+                previous: previous[meter.label], lockouts: gates,
+                offers: offers[meter.label] ?? .none, now: now) {
                 fresh[meter.label] = prediction
             }
         }
@@ -440,8 +443,12 @@ public enum PredictionEngine {
     /// reset (percent falling back to ~0) never produces a bogus negative
     /// rate — and one integer-quantized step over a short span can't spike
     /// the estimate the way an endpoint secant did.
+    ///
+    /// The slope is in the points work costs NOW: what was gained at another
+    /// share, across an offer's start or end, is restated.
     public static func ratePerHour(
-        samples: [UsageSample], label: String, window: TimeInterval, now: Date
+        samples: [UsageSample], label: String, window: TimeInterval,
+        offers: OfferPace = .none, now: Date
     ) -> Double? {
         let points = samples
             .filter { now.timeIntervalSince($0.t) <= window }
@@ -461,7 +468,14 @@ public enum PredictionEngine {
         guard span >= minimumSpan else { return nil }
 
         let xs = tail.map { $0.0.timeIntervalSince(first.0) / 3600 }
-        let ys = tail.map { Double($0.1) }
+        var ys = tail.map { Double($0.1) }
+        if !offers.isNone {
+            let current = offers.share(at: now)
+            for (index, (a, b)) in zip(tail, tail.dropFirst()).enumerated() {
+                let middle = a.0.addingTimeInterval(b.0.timeIntervalSince(a.0) / 2)
+                ys[index + 1] = ys[index] + Double(b.1 - a.1) * current / offers.share(at: middle)
+            }
+        }
         let count = Double(tail.count)
         let meanX = xs.reduce(0, +) / count
         let meanY = ys.reduce(0, +) / count
@@ -493,12 +507,13 @@ public enum PredictionEngine {
     /// pre-blend behavior, and roughly right at that horizon).
     static func baseline(
         percent: Int, reset: Date, windowLength: TimeInterval,
-        profile: WeeklyProfile?, now: Date
+        profile: WeeklyProfile?, offers: OfferPace = .none, now: Date
     ) -> Baseline? {
         guard windowLength >= minimumWindowForBaseline else { return nil }
         if let profile, profile.isReady {
             let windowStart = reset.addingTimeInterval(-windowLength)
-            let pace = profile.paceFactor(percent: percent, windowStart: windowStart, now: now)
+            let pace = profile.paceFactor(
+                percent: percent, windowStart: windowStart, offers: offers, now: now)
             // The pace deviation fades: multiplier(t) = 1 + (pace − 1)·e^(−h/τ),
             // h = hours from `now` to t, τ = paceDecayHours. At `now` it is
             // the full pace factor (so `baselineRatePerHour` still reports
@@ -510,7 +525,7 @@ public enum PredictionEngine {
             }
             return Baseline(
                 basis: .weeklyProfile, paceFactor: pace,
-                rate: { profile.rate(at: $0) * multiplier($0) },
+                rate: { profile.rate(at: $0) * multiplier($0) * offers.share(at: $0) },
                 // The profile's own block walk (`expectedPercent`), with the
                 // exact integral of the decaying multiplier over each block:
                 // r × [(b−a) + (pace−1)·τ·(e^(−(a−now)/τ) − e^(−(b−now)/τ))],
@@ -518,23 +533,25 @@ public enum PredictionEngine {
                 // spans telescope — gained(now,x) + gained(x,y) ==
                 // gained(now,y). Callers only ever ask forward; a span
                 // starting before `now` would read a multiplier above the
-                // pace factor, which nothing wants.
+                // pace factor, which nothing wants. An offer's start or end
+                // cuts the span, and each piece counts at its own share.
                 gained: { start, end in
-                    guard end > start else { return 0 }
-                    var total = 0.0
-                    var cursor = start
-                    while cursor < end {
-                        let sliceEnd = min(
-                            WeeklyProfile.blockEnd(after: cursor, calendar: profile.calendar),
-                            end)
-                        let a = cursor.timeIntervalSince(now) / 3600
-                        let b = sliceEnd.timeIntervalSince(now) / 3600
-                        total += profile.rate(at: cursor)
-                            * ((b - a) + (pace - 1) * paceDecayHours
-                                * (exp(-a / paceDecayHours) - exp(-b / paceDecayHours)))
-                        cursor = sliceEnd
+                    offers.pieces(from: start, to: end).reduce(0) { sum, piece in
+                        var total = 0.0
+                        var cursor = piece.start
+                        while cursor < piece.end {
+                            let sliceEnd = min(
+                                WeeklyProfile.blockEnd(after: cursor, calendar: profile.calendar),
+                                piece.end)
+                            let a = cursor.timeIntervalSince(now) / 3600
+                            let b = sliceEnd.timeIntervalSince(now) / 3600
+                            total += profile.rate(at: cursor)
+                                * ((b - a) + (pace - 1) * paceDecayHours
+                                    * (exp(-a / paceDecayHours) - exp(-b / paceDecayHours)))
+                            cursor = sliceEnd
+                        }
+                        return sum + piece.share * total
                     }
-                    return total
                 })
         }
         let elapsed = windowLength - reset.timeIntervalSince(now)
@@ -554,7 +571,7 @@ public enum PredictionEngine {
         percent: Int, resetsAt: Date?, ratePerHour rate: Double,
         windowLength: TimeInterval = 0, profile: WeeklyProfile? = nil,
         previous: UsagePrediction? = nil, spentAt: Date? = nil,
-        lockouts: [DateInterval] = [], now: Date
+        lockouts: [DateInterval] = [], offers: OfferPace = .none, now: Date
     ) -> UsagePrediction {
         // Nothing left to forecast once the limit is gone; the crossing
         // comes from the record, not from extrapolating zero headroom. A
@@ -569,14 +586,14 @@ public enum PredictionEngine {
         if let reset = liveReset,
            let baseline = baseline(
                percent: percent, reset: reset, windowLength: windowLength,
-               profile: profile, now: now) {
+               profile: profile, offers: offers, now: now) {
             return blended(
                 percent: percent, reset: reset, rate: rate,
                 baseline: baseline, lockouts: gates, previous: previous, now: now)
         }
         return linear(
             percent: percent, liveReset: liveReset, rate: rate,
-            lockouts: gates, previous: previous, now: now)
+            lockouts: gates, offers: offers, previous: previous, now: now)
     }
 
     // MARK: - Pure linear (no baseline)
@@ -586,10 +603,12 @@ public enum PredictionEngine {
     /// hours the account can actually spend in, the crossing is the instant
     /// those hours reach `(100 − percent) / rate`, and the curve carries a
     /// point at every lockout boundary so the plateau is drawn flat instead
-    /// of being interpolated straight through.
+    /// of being interpolated straight through. An hour at another share than
+    /// now's (the window crosses an offer's end) counts as that much more or
+    /// less than one.
     private static func linear(
         percent: Int, liveReset: Date?, rate: Double,
-        lockouts: [DateInterval], previous: UsagePrediction?, now: Date
+        lockouts: [DateInterval], offers: OfferPace, previous: UsagePrediction?, now: Date
     ) -> UsagePrediction {
         guard rate > flatRateThreshold else {
             return UsagePrediction(
@@ -610,17 +629,31 @@ public enum PredictionEngine {
                 projectedUnclamped: liveReset != nil ? Double(percent) : nil)
         }
 
+        func spendingHours(until t: Date) -> Double {
+            guard !offers.isNone else { return availableHours(from: now, to: t, lockouts: lockouts) }
+            return availableSpans(from: now, to: t, lockouts: lockouts)
+                .flatMap { offers.pieces(from: $0.start, to: $0.end) }
+                .reduce(0) { $0 + $1.share * $1.end.timeIntervalSince($1.start) / 3600 }
+                / offers.share(at: now)
+        }
+
         // The hours of SPENDING it takes, then the wall clock they land on.
         let hoursToExhaust = Double(100 - percent) / rate
-        let exhaustDate = date(
-            afterAvailableHours: hoursToExhaust, from: now, lockouts: lockouts)
+        let exhaustDate = if !offers.isNone, let reset = liveReset,
+                             spendingHours(until: reset) >= hoursToExhaust {
+            crossingDate(
+                between: now, and: reset, percent: Double(percent),
+                gained: { rate * spendingHours(until: $0) })
+        } else {
+            date(afterAvailableHours: hoursToExhaust, from: now, lockouts: lockouts)
+        }
         // Captions speak wall-clock time — identical to `hoursToExhaust`
         // when nothing gates, longer when a lockout sits in between.
         let hoursUntilExhaust = exhaustDate.timeIntervalSince(now) / 3600
 
         /// The straight-line value at an instant, over available hours.
         func value(at t: Date) -> Double {
-            Double(percent) + rate * availableHours(from: now, to: t, lockouts: lockouts)
+            Double(percent) + rate * spendingHours(until: t)
         }
         /// A point at every lockout boundary strictly between now and
         /// `limit`, so the curve's plateaus have exact corners. Empty
@@ -650,7 +683,7 @@ public enum PredictionEngine {
         }
 
         let projected = Double(percent)
-            + rate * availableHours(from: now, to: reset, lockouts: lockouts)
+            + rate * spendingHours(until: reset)
         // The unclamped projection placed on the yellow-threshold→limit ramp.
         let severity = max(0, min(1,
             (projected - yellowProjectionThreshold) / (100 - yellowProjectionThreshold)))

@@ -12,7 +12,7 @@ struct PromotionTests {
     static let now = DigestQueryTests.iso("2026-12-24T20:00:00Z")
     static let offer = Promotion(
         label: "Up to 2x", startsAt: DigestQueryTests.iso("2026-12-21T19:00:00Z"),
-        endsAt: DigestQueryTests.iso("2027-01-04T00:00:00Z"))
+        endsAt: DigestQueryTests.iso("2027-01-04T00:00:00Z"), multiplier: 2)
 
     /// The capture with a made-up sign-in, edited by `edit`.
     static func record(
@@ -102,6 +102,27 @@ struct PromotionTests {
     func labels(label: String) throws {
         #expect(try offers(entry(["label": label]), banners: true).isEmpty)
         #expect(try offers(entry(["partialLabel": label])).map(\.label) == ["2x"])
+    }
+
+    @Test("the number a label states, only where it is plain", arguments: [
+        ("2x", nil, 2), ("2X", nil, 2), ("2 ×", nil, 2), ("1.5x", nil, 1.5), ("1,5x", nil, 1.5),
+        ("50% more", nil, 1.5), ("Up to 50 % More", nil, 1.5), ("2x", "Up to 2x", 2),
+        // The other label states no amount: nothing to disagree with.
+        ("2x", "Holiday", 2),
+        ("50%", nil, nil), ("50% off", nil, nil), ("2–3x", nil, nil), ("1x", nil, nil), ("0.5x", nil, nil),
+        ("0% more", nil, nil), ("20x", nil, nil), ("2x for 7 days", nil, nil), ("2xy", nil, nil),
+        ("2x", "Up to 3x", nil), ("2x", "50%", nil),
+    ] as [(String, String?, Double?)])
+    func multiplier(label: String, partial: String?, expected: Double?) throws {
+        let read = try offers(entry(["label": label, "partialLabel": partial ?? NSNull()] as [String: Any]))
+        try #require(read.count == 1)
+        #expect(read[0].multiplier == expected)
+    }
+
+    @Test("no amount, no number, though it is an offer")
+    func noNumber() throws {
+        let read = try offers(entry(["label": "Holiday"]), banners: true)
+        #expect(read.count == 1 && read[0].multiplier == nil)
     }
 
     @Test("flags of a new shape don't cost the sign-in, nor the other way round")

@@ -195,9 +195,13 @@ public struct WeeklyProfile: Sendable, Equatable {
 
     /// How this window compares to the typical one so far: >1 running hot,
     /// <1 running cool. Additively shrunk so a freshly reset window doesn't
-    /// divide near-zero by near-zero, and clamped to stay sane.
-    public func paceFactor(percent: Int, windowStart: Date, now: Date) -> Double {
-        let expected = expectedPercent(from: windowStart, to: now)
+    /// divide near-zero by near-zero, and clamped to stay sane. Hours inside
+    /// an offer are expected to cost their share.
+    public func paceFactor(
+        percent: Int, windowStart: Date, offers: OfferPace = .none, now: Date
+    ) -> Double {
+        let expected = offers.pieces(from: windowStart, to: now)
+            .reduce(0) { $0 + $1.share * expectedPercent(from: $1.start, to: $1.end) }
         let raw = (Double(percent) + Self.paceShrink) / (expected + Self.paceShrink)
         return min(max(raw, Self.paceFactorRange.lowerBound), Self.paceFactorRange.upperBound)
     }
