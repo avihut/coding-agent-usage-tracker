@@ -229,6 +229,8 @@ struct CostMathView: View {
                     .frame(width: 200, alignment: .leading)
             }
         }
+        // A popover keeps the height of what can't vanish (docs/UI.md).
+        .frame(minWidth: rates == nil ? 200 : 230, alignment: .leading)
         .padding(12)
     }
 

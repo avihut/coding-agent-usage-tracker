@@ -173,6 +173,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .seconds(1))
                 Self.writePanelSnapshots(panels, to: directory)
                 Self.writeSnapshots(registry: registry, to: directory)
+                let faults = Self.popoverHeightFaults()
+                guard faults.isEmpty else {
+                    FileHandle.standardError.write(Data("snapshot: \(faults.joined(separator: "\nsnapshot: "))\n".utf8))
+                    exit(EXIT_FAILURE)
+                }
                 NSApp.terminate(nil)
             }
         }
