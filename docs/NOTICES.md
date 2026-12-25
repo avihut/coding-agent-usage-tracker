@@ -134,7 +134,7 @@ alert.
   spells "Limit reset · ~Fri 23:06 · from 30%"; the pointer taking the
   chart ends the pin.
 - PROMOTIONS (2026-12-24, user-directed: quiet, no badge): two kinds,
-  `promotion` ("Up to 2x usage · Claude", "Runs until Jan 4, 02:00.") and
+  `promotion` ("Up to 2x usage · Claude", "Runs until Jan 4, 13:00.") and
   `promotionEnding`, a day before the end or in the last quarter of an offer
   shorter than four days; first seen that late, an offer without a sentence
   gets only that one.

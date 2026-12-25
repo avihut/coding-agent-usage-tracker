@@ -143,7 +143,7 @@ struct KeptRolloutTests {
         let fixture = try KeptFixture()
         defer { fixture.tearDown() }
         var home = KeptFixture.utc
-        home.timeZone = TimeZone(secondsFromGMT: 3 * 3600)!
+        home.timeZone = TimeZone(secondsFromGMT: 5 * 3600)!
         var away = KeptFixture.utc
         away.timeZone = TimeZone(secondsFromGMT: -5 * 3600)!
         try fixture.write("2026/10/14/rollout-a.jsonl", Self.lines(1))

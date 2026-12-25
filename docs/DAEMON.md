@@ -213,7 +213,7 @@ Contents, by section:
   `live-state-v1-credit.json` (the UNFOCUSED account has one).
 - `engine.promotions[]` (2026-12-24, additive) — the vendor's offers running
   for the account: `label` ("Up to 2x"), `startsAt`, `endsAt`, and the words
-  `caption` ("Up to 2x usage") and `endsCaption` ("ends Jan 4, 02:00", the
+  `caption` ("Up to 2x usage") and `endsCaption` ("ends Jan 4, 13:00", the
   writer's time zone). Absent when there are none, for an account that can't
   be used, and from writers that predate it. A reader checks `endsAt` itself.
   `words` (2026-12-25, additive, here and in `notices.items[]`) is the vendor's

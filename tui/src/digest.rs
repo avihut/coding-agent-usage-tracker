@@ -744,7 +744,7 @@ pub struct PromotionStatus {
     pub ends_at: OffsetDateTime,
     /// "Up to 2x usage", or the headline of an offer without a label
     pub caption: String,
-    /// "ends Jan 4, 02:00"; empty when the end isn't the caption's
+    /// "ends Jan 4, 13:00"; empty when the end isn't the caption's
     pub ends_caption: String,
     #[serde(default)]
     pub words: Option<VendorWords>,

@@ -654,7 +654,7 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   `.accessibilityLabel`, so the cut name would be read out. Two names can
   still be cut to the same letters; the hover tells them apart.
 - `PromotionRows` (2026-12-24; on top since 2026-12-25, user-directed) puts
-  the vendor's running promotions ("Up to 2x usage · ends Jan 4, 02:00") at
+  the vendor's running promotions ("Up to 2x usage · ends Jan 4, 13:00") at
   the top of the account, above the limits they change: under its own header
   when stacked, first under the strip otherwise. Nothing with none running.
   Where the vendor wrote a sentence about the offer, an arrow after its name
