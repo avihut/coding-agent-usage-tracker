@@ -228,6 +228,36 @@ struct ResetAlertTests {
         #expect(bench.macOS.shown.count == 3)
     }
 
+    @Test("an offer listed ahead of its start is told once, and once more when it has begun")
+    func startsLater() async {
+        let bench = Bench()
+        defer { bench.close() }
+        let start = PromotionTests.now
+        func look(_ minutes: Double) async {
+            await bench.desk.look(
+                at: [account(["a"], startsAt: start.addingTimeInterval(3600))],
+                now: start.addingTimeInterval(minutes * 60))
+        }
+        for minutes in stride(from: 0.0, to: 60, by: 3) { await look(minutes) }
+        #expect(bench.macOS.shown.count == 1)
+        for minutes in stride(from: 60.0, to: 120, by: 3) { await look(minutes) }
+        #expect(bench.macOS.shown.count == 2)
+    }
+
+    @Test("a clock set back to before the offer's start doesn't repeat it at every look")
+    func clockSetBack() async {
+        let bench = Bench()
+        defer { bench.close() }
+        let start = PromotionTests.now
+        func look(_ hours: Double) async {
+            await bench.desk.look(
+                at: [account(["a"], startsAt: start)], now: start.addingTimeInterval(hours * 3600))
+        }
+        await look(5)
+        for hours in [-3, -2, -1.5, -1] { await look(hours) }
+        #expect(bench.macOS.shown.count == 1)
+    }
+
     @Test("a clock that was once a year ahead doesn't hold the next offer back")
     func wrongClock() async {
         let bench = Bench()

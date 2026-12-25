@@ -133,7 +133,9 @@ struct AlertMemory: Codable, Sendable, Equatable {
         announcements = announcements.compactMap { told in
             guard let listed = accounts.first(where: { $0.key == told.account })?.announced else { return told }
             let found = listed.filter { $0.key == told.key }
-            if found.contains(where: { $0.startsAt > told.toldAt }) { return nil }
+            // Begun by now, too: one listed ahead of its start, as after a clock
+            // was set back, would be forgotten and told at every look.
+            if found.contains(where: { $0.startsAt > told.toldAt && $0.startsAt <= now }) { return nil }
             if let since = told.missingSince, now.timeIntervalSince(since) >= Self.forgetsAfter { return nil }
             var told = told
             // Never later than now: a clock that was once ahead would hold the
