@@ -43,8 +43,24 @@ final class InstalledCopyWatch {
             if let moved = watch.movedApp(from: binary, among: copies) {
                 AppUpdater.relaunch(bundleURL: moved)
             } else {
-                NSApp.terminate(nil)
+                leave(from: binary)
             }
+        }
+    }
+
+    /// Quits, and takes the launch agent along in case the engine isn't running
+    /// to do it. A copy moved where macOS doesn't know it loses the agent here,
+    /// and sets it up again when it is opened.
+    private func leave(from binary: URL) {
+        Task.detached {
+            LaunchAgentInstaller.uninstallLeftBehind(byApp: binary)
+            await MainActor.run { NSApp.terminate(nil) }
+        }
+        // launchctl has no time limit of its own, and quitting must not hang on
+        // it. The plist is gone before it is asked, and it goes on without us.
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            NSApp.terminate(nil)
         }
     }
 }

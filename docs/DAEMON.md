@@ -111,13 +111,19 @@ engine runs, and the app's launch claims it as it claims any other.
   very same build is installed somewhere else, which is the app having been
   moved: then it reopens from there. An older copy is never opened. Never one
   built in a git checkout, whose bundle `mise run bundle` replaces without
-  meaning to restart anything, nor one launchd wasn't told to run. If the Mac
-  restarts between `brew uninstall` and the fifth look, the agent is left
-  pointing at nothing; `agent-usage daemon uninstall` first is the clean way
-  out, and what the formula's caveats say — to people without the app only,
-  because that verb's opt-out is shared and would switch the app's engine off
-  too. `installWatchSeconds` in the app's defaults domain shortens the look
-  for a drill.
+  meaning to restart anything, nor one launchd wasn't told to run.
+  The app that quits because its bundle is gone also takes away an agent whose
+  target was inside that bundle (`InstallWatch.leavesBehind`, 2026-12-25): the
+  engine does that only if it runs, and an app trashed right after registering
+  one, or while its engine was down, left launchd starting a missing file for
+  ever. Both doing it at once is harmless. A disk unplugged for that long
+  counts as gone, to the app as to the engine; opening the app later sets the
+  agent up again. If the Mac restarts between `brew uninstall` and the fifth
+  look, the agent is left pointing at nothing; `agent-usage daemon uninstall`
+  first is the clean way out, and what the formula's caveats say — to people
+  without the app only, because that verb's opt-out is shared and would switch
+  the app's engine off too. `installWatchSeconds` in the app's defaults domain
+  shortens the look for a drill.
 - NOTHING IS REGISTERED FROM A PLACE THAT GOES AWAY (`BundleLocation`): opened
   from its disk image, or from Downloads, where macOS runs it at a made-up
   read-only path, the app hosts the engine itself, claims and heals no agent,

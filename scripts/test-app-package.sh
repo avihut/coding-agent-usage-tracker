@@ -213,7 +213,7 @@ step "the app uninstalled: it quits, its engine leaves, the tools carry on"
 brew uninstall --cask "$tap/agent-usage-app"
 [ ! -e "$engine" ] || fail "Homebrew left the app behind"
 wait_for 20 "the app quits" quit_by_itself
-wait_for 120 "its engine removes its own launch agent" gone
+wait_for 120 "the launch agent goes with it" gone
 "$opt" ensure
 targets "$opt" || fail "the tools did not set up their own engine"
 brew uninstall "$tap/agent-usage"
@@ -262,7 +262,7 @@ wait_for 120 "and brings its engine along" targets "$moved/Contents/MacOS/usaged
 
 step "dragged to the Trash: app and engine leave, and the older copy stays shut"
 mv "$moved" "$HOME/.Trash/AgentUsage-$next.app"
-wait_for 120 "its engine removes its own launch agent" gone
+wait_for 120 "the launch agent goes with it" gone
 wait_for 120 "and the app quits" quit_by_itself
 sleep 5 # a reopening takes under a second
 quit_by_itself || fail "removing the app opened the older copy"

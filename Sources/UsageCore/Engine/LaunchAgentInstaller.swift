@@ -129,9 +129,27 @@ public enum LaunchAgentInstaller {
     /// engine whose package was uninstalled (`InstallWatch`) removes itself:
     /// the bootout ends the process that asked for it. Flag handling is the
     /// caller's: user-initiated paths also set the sticky opt-out.
-    public static func uninstall(runner: CommandRunner = launchctl) {
-        try? FileManager.default.removeItem(at: plistURL)
+    public static func uninstall(plist: URL = plistURL, runner: CommandRunner = launchctl) {
+        try? FileManager.default.removeItem(at: plist)
         _ = runner(["bootout", "gui/\(getuid())/\(label)"])
+    }
+
+    /// The app's half of leaving, for an engine that isn't there to do it:
+    /// takes the agent away if it is one the app at `binary` leaves behind
+    /// (`InstallWatch.leavesBehind`), read from the plist right before. The
+    /// opt-out isn't touched, so installing again works like the first time.
+    ///
+    /// The engine may be doing the same at this moment. Whoever comes second
+    /// finds no plist and does nothing; if it had already looked, it removes a
+    /// file that is gone and boots out a service launchd no longer has, and
+    /// both failures are ignored. The end is the same: no plist, no service.
+    @discardableResult
+    public static func uninstallLeftBehind(
+        byApp binary: URL, plist: URL = plistURL, runner: CommandRunner = launchctl
+    ) -> Bool {
+        guard InstallWatch.leavesBehind(target: installedTarget(plist: plist), app: binary) else { return false }
+        uninstall(plist: plist, runner: runner)
+        return true
     }
 
     /// The agent under the label it carried through 0.101.0. Booted out and
@@ -154,8 +172,8 @@ public enum LaunchAgentInstaller {
     }
 
     /// The binary the installed plist points launchd at, if any.
-    public static func installedTarget() -> URL? {
-        guard let data = FileManager.default.contents(atPath: plistURL.path) else { return nil }
+    public static func installedTarget(plist: URL = plistURL) -> URL? {
+        guard let data = FileManager.default.contents(atPath: plist.path) else { return nil }
         return target(inPlist: data)
     }
 

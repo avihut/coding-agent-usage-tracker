@@ -489,7 +489,15 @@ menu bar" paragraph with this, and delete it here:
 > [latest release](https://github.com/avihut/agent-usage/releases/latest) and
 > drag the app to Applications; that copy updates itself with one click. To
 > remove either, uninstall it or drag it to the Trash: its engine leaves within
-> a few minutes. To build it yourself (Xcode and [mise](https://mise.jdx.dev)):
+> a few minutes. If you shut the Mac down before that, macOS keeps trying to
+> start the engine that is gone. These two lines remove its startup entry:
+>
+> ```sh
+> launchctl bootout gui/$(id -u)/io.github.avihut.usaged
+> rm ~/Library/LaunchAgents/io.github.avihut.usaged.plist
+> ```
+>
+> To build it yourself (Xcode and [mise](https://mise.jdx.dev)):
 
 
 ## Carrying a build to another Mac of your own

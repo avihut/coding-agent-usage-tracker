@@ -24,8 +24,8 @@ public struct InstallWatch: Sendable {
         /// Another build is installed: make way for it. An engine exits, and
         /// launchd starts the new one; the app opens the new one itself.
         case restart
-        /// It was uninstalled: an engine takes its launch agent away too, the
-        /// app quits.
+        /// It was uninstalled: both take the launch agent that pointed into it
+        /// away too, then the engine exits and the app quits.
         case retire
     }
 
@@ -97,6 +97,23 @@ public struct InstallWatch: Sendable {
                 && BuildIdentity.of(
                     binary: app.appending(path: "Contents/MacOS/\(binary.lastPathComponent)")) == running
         }
+    }
+
+    /// Whether the launch agent, aimed at `target`, is one the app at `binary`
+    /// leaves behind: its target is inside THIS bundle, and gone. An engine
+    /// takes its own agent away, but only one that runs — and an app can go to
+    /// the Trash before launchd has started its engine, or while it is down;
+    /// launchd would then try to start a missing file for ever. The command
+    /// line package's agent, another copy's, or one whose file is still there
+    /// is never ours to take.
+    public static func leavesBehind(
+        target: URL?, app binary: URL,
+        exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    ) -> Bool {
+        guard let target, let app = BundleLocation.enclosingApp(of: binary) else { return false }
+        // By component: `AgentUsage.app.old` begins with the same letters.
+        return target.standardizedFileURL.pathComponents
+            .starts(with: app.standardizedFileURL.pathComponents) && !exists(target)
     }
 
     /// Seconds between looks, the drill's override included.
