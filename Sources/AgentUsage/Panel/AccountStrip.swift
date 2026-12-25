@@ -185,14 +185,15 @@ struct AccountStrip: View {
             // A lone account of a harness is named by its vendor's mark
             // and short name ("⬡ Codex"); one of several keeps its own
             // nickname or letter (NSSegmentedControl draws one string
-            // per segment, so the mark rides the label).
+            // per segment, so the mark rides the label; a logo can't, and
+            // there the name stands alone).
             let alone = profiles.filter { $0.providerID == profile.providerID }.count == 1
             let style = registry.store(for: profile.key)?.style
                 ?? registry.providers.first { $0.id == profile.providerID }
                     .map(HarnessStyle.init) ?? .bundled
             let base = named ? nickname! : registry.monogram(for: profile)
-            let label = alone
-                ? "\(style.glyph) \(shortName(of: profile))" : base
+            let sign = HarnessLogos.has(style.providerID) ? "" : "\(style.glyph) "
+            let label = alone ? sign + shortName(of: profile) : base
             return (label, profile.key)
         }
     }

@@ -25,6 +25,8 @@ struct ActivityScopeMenu: View {
         let monogram: String?
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Menu {
             ForEach(options, id: \.self) { option in
@@ -58,7 +60,7 @@ struct ActivityScopeMenu: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if let style = entry?.style {
-                Image(nsImage: HarnessMark.image(glyph: style.glyph, color: style.nsAccent, ink: 10))
+                Image(nsImage: HarnessMark.image(style, ink: 10, onDark: colorScheme == .dark))
                 if let monogram = entry?.monogram {
                     Text(monogram)
                         .font(.system(size: 10, weight: .semibold, design: .rounded))

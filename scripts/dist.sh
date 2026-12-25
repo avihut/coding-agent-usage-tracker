@@ -65,6 +65,9 @@ cp "$PRODUCTS/usage-cli" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/icon.sh"
 cp "$ROOT/.build/icon/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+# The vendors' own logos, for the app only. No folder, no logos: the app then
+# draws its characters (docs/HARNESSES.md, "Logos").
+if [[ -d "$ROOT/Support/Logos" ]]; then cp -R "$ROOT/Support/Logos" "$APP/Contents/Resources/Logos"; fi
 "$ROOT/scripts/sign.sh" "$APP"
 
 if [[ -n "$ASSEMBLE_ONLY" ]]; then

@@ -24,9 +24,7 @@ struct HarnessPrivacyBlock: View {
     var body: some View {
         if several {
             HStack(spacing: 6) {
-                Text(provider.menuBarGlyph)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(HarnessStyle(provider).accentColor)
+                HarnessInlineMark(style: HarnessStyle(provider), points: 11, logoSide: 13)
                 Text(provider.agentName)
                     .font(.caption.weight(.semibold))
                 Spacer(minLength: 0)
