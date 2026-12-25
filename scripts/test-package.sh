@@ -8,16 +8,24 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ "${GITHUB_ACTIONS:-}" = true ] || {
-    echo "test-package: only on a CI machine — it installs a package and replaces the running engine" >&2
+refuse() {
+    echo "test-package: $1 — it installs a package and replaces the running engine" >&2
     exit 1
 }
+# GITHUB_ACTIONS alone proves nothing: tools that run workflows locally set it,
+# and so does a runner on somebody's own Mac.
+[ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] ||
+    refuse "only on one of GitHub's own machines"
 
 label=io.github.avihut.usaged
 domain=io.github.avihut.AgentUsage
 plist=$HOME/Library/LaunchAgents/$label.plist
 digest="$HOME/Library/Application Support/$domain/live-state.json"
 tap=avihut/package-test
+# Whatever the variables say, never where somebody lives with the app.
+for trace in /Applications/AgentUsage.app "$plist" "$HOME/Applications/AgentUsage.app" "$(dirname "$digest")"; do
+    [ ! -e "$trace" ] || refuse "this Mac already has Agent Usage ($trace)"
+done
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 
 step() { printf '\n== %s\n' "$1"; }
