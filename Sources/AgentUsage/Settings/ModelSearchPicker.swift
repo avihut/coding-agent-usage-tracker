@@ -190,6 +190,9 @@ struct ModelSearchPicker: View {
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
+        // In a ranked list only the mark says whose model it is, and
+        // VoiceOver can't read a logo.
+        .accessibilityValue(model.harnessName)
         .id(model.id)
         .onHover { inside in if inside { highlighted = model.id } }
     }

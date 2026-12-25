@@ -4,7 +4,7 @@ import UsageCore
 /// The vendors' logos this app carries, read once from its own bundle. Looked
 /// up by provider id, because a digest names a harness by id and carries no
 /// picture. Nil means today's character, whatever the reason: no logo
-/// declared, no folder, a file missing or unreadable.
+/// declared, no folder, a file missing or not drawn right by macOS.
 @MainActor
 enum HarnessLogos {
     private static let loaded: [String: (light: NSImage, dark: NSImage)] = {

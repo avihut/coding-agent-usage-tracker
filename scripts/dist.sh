@@ -65,9 +65,13 @@ cp "$PRODUCTS/usage-cli" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/sign.sh" "$APP/Contents/MacOS/usage-cli"
 "$ROOT/scripts/icon.sh"
 cp "$ROOT/.build/icon/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-# The vendors' own logos, for the app only. No folder, no logos: the app then
+# The vendors' own logos, for the app only: the SVG files, and nothing else
+# that lies there (a link, a .DS_Store). No folder, no logos: the app then
 # draws its characters (docs/HARNESSES.md, "Logos").
-if [[ -d "$ROOT/Support/Logos" ]]; then cp -R "$ROOT/Support/Logos" "$APP/Contents/Resources/Logos"; fi
+if [[ -d "$ROOT/Support/Logos" ]]; then
+    LOGOS_TO="${APP:A}/Contents/Resources" # --assemble may name a relative folder
+    (cd "$ROOT/Support" && find Logos -type f -name '*.svg' -print0 | cpio -0pdm --quiet "$LOGOS_TO")
+fi
 "$ROOT/scripts/sign.sh" "$APP"
 
 if [[ -n "$ASSEMBLE_ONLY" ]]; then

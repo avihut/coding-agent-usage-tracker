@@ -64,9 +64,12 @@ cp "$ROOT/.build/$CONFIG/usage-cli" "$STAGE/Contents/MacOS/usage-cli"
 "$ROOT/scripts/sign.sh" "$STAGE/Contents/MacOS/usage-cli"
 "$ROOT/scripts/icon.sh"
 cp "$ROOT/.build/icon/AppIcon.icns" "$STAGE/Contents/Resources/AppIcon.icns"
-# The vendors' own logos, for the app only. No folder, no logos: the app then
+# The vendors' own logos, for the app only: the SVG files, and nothing else
+# that lies there (a link, a .DS_Store). No folder, no logos: the app then
 # draws its characters (docs/HARNESSES.md, "Logos").
-if [[ -d "$ROOT/Support/Logos" ]]; then cp -R "$ROOT/Support/Logos" "$STAGE/Contents/Resources/Logos"; fi
+if [[ -d "$ROOT/Support/Logos" ]]; then
+    (cd "$ROOT/Support" && find Logos -type f -name '*.svg' -print0 | cpio -0pdm --quiet "$STAGE/Contents/Resources")
+fi
 "$ROOT/scripts/sign.sh" "$STAGE"
 # The swap: two renames on one volume. Between them the path is briefly
 # absent, which a status line already treats as "no usage-cli"; it never

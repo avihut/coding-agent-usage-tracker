@@ -41,11 +41,18 @@ public struct ProviderLogo: Sendable, Equatable {
         return (light, dark)
     }
 
-    /// An SVG that macOS draws as its vendor means it. macOS leaves filter
-    /// effects out (a blur becomes hard patches), and an altered logo is worse
-    /// than none.
+    /// What macOS leaves out of an SVG or draws differently, without a word
+    /// (compared with a browser on macOS 27.3): a blur becomes hard patches,
+    /// a blended colour a plain one.
+    private static let misdrawn =
+        #"filter|mask-type\W*alpha|mix-blend-mode|paint-order|@media|<(pattern|marker|symbol|foreignObject)"#
+
+    /// An SVG that macOS draws as its vendor means it: an altered logo is
+    /// worse than none. Without a `viewBox` macOS cuts the picture to its ink,
+    /// and the logo would be drawn too large.
     public static func isUsable(_ data: Data) -> Bool {
         let text = String(decoding: data, as: UTF8.self)
-        return text.contains("<svg") && !text.localizedCaseInsensitiveContains("filter")
+        return text.contains("<svg") && text.contains("viewBox=")
+            && text.range(of: misdrawn, options: [.regularExpression, .caseInsensitive]) == nil
     }
 }

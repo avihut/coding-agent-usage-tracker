@@ -376,7 +376,8 @@ succeeds it for Google's plans, and it stays metered for API-key use.
   the app draws the agents' actual logos, the TUI and the command line keep
   the characters). `UsageProvider.logo: ProviderLogo?` holds file names and
   nothing drawn; the files belong in `Support/Logos/<provider id>/`, and
-  `bundle.sh` and `dist.sh` copy that folder into the app. The digest carries
+  `bundle.sh` and `dist.sh` copy the SVGs there into the app, nothing else
+  that lies beside them and nothing a link leads to. The digest carries
   no logo: `HarnessLogos` (app) looks one up by provider id in its own bundle,
   so a client-mode app has them too. Nothing is ever fetched.
 - OFFICIAL FILES, UNCHANGED: scaled as a whole, never redrawn, recoloured,
@@ -385,14 +386,18 @@ succeeds it for Google's plans, and it stays metered for API-key use.
 - WHOLE OR NOT AT ALL: with no logo declared, no folder, or either of its
   two files (light window, dark window) missing or unusable, that agent
   draws its character everywhere, through the code that always drew it. A file
-  with a filter effect counts as unusable: macOS leaves the effect out and
-  would show an altered logo.
+  macOS would draw wrongly counts as unusable (`ProviderLogo.isUsable`): it
+  leaves out filters, alpha masks, blend modes and more without an error, and
+  cuts a file without a `viewBox` to its ink. That list can't be complete (a
+  hole in a clip path gets filled, too), so COMPARE A NEW FILE WITH A
+  BROWSER'S DRAWING before it comes in.
 - ONE QUESTION, TWO VIEWS: `HarnessMark` (the mark in a square of its own, and
   in tiles) and `HarnessInlineMark` (the mark in a line of text) ask
   `HarnessLogos`; no other view does, except the account chips, which can hold
   only text and show the agent's name alone where it has a logo. A logo fills
-  the square the character has, so nothing beside it moves. The menu bar item
-  still draws the character.
+  the square the character has, so nothing beside it moves; only in the model
+  picker and in About, where the character has no square, the name starts a
+  few points further right. The menu bar item still draws the character.
 - TAKING ONE OUT is one small commit, because a company may ask for it: delete
   its folder and its provider's `logo` line. `ProviderLogoTests` fails on half
   of it: a declared file that isn't there, or a file nobody declares.
