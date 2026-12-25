@@ -19,6 +19,7 @@ pub use notices::{notice_count, notice_dot};
 mod consumption;
 mod extras;
 mod notices;
+mod saved_resets;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -488,7 +489,8 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     app.focus_hit = focus;
     app.hits.clear();
     app.drawn_notices.clear();
-    let area = frame.area();
+    let screen = frame.area();
+    let area = screen;
     let Some(digest) = app.digest.clone() else {
         // No digest yet, but a host holds the lease: starting under load,
         // not absent — and nothing to install.
@@ -499,9 +501,12 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     let freshness = app.freshness(now);
     if layout::shape(area) == Shape::Strip {
         render_strip(frame, area, &digest, freshness, now);
+        saved_resets::render_strip(frame, app, &digest, area);
         return;
     }
 
+    // Above everything, and what it leaves is the dashboard's.
+    let area = saved_resets::render(frame, app, &digest, area, now);
     let data = Dash::build(app, &digest, area, now);
 
     match app.surface.clone() {
@@ -532,7 +537,7 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     if app.show_help {
         // Over whatever is drawn below it.
         app.drawn_notices.clear();
-        render_help(frame, area);
+        render_help(frame, screen);
     } else if let Some(rect) = halo {
         highlight_band(frame, rect);
     }
@@ -2208,6 +2213,12 @@ fn footer<'a>(
     // `u` only where there is a total to switch to.
     let agents = digest.all_agents.is_some();
     let keys = match app.surface {
+        Surface::Dashboard if app.resets_in_footer => {
+            "saved resets not asked yet: make this window taller / q quit / ? help"
+        }
+        Surface::Dashboard if app.resets_drawn.is_some() => {
+            "q quit / r refresh / o turn off saved resets / x OK / ? help"
+        }
         Surface::Dashboard if switchable && agents => {
             "q quit / r refresh / a account / u agents / v span / c cost / p pace / 1-3 meters / ? help"
         }
@@ -2437,6 +2448,7 @@ fn render_help(frame: &mut Frame, area: Rect) {
         Line::raw("[ ]         page the activity view into the past"),
         Line::raw("n           jump to the notifications"),
         Line::raw("x / X       dismiss the focused notification / all listed"),
+        Line::raw("o / x       notice on saved resets: turn off / OK"),
         Line::raw("←→          scrub the open meter chart"),
         Line::raw("esc         back (cursor → surface → quit)"),
         Line::raw("mouse       hover readouts · wheel pages/scrubs"),

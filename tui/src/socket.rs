@@ -86,6 +86,23 @@ pub fn mark_notices_seen(socket_path: Option<&Path>, ids: &[String]) -> Option<R
     )
 }
 
+/// A person was shown the notice that saved resets are on. Only the engine
+/// decides what follows; one that doesn't know the command does nothing.
+pub fn notices_shown(socket_path: Option<&Path>, ids: &[String]) -> Option<Reply> {
+    send(
+        socket_path,
+        &serde_json::json!({ "noticesShown": { "ids": ids } }),
+    )
+}
+
+/// Off for one sign-in. There is no "on" over the socket.
+pub fn saved_resets_off(socket_path: Option<&Path>, owner: &str) -> Option<Reply> {
+    send(
+        socket_path,
+        &serde_json::json!({ "savedResetsOff": { "owner": owner } }),
+    )
+}
+
 /// Pin the engine's focus on one account, by its key — or, with `None`,
 /// hand it back to activity (the panel strip's Auto). The pin is the
 /// engine's, shared with the menu bar. It answers `ok` for any enrolled

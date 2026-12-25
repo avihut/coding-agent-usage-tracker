@@ -19,6 +19,9 @@ public struct CodexProvider: UsageProvider {
     /// OpenAI green #10A37F.
     public let accent = ProviderAccent(red: 0.063, green: 0.639, blue: 0.498)
     public let networkDestinations: [String] = []
+    public let agentShellVariables = [
+        "CODEX_CI", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED",
+    ]
     public let credentials: CredentialChain
     let sessionsRoot: URL
 

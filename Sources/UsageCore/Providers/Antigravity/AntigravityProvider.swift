@@ -32,6 +32,7 @@ public struct AntigravityProvider: UsageProvider {
     /// probe runs talks to Google itself, under its own sign-in — declared
     /// by `quotaCommand`, never here (spec §10).
     public let networkDestinations: [String] = []
+    public let agentShellVariables = ["ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"]
     public let credentials: CredentialChain
     let home: URL
     /// Where the CLI may be installed: the install script's documented

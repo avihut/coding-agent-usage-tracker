@@ -86,14 +86,15 @@ pub fn pending(digest: &LiveState) -> Pending<'_> {
 }
 
 impl<'a> Pending<'a> {
-    /// What the section lists: all but the outage in the banner. Whatever is
+    /// What the section lists: all but the outage in the banner and the notice
+    /// that saved resets are on, which has a block of its own. Whatever is
     /// about a reset comes first, because a pane may have no room for the
     /// rest and a reset can be gone before anybody looks again.
     pub fn listed(&self) -> Vec<Notice<'a>> {
         let mut listed: Vec<Notice> = self
             .items
             .iter()
-            .filter(|item| !item.is_in_banner())
+            .filter(|item| !item.is_in_banner() && !item.card.is_about_saved_resets_on())
             .copied()
             .collect();
         listed.sort_by_key(|item| item.card.reset_order());

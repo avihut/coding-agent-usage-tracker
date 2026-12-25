@@ -76,6 +76,10 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     public let owner: String?
     /// Whose it is, never an email; absent with one account.
     public let account: String?
+    /// While a "savedResetsOn" still has to be shown: the variables an agent or
+    /// a CI run sets in its shell (`AgentShell`). A face in a terminal that
+    /// finds one has nobody to show it to.
+    public let agentVariables: [String]?
 
     /// THE dot rule: some pending notice is news the menu bar doesn't show
     /// yet.
@@ -87,7 +91,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         seen: Bool, ownsMenuBarSurface: Bool, url: String?, components: [String],
         meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil,
         words: VendorWords? = nil, note: String? = nil, resetKey: String? = nil,
-        owner: String? = nil, account: String? = nil
+        owner: String? = nil, account: String? = nil, agentVariables: [String]? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -111,6 +115,7 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         self.resetKey = resetKey
         self.owner = owner
         self.account = account
+        self.agentVariables = agentVariables
     }
 
     public var isAboutSavedResetsOn: Bool { kind == Notice.Kind.savedResetsOn.rawValue }
@@ -164,7 +169,8 @@ public enum NoticePhrasing {
             words: notice.words,
             note: notice.announcesReset ? resetNote(notice, serviceName: serviceName) : nil,
             resetKey: notice.announcesReset ? notice.resetKey : nil,
-            owner: notice.owner, account: notice.isAboutSavedResetsOn ? accountLabel : nil)
+            owner: notice.owner, account: notice.isAboutSavedResetsOn ? accountLabel : nil,
+            agentVariables: notice.isAboutSavedResetsOn && notice.seenAt == nil ? AgentShell.variables() : nil)
     }
 
     static func resetNote(_ notice: Notice, serviceName: String) -> String {

@@ -171,7 +171,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
                     "  --version         print the version and exit\n",
                     "\nkeys: q quit · r refresh · arrows move the cursor, enter opens · 1-3 meters · [ ] page\n",
                     "      v span · c cost · u agents · p pace · a/A account/auto · s/z span+zoom on a meter\n",
-                    "      n/x/X notices · esc back · ? help"
+                    "      n/x/X notices · o saved resets off · esc back · ? help"
                 )
                 .to_owned());
             }
@@ -226,11 +226,11 @@ fn main() {
 
     let terminal = ratatui::init();
     let _ = execute!(std::io::stdout(), EnableMouseCapture);
-    let result = run(
-        terminal,
-        App::new(args.digest, args.socket, local_offset),
-        args.may_ensure,
-    );
+    let mut app = App::new(args.digest, args.socket, local_offset);
+    app.environment = std::env::vars_os()
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .collect();
+    let result = run(terminal, app, args.may_ensure);
     let _ = execute!(std::io::stdout(), DisableMouseCapture);
     ratatui::restore();
     if let Err(error) = result {
@@ -271,6 +271,13 @@ fn run(
         if let Some(ask) = app.pending_focus.take() {
             request_focus(&mut app, ask, &reply_tx);
             dirty = true;
+        }
+        let shown = std::mem::take(&mut app.pending_shown);
+        if !shown.is_empty() {
+            let socket_path = app.socket_path.clone();
+            std::thread::spawn(move || {
+                let _ = socket::notices_shown(socket_path.as_deref(), &shown);
+            });
         }
         while let Ok(echo) = reply_rx.try_recv() {
             match echo {
@@ -337,6 +344,10 @@ fn run(
             last_draw = Instant::now();
         }
     }
+    // The key that left the pane counts too.
+    if !app.pending_shown.is_empty() {
+        let _ = socket::notices_shown(app.socket_path.as_deref(), &app.pending_shown);
+    }
     Ok(())
 }
 
@@ -356,6 +367,7 @@ fn draw<B: Backend>(
 }
 
 fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
+    app.shown_by_key(OffsetDateTime::now_utc());
     match code {
         KeyCode::Char('q') => app.quit = true,
         KeyCode::Esc | KeyCode::Backspace => {
@@ -466,10 +478,12 @@ fn handle_key(app: &mut App, code: KeyCode, reply_tx: &mpsc::Sender<Echo>) {
             app.to_first_notice = true;
         }
         KeyCode::Char('n') => first_notice(app),
+        KeyCode::Char('o') if app.resets_drawn.is_some() => resets_off(app, reply_tx),
         KeyCode::Char('x') => match app.hover_hit.clone() {
             Some(Hit::Notice(id)) | Some(Hit::NoticeDismiss(id)) => {
                 dismiss_notice(app, id, reply_tx)
             }
+            _ if app.resets_drawn.is_some() => resets_ok(app, reply_tx),
             _ => app.notice = Some("focus a notification first (n)".into()),
         },
         KeyCode::Char('X') => dismiss_drawn(app, reply_tx),
@@ -721,6 +735,71 @@ fn none_drawn(app: &App) -> String {
         }
         count => format!("{count} more: agent-usage notices"),
     }
+}
+
+/// `o`: off for every account the notice is about. Without an engine the
+/// command can still do it.
+fn resets_off(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
+    if no_engine(app) {
+        return;
+    }
+    let Some(drawn) = app.resets_drawn.clone() else {
+        return;
+    };
+    app.pending_shown.clear();
+    app.notice = Some("turning off…".into());
+    let socket_path = app.socket_path.clone();
+    let tx = reply_tx.clone();
+    std::thread::spawn(move || {
+        let is_off = |notice: &state::ResetsNotice| {
+            socket::saved_resets_off(socket_path.as_deref(), &notice.owner)
+                .is_some_and(|reply| reply.ok)
+        };
+        // Every one of them is asked, whatever became of the one before.
+        let failed = drawn
+            .notices
+            .iter()
+            .filter(|notice| !is_off(notice))
+            .count();
+        let _ = tx.send(Echo::Notice(
+            if failed == 0 {
+                "saved resets are off"
+            } else {
+                "not turned off. Run: agent-usage resets off"
+            }
+            .into(),
+        ));
+    });
+}
+
+/// `x`: read and gone, if there was time to read it.
+fn resets_ok(app: &mut App, reply_tx: &mpsc::Sender<Echo>) {
+    if no_engine(app) {
+        return;
+    }
+    let Some(drawn) = app.resets_drawn.clone() else {
+        return;
+    };
+    let is_seen = drawn.notices.iter().all(|notice| notice.seen);
+    if !is_seen && !app.may_answer_resets(OffsetDateTime::now_utc()) {
+        app.notice = Some("read the notice first, then x".into());
+        return;
+    }
+    // Sent here instead: it can't be dismissed before it was shown.
+    let shown = std::mem::take(&mut app.pending_shown);
+    let socket_path = app.socket_path.clone();
+    let tx = reply_tx.clone();
+    std::thread::spawn(move || {
+        let path = socket_path.as_deref();
+        if !shown.is_empty() {
+            let _ = socket::notices_shown(path, &shown);
+        }
+        let mut reply = None;
+        for notice in &drawn.notices {
+            reply = socket::dismiss_notice(path, &notice.id);
+        }
+        let _ = tx.send(Echo::Notice(reply_word(reply)));
+    });
 }
 
 /// Ask for a focus switch; the request goes out now unless one already is.

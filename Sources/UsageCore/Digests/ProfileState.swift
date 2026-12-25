@@ -350,7 +350,7 @@ public enum MeteringDigest {
                             ProfileKey.make(providerID: providerID, profileID: $0)
                         },
                     quiet: item.quiet, words: item.words, note: item.note, resetKey: item.resetKey,
-                    owner: item.owner, account: item.account)
+                    owner: item.owner, account: item.account, agentVariables: item.agentVariables)
             })
     }
 }

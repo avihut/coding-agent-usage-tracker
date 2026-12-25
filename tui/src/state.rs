@@ -4,7 +4,7 @@
 use crate::digest::{ActivityRollup, AllAgentsState, LiveState, ProfileState};
 use crate::meter::MeterName;
 use ratatui::layout::Rect;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime};
@@ -447,6 +447,23 @@ pub fn lease_held(lock_path: &Path) -> bool {
     }
 }
 
+/// Which notices the block about saved resets shows, and since when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetsDrawn {
+    pub notices: Vec<ResetsNotice>,
+    pub since: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetsNotice {
+    pub id: String,
+    pub owner: String,
+    pub seen: bool,
+}
+
+/// Nobody reads the text faster than this.
+pub const READING_TIME: Duration = Duration::seconds(2);
+
 pub struct App {
     pub digest_path: PathBuf,
     /// None when the pane reads a `--digest` file and may dial no engine.
@@ -488,6 +505,14 @@ pub struct App {
     pub pointer: Option<(u16, u16)>,
     /// A × activated by click/enter, waiting for the loop's reply channel.
     pub pending_dismiss: Option<String>,
+    /// The notice about saved resets, while the whole of it is on the screen.
+    pub resets_drawn: Option<ResetsDrawn>,
+    /// It still has to be shown, and only the footer has room to say so.
+    pub resets_in_footer: bool,
+    /// Notices a person was shown, waiting for the loop to tell the engine.
+    pub pending_shown: Vec<String>,
+    /// The variables this pane was started with; empty in tests.
+    pub environment: HashSet<String>,
     /// A header mark activated by click/enter, waiting for the same.
     pub pending_focus: Option<FocusAsk>,
     /// The focus switch under way, until the digest shows it or the pane
@@ -517,6 +542,40 @@ pub struct App {
 }
 
 impl App {
+    /// The block was drawn whole a while ago and a key was pressed now: its
+    /// notices were shown to a person, and the engine is to know. Not to an
+    /// agent that drives the pane.
+    pub fn shown_by_key(&mut self, now: OffsetDateTime) {
+        if !self.may_answer_resets(now) {
+            return;
+        }
+        if let Some(drawn) = &self.resets_drawn {
+            let ids = drawn.notices.iter().filter(|notice| !notice.seen);
+            self.pending_shown = ids.map(|notice| notice.id.clone()).collect();
+        }
+    }
+
+    /// Whether whoever presses a key now can have read the block.
+    pub fn may_answer_resets(&self, now: OffsetDateTime) -> bool {
+        self.resets_drawn
+            .as_ref()
+            .is_some_and(|drawn| now - drawn.since >= READING_TIME)
+            && !self.is_agents_shell()
+    }
+
+    /// The engine lists the variables beside a notice still to be shown.
+    fn is_agents_shell(&self) -> bool {
+        let cards = self
+            .digest
+            .iter()
+            .filter_map(|state| state.notices.as_ref());
+        cards
+            .flat_map(|card| &card.items)
+            .filter_map(|item| item.agent_variables.as_ref())
+            .flatten()
+            .any(|name| self.environment.contains(name))
+    }
+
     pub fn new(
         digest_path: PathBuf,
         socket_path: Option<PathBuf>,
@@ -530,6 +589,10 @@ impl App {
             decode_error: None,
             notice: None,
             pending_dismiss: None,
+            resets_drawn: None,
+            resets_in_footer: false,
+            pending_shown: Vec::new(),
+            environment: HashSet::new(),
             pending_focus: None,
             focus_request: None,
             local_offset,

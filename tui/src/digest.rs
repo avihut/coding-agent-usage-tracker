@@ -347,6 +347,24 @@ pub struct NoticeCard {
     /// writer's too.
     #[serde(default)]
     pub note: Option<String>,
+    /// The sign-in a "savedResetsOn" is about; there is one for each.
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// Whose it is, never an email; absent with one account.
+    #[serde(default)]
+    pub account: Option<String>,
+    /// Set in the shell of an agent or a CI run: with one of them here there
+    /// is nobody to show the notice to.
+    #[serde(default)]
+    pub agent_variables: Option<Vec<String>>,
+}
+
+impl NoticeCard {
+    /// Nothing is asked before a person was shown this one, so it has a block
+    /// of its own (`ui::saved_resets`) and never a row among the others.
+    pub fn is_about_saved_resets_on(&self) -> bool {
+        self.kind == "savedResetsOn"
+    }
 }
 
 /// Mirror of VendorWords — a vendor's sentence, word for word. The terminal
@@ -710,6 +728,9 @@ pub struct SavedResetsStatus {
     /// "checking…" or "next check 20:55"; absent from older writers.
     #[serde(default)]
     pub wait_caption: Option<String>,
+    /// "not asked yet: read the notice first", while that is why it's "off".
+    #[serde(default)]
+    pub off_caption: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
