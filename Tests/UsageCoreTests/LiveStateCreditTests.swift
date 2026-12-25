@@ -27,6 +27,21 @@ struct LiveStateCreditTests {
     private var told: Promotion {
         Promotion(label: offer.label, startsAt: offer.startsAt, endsAt: offer.endsAt)
     }
+    /// The golden's: one with a sentence, one that is only a sentence.
+    private var worded: [Promotion] {
+        let source = "Anthropic's words, from Claude Code"
+        return [
+            Promotion(
+                label: offer.label, startsAt: offer.startsAt, endsAt: offer.endsAt,
+                words: VendorWords(
+                    headline: "More usage and a gift",
+                    text: "You get up to 2x usage, plus something to use by Dec 28 at a.example/gift.",
+                    source: source)),
+            Promotion(
+                label: nil, startsAt: offer.startsAt.addingTimeInterval(86400), endsAt: offer.endsAt,
+                words: VendorWords(headline: "One more thing for you", text: nil, source: source)),
+        ]
+    }
 
     private func section(
         _ credit: PromoCredit?, promotions: [Promotion] = [], stale: Bool = false,
@@ -65,7 +80,7 @@ struct LiveStateCreditTests {
                 homeDisplayPath: "~/\(home)", state: section(credit, promotions: promotions))
         }
         var notices = NoticeLedger()
-        NoticeDetector.apply(promotions: [offer], now: now, into: &notices, profileID: "ab12cd34")
+        NoticeDetector.apply(promotions: worded, now: now, into: &notices, profileID: "ab12cd34")
         return MeteringDigest.compose(
             harnesses: [
                 HarnessSection(
@@ -74,7 +89,7 @@ struct LiveStateCreditTests {
             ],
             sections: [
                 account("default", ".claude", order: 0, credit: nil),
-                account("ab12cd34", ".claude-work", order: 1, credit: credit, promotions: [offer]),
+                account("ab12cd34", ".claude-work", order: 1, credit: credit, promotions: worded),
             ],
             focused: "default", pinned: nil, host: "daemon", pid: 909, appVersion: "0.104.0",
             systemAccent: nil, activeInterval: 300, appUpdate: nil,
@@ -189,9 +204,10 @@ struct LiveStateCreditTests {
         #expect(status.endsCaption == "ends Jan 4, 00:00")
         let state = buildFixture()
         #expect(state.engine.promotions == nil)
-        #expect(state.viewing(profile: "ab12cd34")?.engine.promotions?.count == 1)
+        #expect(state.viewing(profile: "ab12cd34")?.engine.promotions?.map(\.promotion) == worded)
         #expect(state.notices?.indicator == false)
-        #expect(state.notices?.items.first?.detail == "ab12cd34@example.com · Runs until Jan 4, 00:00.")
+        #expect(state.notices?.items.map(\.title) == ["One more thing for you · Claude", "More usage and a gift · Claude"])
+        #expect(state.notices?.items.last?.detail == "ab12cd34@example.com · Anthropic's words, from Claude Code")
     }
 
     @Test("none is absent: over, still to come, or an account that can't be used")
@@ -226,6 +242,19 @@ struct LiveStateCreditTests {
         ] {
             #expect(out.stdout == "" && out.exitCode == 0)
         }
-        #expect(try run(["promotions", "--account", "ab12cd34"], on: buildFixture()).stdout.hasPrefix("Up to 2x"))
+        let account = ["--account", "ab12cd34"]
+        #expect(try run(["promotions"] + account, on: buildFixture()).stdout
+            == "Up to 2x usage · ends Jan 4, 00:00\nOne more thing for you")
+    }
+
+    @Test("the whole sentence is in both --json forms, and nowhere else")
+    func sentences() throws {
+        let state = buildFixture()
+        let sentence = "something to use by Dec 28 at a.example/gift."
+        for args in [["promotions", "--account", "ab12cd34"], ["notices"]] {
+            #expect(try run(args + ["--json"], on: state).stdout.replacing("\\/", with: "/").contains(sentence))
+            #expect(try !run(args, on: state).stdout.contains(sentence))
+            #expect(try !run(args + ["--raw"], on: state).stdout.contains(sentence))
+        }
     }
 }

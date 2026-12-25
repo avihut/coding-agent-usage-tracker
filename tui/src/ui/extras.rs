@@ -181,6 +181,27 @@ mod tests {
         assert!(!screen(without, 140, 40, NOW).contains(line));
     }
 
+    /// The vendor's words: the headline is a row of its own, once as the
+    /// notice's title and once as the line of an offer without a label. The
+    /// sentence stays out, and a line without a label has no end to tell.
+    #[test]
+    fn an_announcement_is_its_headline() {
+        let digest: LiveState = serde_json::from_value(golden()).expect("digest decodes");
+        let offers = digest.engine.promotions.as_ref().expect("offers");
+        let words = offers[0].words.as_ref().expect("a sentence");
+        assert_eq!(words.headline, "More usage and a gift");
+        assert!(words.text.as_ref().unwrap().contains("a.example/gift"));
+        assert!(offers[1].ends_caption.is_empty());
+        let text = screen(golden(), 140, 40, NOW);
+        assert!(text.contains("More usage and a gift · Claude"), "{text}");
+        assert!(!text.contains("a.example"), "{text}");
+        let line = text
+            .lines()
+            .find(|line| line.contains("One more thing for you") && !line.contains("Claude"))
+            .expect("its own line");
+        assert!(!line.contains("ends"), "{line}");
+    }
+
     #[test]
     fn paid_credits_and_a_promotional_one_stand_together() {
         let mut both = golden();

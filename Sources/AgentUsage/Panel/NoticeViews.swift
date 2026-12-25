@@ -94,7 +94,7 @@ struct NoticeRow: View {
                 .frame(width: 3)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(card.title)
+                    Text(verbatim: card.title)
                         .font(.caption.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     if let severity = card.severity {
@@ -103,7 +103,9 @@ struct NoticeRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let detail = card.detail, !detail.isEmpty {
+                if let words = card.words {
+                    VendorWordsText(words: words)
+                } else if let detail = card.detail, !detail.isEmpty {
                     Text(detail)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -171,6 +173,9 @@ struct NoticeRow: View {
                         + UsageFormatting.duration(
                             max(0, context.date.timeIntervalSince(card.occurredAt))))
             }
+        } else if card.words != nil, let detail = card.detail {
+            // Whose words the sentence above is.
+            Text(verbatim: "\(detail) · \(card.when)")
         } else {
             Text(card.when)
         }

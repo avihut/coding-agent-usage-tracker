@@ -14,6 +14,15 @@ struct PromotionTests {
         label: "Up to 2x", startsAt: DigestQueryTests.iso("2026-12-21T19:00:00Z"),
         endsAt: DigestQueryTests.iso("2027-01-04T00:00:00Z"), multiplier: 2)
 
+    /// The same, as the capture has it: with the sentence.
+    static let captured = Promotion(
+        label: offer.label, startsAt: offer.startsAt, endsAt: offer.endsAt, multiplier: 2,
+        words: VendorWords(
+            headline: "2x usage and a free reset",
+            text: "As a holiday gift, you get up to 2x usage until Jan 3 at 4 pm PT, plus a limit reset "
+                + "to use by Dec 24 at clau.de/reset. Usage limits and terms apply: clau.de/2x-terms",
+            source: "Anthropic's words, from Claude Code"))
+
     /// The capture with a made-up sign-in, edited by `edit`.
     static func record(
         writtenAt: Date? = nil, email: String = "a@example.com",
@@ -59,7 +68,7 @@ struct PromotionTests {
     func capture() throws {
         let record = try read(Self.record())
         #expect(record.identity?.email == "a@example.com")
-        #expect(record.promotions?.promotions == [Self.offer])
+        #expect(record.promotions?.promotions == [Self.captured])
         #expect(record.promotions?.writtenAt == Date(timeIntervalSince1970: 1_798_145_987.227))
     }
 

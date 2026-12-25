@@ -637,7 +637,9 @@ struct UsagePanelView: View {
                 Text("Loading…").font(.callout).foregroundStyle(.secondary)
             }
         case .live(let snapshot), .cached(let snapshot, _):
-            PromotionRows(promotions: owner.promotions)
+            PromotionRows(
+                promotions: owner.promotions,
+                onOpen: owner.provider.links.usageSettings.map { url in { NSWorkspace.shared.open(url) } })
             ForEach(snapshot.meters) { meter in
                 MeterRow(
                     meter: meter,

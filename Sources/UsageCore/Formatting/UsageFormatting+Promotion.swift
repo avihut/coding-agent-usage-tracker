@@ -1,5 +1,13 @@
 import Foundation
 
+extension Promotion {
+    /// What its line is called: "Up to 2x usage", else the sentence's own
+    /// headline.
+    public var caption: String {
+        label.map(UsageFormatting.promotionText) ?? words?.headline ?? "Offer"
+    }
+}
+
 extension UsageFormatting {
     /// "Up to 2x usage" for a label that ends in a multiplier; any other
     /// label says it in its own words.

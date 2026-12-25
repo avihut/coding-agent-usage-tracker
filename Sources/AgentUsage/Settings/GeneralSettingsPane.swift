@@ -395,7 +395,7 @@ struct GeneralSettingsPane: View {
                             ? ""
                             : " The signed-in account is read from \(store.provider.agentName)'s own local config, read-only — it labels usage on this Mac and is never sent anywhere.")
                         + (store.provider.accountIdentity?.readsPromotions == true
-                            ? " Promotions running for that account come from the same file: only their label and dates are kept."
+                            ? " Promotions running for that account come from the same file: only their label, their dates and the sentence that announces them are kept."
                             : ""))
             }
         }
