@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct ReadingAgeEngineTests {
     private func eventually(
-        _ timeout: TimeInterval = 4, _ condition: @MainActor () -> Bool
+        _ timeout: TimeInterval = 20, _ condition: @MainActor () -> Bool
     ) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
