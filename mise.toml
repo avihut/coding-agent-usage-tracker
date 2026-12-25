@@ -103,6 +103,10 @@ run = [
 description = "Assemble + sign AgentUsage.app without launching (arg: release|debug)"
 run = "scripts/bundle.sh"
 
+[tasks.linked-sdk]
+description = "Check that built programs record the SDK that built them and still open on macOS 15 (args: binaries)"
+run = "scripts/linked-sdk.sh"
+
 [tasks.identity]
 description = "Show which code-signing identity builds will use, and where it came from"
 run = "scripts/sign.sh --which"

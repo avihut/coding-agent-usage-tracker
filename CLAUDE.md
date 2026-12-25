@@ -218,6 +218,11 @@ may not realise you are standing. The doc named beside each says why.
   CLI): utility took a 0.1 s run past 10 s with every core busy, and a
   Background host hands its priority 4 to every child.
   (`docs/DAEMON.md` "Under load")
+- An app draws in the look of the SDK its binary RECORDS: SwiftPM's default
+  build system recorded `sdk 15.0` (the deployment target), and every window
+  drew in the pre-26 look on macOS 26 and later. The `-isysroot` link flags
+  in `bundle.sh` and `dist.sh` are load-bearing; `linked-sdk.sh` holds them.
+  (`docs/WORKFLOW.md`, The linked SDK)
 - Never poll faster than 180s (`TriggerGate.floor`) — the endpoint
   rate-limits sustained sub-3-minute polling, and adaptive cadence may
   only ever slow polling down. (`docs/ARCHITECTURE.md`)

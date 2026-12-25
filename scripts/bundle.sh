@@ -8,9 +8,15 @@ set -euo pipefail
 ROOT="${0:A:h:h}"
 CONFIG="${1:-release}"
 
-swift build -c "$CONFIG" --product AgentUsage --package-path "$ROOT"
-swift build -c "$CONFIG" --product usaged --package-path "$ROOT"
-swift build -c "$CONFIG" --product usage-cli --package-path "$ROOT"
+# SwiftPM's default build system links through clang with `--sysroot`, and
+# clang reads the SDK's VERSION only from `-isysroot`: without this every
+# binary records its deployment target as its SDK (`sdk 15.0`), and macOS 26
+# and later draw the app in the older look (docs/WORKFLOW.md, "The linked SDK").
+SDK_LINK=(-Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$(xcrun --show-sdk-path)")
+swift build -c "$CONFIG" --product AgentUsage --package-path "$ROOT" "${SDK_LINK[@]}"
+swift build -c "$CONFIG" --product usaged --package-path "$ROOT" "${SDK_LINK[@]}"
+swift build -c "$CONFIG" --product usage-cli --package-path "$ROOT" "${SDK_LINK[@]}"
+"$ROOT/scripts/linked-sdk.sh" "$ROOT/.build/$CONFIG/"{AgentUsage,usaged,usage-cli}
 
 APP="$ROOT/AgentUsage.app"
 # Assemble and sign in a STAGING bundle, then swap it into place by rename.
