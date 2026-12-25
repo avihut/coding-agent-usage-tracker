@@ -356,9 +356,12 @@ final class UsageStore {
     /// The overall weekly meter's rhythm — the activity chart's typical-week
     /// overlay and the settings insights read this one profile.
     var weeklyProfile: WeeklyProfile? {
-        guard let meters = state.snapshot?.meters else { return nil }
-        let weekly = meters.first { $0.rank == 1 } ?? meters.first { $0.rank > 0 }
-        return weekly.flatMap { profiles[$0.label] }
+        state.snapshot?.meters.overallWeekly.flatMap { profiles[$0.label] }
+    }
+    /// Nothing to learn that week from, however long it has been watched.
+    var weeklyOnlyEverFull: Bool {
+        weeklyProfile == nil
+            && WeeklyProfile.onlyEverFull(samples: samples, label: state.snapshot?.meters.overallWeekly?.label)
     }
 
     var historyFileURL: URL {

@@ -20,6 +20,8 @@ struct HeatmapView: View {
     /// The learned weekly rhythm behind the 7D chart's typical-week overlay;
     /// nil until the app has recorded any sample history at all.
     let weeklyProfile: WeeklyProfile?
+    /// There is no profile because the weekly limit never had room.
+    var weeklyOnlyEverFull = false
     /// Names whose traces these are ("Claude Code") in the empty state.
     let agentName: String
     /// The harness whose activity this is — its accent ramps every cell and
@@ -480,21 +482,13 @@ struct HeatmapView: View {
 
     /// Right under the 7D bars: the typical-week overlay's legend once the
     /// profile is live, or how long until the personalized forecast exists.
+    /// The digest publishes the countdown, and why there is none, from the
+    /// same function, so the terminal pane says the same.
     private var weeklyTrendCaption: some View {
-        Group {
-            if let weeklyProfile, weeklyProfile.isReady {
-                Text("– – typical week · learned from your usage history")
-            } else {
-                let remaining = weeklyProfile?.remainingUntilReady
-                    ?? WeeklyProfile.activationSpan
-                // One sentence, one place: the digest publishes this same
-                // string so the terminal pane counts down identically.
-                Text(UsageFormatting.forecastActivation(remaining: remaining))
-            }
-        }
-        .font(.caption2)
-        .foregroundStyle(.tertiary)
-        .fixedSize(horizontal: false, vertical: true)
+        Text(UsageFormatting.typicalWeekCaption(weeklyProfile, onlyEverFull: weeklyOnlyEverFull))
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// "7.3B tokens · 24 active days" (or "≈ $6,860 · …" in cost mode) —
@@ -1234,23 +1228,18 @@ struct HeatmapView: View {
     /// The learned typical-week shape stretched over this week's own total —
     /// "had these 7 days followed your rhythm, the bars would trace this
     /// line." Shares come from the weekly meter's percent history, so the
-    /// overlay works in whatever dimension the bars currently show.
+    /// overlay works in whatever dimension the bars currently show. What it
+    /// may show at all is core's to say (`typicalLine`).
     @ViewBuilder
     private func trendOverlay(days: [Date]) -> some View {
-        if let weeklyProfile, weeklyProfile.isReady, days.count > 1 {
-            let shares = weeklyProfile.weekdayShares()
-            let calendar = Calendar.current
-            let total = days.reduce(0.0) { sum, day in
-                sum + (layout.byDay[day].map(dayValue) ?? 0)
-            }
-            if total > 0 {
-                TrendLine(
-                    values: days.map { day in
-                        shares[(calendar.component(.weekday, from: day) - 1) % 7] * total
-                    },
-                    maxValue: maxDayValue,
-                    usableHeight: Self.barPlotHeight - Self.barLabelHeadroom)
-            }
+        if let weeklyProfile, weeklyProfile.isReady, days.count > 1,
+           let line = weeklyProfile.typicalLine(over: days.map { day in
+               ((Calendar.current.component(.weekday, from: day) - 1) % 7, layout.byDay[day].map(dayValue) ?? 0)
+           }) {
+            TrendLine(
+                values: line,
+                maxValue: maxDayValue,
+                usableHeight: Self.barPlotHeight - Self.barLabelHeadroom)
         }
     }
 
@@ -1508,20 +1497,22 @@ struct HeatmapView: View {
 /// Canvas would snap to the finished frame. Hit testing is off: hover and
 /// drill-down stay the bars' business.
 private struct TrendLine: View {
-    let values: [Double]
+    /// Nil where nothing is known: no dot, and no dashes to or from it.
+    let values: [Double?]
     let maxValue: Double
     /// Bar-height scale: the plot height minus the value-label headroom.
     let usableHeight: CGFloat
 
     var body: some View {
         if values.count > 1, maxValue > 0 {
-            let fractions = AnimatableVector(values: values.map { $0 / maxValue })
+            let fractions = AnimatableVector(values: values.map { ($0 ?? 0) / maxValue })
+            let known = values.map { $0 != nil }
             ZStack {
-                TrendGeometry(fractions: fractions, usableHeight: usableHeight, form: .line)
+                TrendGeometry(fractions: fractions, known: known, usableHeight: usableHeight, form: .line)
                     .stroke(
                         Color.primary.opacity(0.4),
                         style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
-                TrendGeometry(fractions: fractions, usableHeight: usableHeight, form: .dots)
+                TrendGeometry(fractions: fractions, known: known, usableHeight: usableHeight, form: .dots)
                     .fill(Color.primary.opacity(0.55))
             }
             .allowsHitTesting(false)
@@ -1536,6 +1527,7 @@ private struct TrendGeometry: Shape {
     enum Form { case line, dots }
 
     var fractions: AnimatableVector
+    let known: [Bool]
     let usableHeight: CGFloat
     let form: Form
 
@@ -1558,16 +1550,29 @@ private struct TrendGeometry: Shape {
         var path = Path()
         switch form {
         case .line:
-            path.move(to: points[0])
-            for point in points.dropFirst() { path.addLine(to: point) }
+            for index in points.indices where isKnown(index) {
+                let point = points[index]
+                if isKnown(index - 1) {
+                    path.addLine(to: point)
+                } else if isKnown(index + 1) {
+                    path.move(to: point)
+                } else {
+                    // Nothing to join it to: a dash inside its own column,
+                    // or the dot alone is easily missed.
+                    path.move(to: CGPoint(x: point.x - columnWidth / 2, y: point.y))
+                    path.addLine(to: CGPoint(x: point.x + columnWidth / 2, y: point.y))
+                }
+            }
         case .dots:
-            for point in points {
+            for (index, point) in points.enumerated() where isKnown(index) {
                 path.addEllipse(in: CGRect(
                     x: point.x - 1.5, y: point.y - 1.5, width: 3, height: 3))
             }
         }
         return path
     }
+
+    private func isKnown(_ index: Int) -> Bool { known.indices.contains(index) && known[index] }
 }
 
 /// `[Double]` with the vector arithmetic SwiftUI's interpolation needs.

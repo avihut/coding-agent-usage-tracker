@@ -571,12 +571,14 @@ heatmap day shrank with them. Now what a transcript counted stays.
     in it, Settings > Usage says "more than 100% of the weekly limit" for the
     typical week when the hours really seen pass 100 without it, and "at least
     72%" when they don't. The busiest and the quietest day are picked among the
-    days seen, without a share of the week. The rhythm's tooltip says "only ever
-    seen at 100%". "~$ extra" and "Projected at reset" leave guessed hours out
+    days seen, without a share of the week. The rhythm draws an empty outline
+    ("Unknown · your limit was always full then") and the typical-week line
+    leaves a gap ([CHARTS.md](CHARTS.md), "A guess is never drawn"). "~$ extra"
+    and "Projected at reset" leave guessed hours out
     (`UsagePrediction.guessedPoints`), and a forecast that passes 100 on a guess
     alone names no amount.
-  - THE WARNING AND THE RUN-OUT TIME DO USE IT, and so do the dashed typical-week
-    line, the rhythm's colours and `forecast.projected-raw`. A steady simulated
+  - THE WARNING AND THE RUN-OUT TIME DO USE IT, and so do a limit's dashed
+    forecast curve and `forecast.projected-raw`. A steady simulated
     person who would use 116% and is full before every weekend is really 16
     points over. The extra amount said 2 before, would say 51 with the guess, and
     says 8: too low, but none of it is made up.
@@ -598,8 +600,7 @@ heatmap day shrank with them. Now what a transcript counted stays.
     At three quarters of the work 28 of 137 run-outs were missed, 78 before. A
     false calm is the worse mistake.
   - ALSO ON SCREEN for someone above 100%: "Typical week" in Settings can say
-    more than 100% of the weekly limit, the dashed typical-week line under
-    Activity moves towards the days they were locked out, and "~$ extra" grows.
+    more than 100% of the weekly limit, and "~$ extra" grows.
   - "TYPICAL WEEK" MOVES FOR EVERYONE, and that is no fault. It adds up the learned
     hours (`typicalWeek`) instead of taking the average hour 168 times, which
     leaned towards the busy hours. Simulated people below 100% read up to 3

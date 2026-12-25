@@ -152,8 +152,10 @@ gives each stack band its own density glyph.
     remaining) published by the engine. **SHIPPED v0.76.0**:
     `EngineStatus.forecastProfile` (isReady / historySpanSeconds /
     remainingSeconds / pre-phrased caption), phrased once in
-    `UsageFormatting.forecastActivation` — HeatmapView and the pane
-    now print the same sentence. A machine with NO profile yet
+    `UsageFormatting.typicalWeekCaption` — HeatmapView and the pane
+    now print the same sentence. Someone never seen below 100% has
+    nothing to count down to: the caption says that instead
+    (2026-12-25), the other fields stay. A machine with NO profile yet
     publishes the full countdown rather than nil (nil means "engine
     predates the field"). The pane wraps it under the 7D bars, ≤2
     lines, and goes silent once ready.

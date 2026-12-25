@@ -340,6 +340,27 @@ are produced is in [MEASUREMENT.md](MEASUREMENT.md).
   legends the overlay or counts down ("Personalized forecast activates in
   9 days") — the same countdown shows concretely in Settings → Usage,
   falling back to the raw sample span before the profile object exists.
+- A GUESS IS NEVER DRAWN AS LEARNED (2026-12-25, user-directed). A weekday or
+  time of day only ever seen at 100% is a guess
+  ([MEASUREMENT.md](MEASUREMENT.md), "Hours at 100% are unknown"). Core
+  `Prediction/TypicalWeek.swift` says what may be shown, the views draw it:
+  - The line (`typicalLine`) has no height on a guessed day: no dot, no dashes
+    to or from it. The other days share out the total of THEIR bars, so work
+    done on a guessed day lifts nothing. A guessed time of day stays out of
+    every day's share. The bars are whole days, so work done in those hours
+    still counts in the height.
+  - A day with nothing to join it to gets a dash inside its own column: the
+    dot alone was too easy to miss.
+  - With a guess and fewer than two days really watched below 100% there is
+    no line (`hasTypicalLine`), and the words say so.
+  - Two weeks watched without one reading below 100% (`onlyEverFull`) make no
+    profile at all. The countdown would never end, so the panel, Settings, the
+    terminal app and `agent-usage status forecast.caption` say why instead.
+  - The words are `UsageFormatting.typicalWeekCaption`, each short enough for
+    one line of the panel. With a day AND a time of day guessed the days are
+    named, because theirs is the gap one sees.
+  - Without a guess nothing may move: `TypicalWeekTests` holds the heights
+    against numbers saved before the rule existed.
 
 ## The consumption scope
 

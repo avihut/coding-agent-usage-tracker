@@ -183,6 +183,34 @@ public enum UsageFormatting {
         return "\(names[day])s · \(Int((profile.weekdayShares()[day] * 100).rounded()))% of the week"
     }
 
+    /// The line under the 7-day bars: what the dashed line is and what it
+    /// leaves out, why there is none, or how long until there can be one.
+    /// Each fits one line of the panel. With a day AND a time of day guessed
+    /// the days are named: theirs is the gap one sees.
+    public static func typicalWeekCaption(_ profile: WeeklyProfile?, onlyEverFull: Bool = false) -> String {
+        guard let profile, profile.isReady else {
+            return onlyEverFull ? noTypicalWeek
+                : forecastActivation(remaining: profile?.remainingUntilReady ?? WeeklyProfile.activationSpan)
+        }
+        guard profile.hasTypicalLine else {
+            return profile.guessedDays.count == 6
+                ? "No typical week yet · your limit was full on all days but one" : noTypicalWeek
+        }
+        let about = if !profile.isGuessed {
+            "learned from your usage history"
+        } else {
+            "leaves out \(profile.guessedDays.isEmpty ? "hours" : "days") your limit was always full"
+        }
+        return "– – typical week · \(about)"
+    }
+
+    /// True with no day seen below 100%, and with one while the Mac was off
+    /// on others.
+    static let noTypicalWeek = "No typical week yet · too few days below your limit"
+
+    /// The rhythm's empty squares: under the grid, and in their tooltip.
+    public static let guessedSquare = "Unknown · your limit was always full then"
+
     /// The forecast half of a meter's caption, for every surface that
     /// draws one: "runs out in 1h 05m" while the limit still has room,
     /// "spent at 15:32" once it's gone (or a bare "spent" when nothing
