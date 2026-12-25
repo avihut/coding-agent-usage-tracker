@@ -160,28 +160,41 @@ struct AccountStrip: View {
         }
     }
 
+    /// One width for every chip while that fits, as every other picker here;
+    /// `AccountChips` once it doesn't.
     private var chips: some View {
-        SegmentedPicker(
-            title: "Account",
-            selection: Binding(
-                get: { registry.focusedID },
-                set: { onFocus($0) }),
-            options: profiles.map { profile in
-                let nickname = profile.nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let named = !(nickname?.isEmpty ?? true)
-                // A lone account of a harness is named by its vendor's mark
-                // and short name ("⬡ Codex"); one of several keeps its own
-                // nickname or letter (NSSegmentedControl draws one string
-                // per segment, so the mark rides the label).
-                let alone = profiles.filter { $0.providerID == profile.providerID }.count == 1
-                let style = registry.store(for: profile.key)?.style
-                    ?? registry.providers.first { $0.id == profile.providerID }
-                        .map(HarnessStyle.init) ?? .bundled
-                let base = named ? nickname! : registry.monogram(for: profile)
-                let label = alone
-                    ? "\(style.glyph) \(shortName(of: profile))" : base
-                return (label, profile.key)
-            })
+        ViewThatFits(in: .horizontal) {
+            SegmentedPicker(
+                title: "Account",
+                selection: Binding(
+                    get: { registry.focusedID },
+                    set: { onFocus($0) }),
+                options: chipOptions)
+            AccountChips(
+                options: chipOptions, selection: registry.focusedID, onSelect: onFocus,
+                width: UsagePanelView.contentWidth)
+                // SwiftUI hands its own size on to an AppKit control.
+                .controlSize(.mini)
+        }
+    }
+
+    private var chipOptions: [(label: String, value: String)] {
+        profiles.map { profile in
+            let nickname = profile.nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let named = !(nickname?.isEmpty ?? true)
+            // A lone account of a harness is named by its vendor's mark
+            // and short name ("⬡ Codex"); one of several keeps its own
+            // nickname or letter (NSSegmentedControl draws one string
+            // per segment, so the mark rides the label).
+            let alone = profiles.filter { $0.providerID == profile.providerID }.count == 1
+            let style = registry.store(for: profile.key)?.style
+                ?? registry.providers.first { $0.id == profile.providerID }
+                    .map(HarnessStyle.init) ?? .bundled
+            let base = named ? nickname! : registry.monogram(for: profile)
+            let label = alone
+                ? "\(style.glyph) \(shortName(of: profile))" : base
+            return (label, profile.key)
+        }
     }
 
     /// The agent's first word — what a chip says when the mark stands for

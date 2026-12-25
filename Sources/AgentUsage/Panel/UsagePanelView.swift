@@ -21,6 +21,10 @@ struct UsagePanelView: View {
     /// Coordinate space the row-frame preferences are measured in — the same
     /// view the shared popover attaches to, so its anchor rects line up.
     static let panelSpace = "usage-panel"
+    static let width: CGFloat = 360
+    static let margin: CGFloat = 14
+    /// What a row has: the panel is wider by any scroll bar, never narrower.
+    static let contentWidth = width - 2 * margin
 
     /// The one meter (by id) whose popover is up. A single popover(item:)
     /// hosted here presents it: per-row popover modifiers raced each other
@@ -183,7 +187,7 @@ struct UsagePanelView: View {
                     .transition(.opacity)
                     .animation(.easeInOut(duration: 0.16), value: activityScopeID)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Self.margin)
                 .padding(.top, 14)
                 .padding(.bottom, 10)
                 // Exactly the width on offer, even around a row too wide for
@@ -201,7 +205,7 @@ struct UsagePanelView: View {
             footer
         }
         // Wide enough that the breakdown grid never truncates model names.
-        .frame(width: 360 + scrollBarWidth)
+        .frame(width: Self.width + scrollBarWidth)
         // On a tall enough screen the ScrollView's ideal height IS the
         // content height, so nothing changes; past the cap the popover
         // stops growing and the content scrolls instead of clipping.
