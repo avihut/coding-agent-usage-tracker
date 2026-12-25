@@ -202,10 +202,16 @@ public enum PredictionEngine {
             samples: samples, label: meter.label,
             window: meter.rateWindow, offers: offers, now: now)
         else { return nil }
+        var wiped = WipedUse.none
+        if let reset = meter.resetsAt, let window = meter.limitWindow, window >= minimumWindowForBaseline {
+            wiped = .inside(
+                window: DateInterval(start: reset.addingTimeInterval(-window), end: reset),
+                samples: samples, label: meter.label, now: now)
+        }
         return prediction(
             percent: percent, resetsAt: meter.resetsAt, ratePerHour: rate,
             windowLength: meter.limitWindow ?? 0,
-            profile: profile, previous: previous, lockouts: lockouts, offers: offers, now: now)
+            profile: profile, previous: previous, lockouts: lockouts, offers: offers, wiped: wiped, now: now)
     }
 
     // MARK: - Lockouts
@@ -504,16 +510,17 @@ public enum PredictionEngine {
     /// The best available baseline: the weekly rhythm once the profile is
     /// ready, the window's own average pace once the window is old enough
     /// to have one, nil for a young window (pure linear then — exactly the
-    /// pre-blend behavior, and roughly right at that horizon).
+    /// pre-blend behavior, and roughly right at that horizon). Both measure
+    /// the WHOLE window so far: what a reset inside it `wiped` was used too.
     static func baseline(
         percent: Int, reset: Date, windowLength: TimeInterval,
-        profile: WeeklyProfile?, offers: OfferPace = .none, now: Date
+        profile: WeeklyProfile?, offers: OfferPace = .none, wiped: WipedUse = .none, now: Date
     ) -> Baseline? {
         guard windowLength >= minimumWindowForBaseline else { return nil }
         if let profile, profile.isReady {
             let windowStart = reset.addingTimeInterval(-windowLength)
             let pace = profile.paceFactor(
-                percent: percent, windowStart: windowStart, offers: offers, now: now)
+                percent: percent, windowStart: windowStart, offers: offers, wiped: wiped, now: now)
             // The pace deviation fades: multiplier(t) = 1 + (pace − 1)·e^(−h/τ),
             // h = hours from `now` to t, τ = paceDecayHours. At `now` it is
             // the full pace factor (so `baselineRatePerHour` still reports
@@ -556,7 +563,10 @@ public enum PredictionEngine {
         }
         let elapsed = windowLength - reset.timeIntervalSince(now)
         guard elapsed >= minimumBaselineElapsed else { return nil }
-        let averageRate = Double(percent) / (elapsed / 3600)
+        // Hours the limit was full before a reset aren't part of the pace. A
+        // window full nearly from its start would divide by next to nothing.
+        let running = max(minimumBaselineElapsed, wiped.full.reduce(elapsed) { $0 - $1.duration })
+        let averageRate = Double(percent + wiped.points) / (running / 3600)
         return Baseline(
             basis: .windowAverage, paceFactor: nil,
             rate: { _ in averageRate },
@@ -571,7 +581,7 @@ public enum PredictionEngine {
         percent: Int, resetsAt: Date?, ratePerHour rate: Double,
         windowLength: TimeInterval = 0, profile: WeeklyProfile? = nil,
         previous: UsagePrediction? = nil, spentAt: Date? = nil,
-        lockouts: [DateInterval] = [], offers: OfferPace = .none, now: Date
+        lockouts: [DateInterval] = [], offers: OfferPace = .none, wiped: WipedUse = .none, now: Date
     ) -> UsagePrediction {
         // Nothing left to forecast once the limit is gone; the crossing
         // comes from the record, not from extrapolating zero headroom. A
@@ -586,7 +596,7 @@ public enum PredictionEngine {
         if let reset = liveReset,
            let baseline = baseline(
                percent: percent, reset: reset, windowLength: windowLength,
-               profile: profile, offers: offers, now: now) {
+               profile: profile, offers: offers, wiped: wiped, now: now) {
             return blended(
                 percent: percent, reset: reset, rate: rate,
                 baseline: baseline, lockouts: gates, previous: previous, now: now)

@@ -196,13 +196,16 @@ public struct WeeklyProfile: Sendable, Equatable {
     /// How this window compares to the typical one so far: >1 running hot,
     /// <1 running cool. Additively shrunk so a freshly reset window doesn't
     /// divide near-zero by near-zero, and clamped to stay sane. Hours inside
-    /// an offer are expected to cost their share.
+    /// an offer are expected to cost their share. What a reset inside the
+    /// window `wiped` was used too, and the hours the limit was full before
+    /// it are expected to have cost nothing.
     public func paceFactor(
-        percent: Int, windowStart: Date, offers: OfferPace = .none, now: Date
+        percent: Int, windowStart: Date, offers: OfferPace = .none, wiped: WipedUse = .none, now: Date
     ) -> Double {
-        let expected = offers.pieces(from: windowStart, to: now)
+        let expected = PredictionEngine.availableSpans(from: windowStart, to: now, lockouts: wiped.full)
+            .flatMap { offers.pieces(from: $0.start, to: $0.end) }
             .reduce(0) { $0 + $1.share * expectedPercent(from: $1.start, to: $1.end) }
-        let raw = (Double(percent) + Self.paceShrink) / (expected + Self.paceShrink)
+        let raw = (Double(percent + wiped.points) + Self.paceShrink) / (expected + Self.paceShrink)
         return min(max(raw, Self.paceFactorRange.lowerBound), Self.paceFactorRange.upperBound)
     }
 

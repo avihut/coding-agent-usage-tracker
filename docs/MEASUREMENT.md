@@ -522,3 +522,39 @@ heatmap day shrank with them. Now what a transcript counted stays.
     rule, History curves of older weeks draw at about half height during it.
   - An app installed during an offer starts its 14 days when the offer ends.
   - An offer this app never saw is learned like any other days.
+- A RESET INSIDE A WEEK (2026-12-25, `WipedUse`). A vendor can zero a meter
+  while its window runs on. The forecast used to see only what the meter showed
+  since, against everything the whole window should have used, and read the week
+  as a quiet one. Now it counts the whole window: what the meter shows plus what
+  the reset wiped. Hours the limit was full before the reset are left out of
+  what was expected. Both baselines do this, the learned week's pace factor and
+  a new install's window average.
+  - WHAT COUNTS AS ONE is `ResetCliffs`' rule, the one the charts and the reset
+    notice use: the reading falls to 0 and the reset time doesn't move. The
+    forecast adds two doubts of its own: a fall of less than 5 points is
+    ignored, and so is a 0 whose old level is back within the hour. A window that
+    begins early has a reset time of its own and wiped nothing of this one.
+  - Not "only since the reset": that throws away what the week had already
+    shown, and simulated new installs and busy weeks came out worse.
+  - WHAT IT BUYS, on simulated people whose weeks and days vary, over the first
+    day after the reset, in points (average / worst; a minus is too low):
+
+    | | before | now |
+    |---|---|---|
+    | usual week, reset after 2.7 days | -6 / 30 | -2 / 26 |
+    | a week 1.6 times as busy | -30 / 75 | -22 / 64 |
+    | ran out in a week twice as busy, reset 2 hours later | -22 / 69 | -11 / 56 |
+    | new install, 3 days of history | -37 / 78 | -2 / 55 |
+    | new install in a week 1.6 times as busy | -59 / 123 | -2 / 87 |
+    | a week half as busy | 14 / 30 | 15 / 31 |
+
+  - THE PRICE: a new install knows only days, so a busy start is taken for the
+    whole week. In the busy week above it warned falsely in 25 of 68 checks on
+    the first day after the reset, where it never did before. A false calm is
+    the worse mistake.
+  - WHAT IS STILL OFF: a reset first seen when the meter is already above 0 (the
+    Mac slept) looks like a correction, so the forecast stays low. A single
+    wrong 0 still makes the recent rate jump: the forecast of a steady 75%
+    week read 140% half an hour later and 87% after two hours.
+  - `ForecastUntouchedTests` holds everyone who never reaches 100% and had no
+    such reset to the forecast they had before, to 8 decimals.
