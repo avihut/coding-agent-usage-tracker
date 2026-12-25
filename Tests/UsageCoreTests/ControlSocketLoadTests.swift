@@ -83,7 +83,14 @@ struct ControlSocketLoadTests {
     func halfClosedClientIsAnswered() throws {
         let url = socketURL("csh")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        let socket = ControlSocket(socketURL: url) { _ in ControlReply(ok: true, message: "here") }
+        // The answer waits for the half-close. A host that answers first also
+        // closes first, and then there is nothing left to half-close:
+        // `shutdown` fails with ENOTCONN, as it did on a busy Mac.
+        let (halfClosed, halfClose) = AsyncStream.makeStream(of: Void.self)
+        let socket = ControlSocket(socketURL: url) { _ in
+            for await _ in halfClosed {}
+            return ControlReply(ok: true, message: "here")
+        }
         try socket.start()
         defer { socket.stop() }
         // `printf '{"status":{}}\n' | nc -U control.sock` does exactly this.
@@ -92,6 +99,7 @@ struct ControlSocketLoadTests {
         let line = Array(#"{"status":{}}"#.utf8) + [0x0A]
         #expect(Darwin.write(fd, line, line.count) == line.count)
         #expect(shutdown(fd, SHUT_WR) == 0)
+        halfClose.finish()
         var tv = timeval(tv_sec: 30, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         var reply = [UInt8](repeating: 0, count: 4096)

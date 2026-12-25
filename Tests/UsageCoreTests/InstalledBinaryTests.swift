@@ -192,4 +192,89 @@ import Testing
             from: moved.appending(path: "Contents/MacOS/AgentUsage"), among: [moved]) == nil)
         #expect(InstallWatch(running: nil).movedApp(from: binary, among: [hollow, moved]) == nil)
     }
+
+    // MARK: - The agent an app leaves behind
+
+    private static let app = URL(fileURLWithPath: "/Applications/AgentUsage.app/Contents/MacOS/AgentUsage")
+
+    @Test func onlyAnAgentIntoThisBundleWhoseFileIsGoneIsLeftBehind() {
+        func leaves(_ target: String?, exists: Bool = false) -> Bool {
+            InstallWatch.leavesBehind(
+                target: target.map { URL(fileURLWithPath: $0) }, app: Self.app, exists: { _ in exists })
+        }
+        #expect(leaves("/Applications/AgentUsage.app/Contents/MacOS/usaged"))
+        #expect(!leaves("/Applications/AgentUsage.app/Contents/MacOS/usaged", exists: true))
+        #expect(!leaves(nil))
+        for other in [
+            "/opt/homebrew/opt/agent-usage/libexec/usaged",
+            "/Users/someone/Applications/AgentUsage.app/Contents/MacOS/usaged",
+            "/Applications/AgentUsage.app.old/Contents/MacOS/usaged",
+            "/Applications/AgentUsage.app.old/AgentUsage.app/Contents/MacOS/usaged",
+            "/Applications/AgentUsage.app/../Other.app/Contents/MacOS/usaged",
+        ] {
+            #expect(!leaves(other), "\(other)")
+        }
+        // A program in no bundle has no engine of its own to speak for.
+        let bare = URL(fileURLWithPath: "/usr/local/bin/AgentUsage")
+        #expect(!InstallWatch.leavesBehind(target: bare, app: bare, exists: { _ in false }))
+    }
+
+    /// The app and its engine may both leave at the same moment.
+    @Test func leavingTwiceIsLeavingOnce() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "leave-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let plist = folder.appending(path: "agent.plist")
+        // Nothing is installed at this path, whatever this Mac has.
+        let binary = folder.appending(path: "AgentUsage.app/Contents/MacOS/AgentUsage")
+        let engine = binary.deletingLastPathComponent().appending(path: "usaged")
+        let bootout = ["bootout", "gui/\(getuid())/\(LaunchAgentInstaller.label)"]
+        func register(_ target: URL) throws {
+            try LaunchAgentInstaller.plistData(binary: target).write(to: plist)
+        }
+
+        // The second one arrives between the first one's two steps.
+        try register(engine)
+        var asked: [[String]] = []
+        var second: Bool?
+        let first = LaunchAgentInstaller.uninstallLeftBehind(byApp: binary, plist: plist) { arguments in
+            asked.append(arguments)
+            second = LaunchAgentInstaller.uninstallLeftBehind(byApp: binary, plist: plist) { late in
+                asked.append(late)
+                return (0, "")
+            }
+            return (0, "")
+        }
+        #expect(first)
+        #expect(second == false)
+        #expect(asked == [bootout])
+        #expect(!FileManager.default.fileExists(atPath: plist.path))
+
+        // The second one had looked before the first one acted: launchd no
+        // longer knows the service (113), and nothing comes of it.
+        LaunchAgentInstaller.uninstall(plist: plist) { arguments in
+            #expect(arguments == bootout)
+            return (113, "Could not find service")
+        }
+        #expect(!FileManager.default.fileExists(atPath: plist.path))
+
+        // Registered elsewhere meanwhile: read right before, so left alone.
+        try register(folder.appending(path: "New/AgentUsage.app/Contents/MacOS/usaged"))
+        let elsewhere = LaunchAgentInstaller.uninstallLeftBehind(byApp: binary, plist: plist) { arguments in
+            Issue.record("launchctl was asked: \(arguments)")
+            return (0, "")
+        }
+        #expect(!elsewhere)
+        #expect(FileManager.default.fileExists(atPath: plist.path))
+    }
+
+    /// A move macOS wasn't told of ends like an uninstall. Opening the moved
+    /// app is a claim with no agent there, and that installs it again.
+    @Test func theAgentComesBackWithTheAppThatWasMoved() {
+        let moved = URL(fileURLWithPath: "/Users/someone/Applications/AgentUsage.app/Contents/MacOS/usaged")
+        #expect(LaunchAgentInstaller.ensureAction(
+            allowed: true, resolvedBinary: moved, installedTarget: nil, targetExists: false,
+            loaded: false, publishedHost: "daemon", publishedVersion: "1.0.0",
+            currentVersion: "1.0.0", intent: .claim) == .install)
+    }
 }
