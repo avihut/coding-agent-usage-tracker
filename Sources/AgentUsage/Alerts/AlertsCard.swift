@@ -61,7 +61,10 @@ struct AlertsCard: View {
             if !desk.isOn {
                 note("When you turn this on, macOS asks once whether \(app) may send notifications. Until then, only the panel tells you.")
             }
-            if let onOpenAtLogin {
+            // No account, no news: the line above has said it.
+            if watches.isEmpty {
+                EmptyView()
+            } else if let onOpenAtLogin {
                 row(note("\(whenTold) It doesn't open at login.")) {
                     Button("Open at Login", action: onOpenAtLogin)
                 }
