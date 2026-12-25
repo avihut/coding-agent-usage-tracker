@@ -90,7 +90,10 @@ struct ResetRemindersTests {
         let session = texts(SavedReset(
             kind: .session, count: 1, endsAt: World.weeklyEnd, availability: .whenLimitFull))
         #expect(session.title == "Session reset available" && session.text
-            == "Use it until Sunday, Jan 10 at 14:15. It clears your 5-hour limit, once that limit is full.")
+            == "Use it until Sunday, Jan 10 at 14:15. It clears your 5-hour limit. You can use it once that limit is full.")
+        #expect(texts(SavedReset(
+            kind: .session, count: 2, endsAt: World.weeklyEnd, availability: .whenLimitFull)).endText
+            == "They're gone after Sunday, Jan 10 at 14:15. Each clears your 5-hour limit. You can use one once that limit is full.")
         let unknown = { (availability: SavedReset.Availability) in
             texts(SavedReset(kind: .unknown, count: 1, endsAt: World.weeklyEnd, availability: availability))
         }
@@ -98,9 +101,9 @@ struct ResetRemindersTests {
         #expect(unknown(.now).text == "Use it until Sunday, Jan 10 at 14:15.")
         #expect(unknown(.whenLimitFull).text
             == "Use it until Sunday, Jan 10 at 14:15. It can be used once the limit is full.")
-        #expect(texts(World.weekly(end: nil)).text == "When it ends isn't known. It clears your weekly limit.")
+        #expect(texts(World.weekly(end: nil)).text == "When it ends isn't known, so no reminder comes. It clears your weekly limit.")
         #expect(texts(World.weekly(2, end: nil)).text
-            == "When they end isn't known. Each clears your weekly limit.")
+            == "When they end isn't known, so no reminder comes. Each clears your weekly limit.")
     }
 
     @Test("an answer over a day old says when it is from, and never that a reset was used")
@@ -134,18 +137,19 @@ struct ResetRemindersTests {
             .map(\.text)
     }
 
-    private let promise = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. Once Agent Usage has told you of a reset, its reminders come even while the app is closed."
+    private let promise = "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. A reminder due at night comes the evening before. Once Agent Usage has told you of a reset, its reminders come even while the app is closed."
 
     @Test("no line promises a reminder without all three yeses")
     func promises() {
         #expect(lines([.init(name: "Client work", state: .on)]) == [
-            "You hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. Once Agent Usage has told you of a reset, its reminders come even while the app is closed.",
+            "You hear of each new reset, and again 3 days, 1 day and 3 hours before it ends. A reminder due at night comes the evening before. Once Agent Usage has told you of a reset, its reminders come even while the app is closed.",
         ])
         #expect(lines([.init(name: "Client work", state: .on)], isSending: false)
             == ["With alerts on and allowed by macOS, \(promise)"])
-        for none in [[], [ResetWatch(name: "Personal", state: .off)]] {
-            #expect(lines(none) == ["Only resets Anthropic announces. No reminder comes before a saved reset ends."])
-        }
+        #expect(lines([.init(name: "Personal", state: .off)])
+            == ["Only resets Anthropic announces. No reminder comes before a saved reset ends."])
+        // Hidden or not metered, announced ones aren't told either.
+        #expect(lines([]) == ["No Anthropic account is shown right now, so nothing is told."])
     }
 
     @Test("a list that can't be read: neither a promise nor \"no reminder\"")
@@ -195,9 +199,12 @@ struct ResetRemindersTests {
 
     @Test("beside the account's switch stands what a reminder still needs")
     func missing() {
-        func missing(_ isOn: Bool, _ alertsOn: Bool, _ permission: AlertPermission) -> String? {
+        func missing(
+            _ isOn: Bool, _ alertsOn: Bool, _ permission: AlertPermission, isShown: Bool = true
+        ) -> String? {
             AlertsPhrasing.missing(
-                forRemindersWith: isOn, alertsOn: alertsOn, permission: permission, app: "Agent Usage")
+                forRemindersWith: isOn, alertsOn: alertsOn, permission: permission, isShown: isShown,
+                app: "Agent Usage")
         }
         #expect(missing(true, false, .allowed)
             == "To be reminded before one ends, turn on “Send alerts” in General.")
@@ -207,5 +214,9 @@ struct ResetRemindersTests {
             #expect(missing(false, true, answer) == "A reminder also needs macOS's permission. See Alerts in General.")
         }
         #expect(missing(true, true, .allowed) == nil && missing(false, true, .allowed) == nil)
+        for isOn in [true, false] {
+            #expect(missing(isOn, true, .allowed, isShown: false)
+                == "No alert or reminder comes while this agent is hidden. See Harnesses in General.")
+        }
     }
 }

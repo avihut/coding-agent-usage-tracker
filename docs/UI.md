@@ -278,7 +278,8 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   promises nothing) and one for those without, named only when there are several lines
   (`AlertsPhrasing`, `ResetWatch.State`, tested in core). A line promises reminders
   outright only while alerts are on and allowed; beside the account's own switch a
-  line says what a reminder still needs. "Accounts…" leads to those switches. The
+  line says what a reminder still needs. That switch speaks for whoever is signed in
+  now: still on for an earlier sign-in, a line with "Turn Off" stands under it. "Accounts…" leads to those switches. The
   vendor's name in that line is `UsageProvider.announcer`. The card reads
   `registry.alerts`, an `AlertDesk`; `--snapshot` writes its states as
   `alerts-*.png`, from desks that can't send and with invented accounts. The rest: `docs/NOTICES.md`.

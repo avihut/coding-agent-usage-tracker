@@ -240,6 +240,19 @@ struct SavedResetAlertsTests {
         #expect(try !String(contentsOf: life.bench.file, encoding: .utf8).contains("\"code\""))
     }
 
+    @Test("an account deleted with its data leaves nothing: not at macOS, not in the file")
+    func deleted() async throws {
+        let life = Life([World.weekly()])
+        defer { life.close() }
+        life.announced = [Announcement(
+            key: "k", startsAt: .distantPast, words: VendorWords(headline: "A free reset", text: nil, source: "s"))]
+        await life.look()
+        #expect(life.macOS.standing.count == 2 && life.planned == all)
+        await life.bench.desk.forget(account: "default", now: life.now)
+        #expect(life.planned.isEmpty && life.macOS.standing.isEmpty && life.titles.count == 2)
+        #expect(try !String(contentsOf: life.bench.file, encoding: .utf8).contains("default"))
+    }
+
     @Test("somebody else signed in, or nobody: nothing is taken back until their list is there")
     func otherOwner() async {
         let life = Life([World.weekly()])

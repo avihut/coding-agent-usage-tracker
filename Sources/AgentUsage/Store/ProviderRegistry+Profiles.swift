@@ -57,6 +57,7 @@ extension ProviderRegistry {
             ] {
                 try? FileManager.default.removeItem(at: directory)
             }
+            Task { await alerts.forget(account: key) }
         }
         profilesChanged()
     }

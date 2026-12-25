@@ -17,15 +17,12 @@ struct AlertsCard: View {
 
     private var app: String { AppIdentity.displayName }
 
+    private var isSending: Bool { desk.isOn && desk.permission == .allowed }
     private var lines: [AlertsPhrasing.Line] {
-        AlertsPhrasing.lines(
-            for: watches, announcer: announcer, app: app,
-            isSending: desk.isOn && desk.permission == .allowed)
+        AlertsPhrasing.lines(for: watches, announcer: announcer, app: app, isSending: isSending)
     }
     private var whenTold: String {
-        watches.contains { $0.state == .on }
-            ? "New resets are told while \(app) is open, otherwise the next time you open it."
-            : "You're told while \(app) is open, otherwise the next time you open it, if the offer is still on."
+        "You hear of a new reset while \(app) is open, otherwise the next time you open it, if the reset hasn't ended by then."
     }
 
     var body: some View {
@@ -71,7 +68,7 @@ struct AlertsCard: View {
             } else {
                 note(whenTold)
             }
-            if watches.contains(where: { $0.state != .off }) {
+            if isSending, watches.contains(where: { $0.state != .off }) {
                 note("After you use a reset, a reminder can still come. \(app) takes it back at its next hourly check while it's open.")
             }
         }

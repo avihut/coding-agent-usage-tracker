@@ -10,6 +10,11 @@ struct SavedResetsSetting: View {
     let status: SavedResetsStatus
     /// Nobody signed in: there is nobody to turn it on for.
     let canTurnOn: Bool
+    /// The person's switch is on. Beside a status that says off, it is on for
+    /// a sign-in that isn't there now.
+    let isStillOn: Bool
+    /// Its agent is in the menu bar and the panel.
+    let isShown: Bool
     var desk: AlertDesk
     /// Returns whether the click was saved.
     let onChange: (Bool) -> Bool
@@ -33,10 +38,19 @@ struct SavedResetsSetting: View {
                 infoRow("Saved resets", stateLine)
             } else {
                 note(words.withoutIt)
+                // The switch above can't end that: it speaks for whoever is
+                // signed in now.
+                if isStillOn, clicked == nil {
+                    HStack(alignment: .firstTextBaseline) {
+                        note("It's still on for the sign-in you turned it on for. Reminders already set for that one still come.")
+                        Spacer(minLength: 12)
+                        Button("Turn Off") { _ = onChange(false) }
+                    }
+                }
             }
             if let missing = AlertsPhrasing.missing(
                 forRemindersWith: isOn, alertsOn: desk.isOn, permission: desk.permission,
-                app: AppIdentity.displayName) {
+                isShown: isShown, app: AppIdentity.displayName) {
                 note(missing)
             }
         }

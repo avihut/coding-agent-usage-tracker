@@ -168,7 +168,7 @@ extension ResetAlertTests {
             await account.look(at: 48, .nothing)
             await account.look(at: 48.1, .list(1))
             #expect(account.told == 1, "the one it had")
-            #expect(account.note == "Claude's list for this account shows no new one: used, or never given.")
+            #expect(account.note == "Claude's list for this account shows no new one. Those you have are listed under the limits.")
             await account.look(at: 49, .listAndWeekly(1))
             #expect(account.told == 2 && account.note == "Your saved resets are listed under the limits.")
         }

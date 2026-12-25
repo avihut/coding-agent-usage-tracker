@@ -141,6 +141,14 @@ public final class AlertDesk {
         await tell(now: now)
     }
 
+    /// The person deletes the account's data: what was told of it goes too.
+    public func forget(account: String, now: Date = Date()) async {
+        accounts?.removeAll { $0.key == account }
+        memory.announcements.removeAll { $0.account == account }
+        memory.lists.removeAll { $0.account == account }
+        await tell(now: now)
+    }
+
     /// Longer than macOS ever takes to answer.
     static let givesUpAfter: TimeInterval = 600
 

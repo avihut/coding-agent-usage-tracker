@@ -41,12 +41,13 @@ extension NoticeDetector {
         // Which reset was announced can't be told, and needn't be: the list
         // tells every one it holds, once.
         if let checkedAt = answer.checkedAt, checkedAt >= announcedAt {
+            let hasAny = answer.resets.contains { !$0.isOver(at: now) }
             // It has told of a new one, or did just before the agent's own
             // record had the sentence. That holds however old the answer gets.
             if let newAt = answer.newAt, newAt >= announcedAt.addingTimeInterval(-listsAhead) {
-                return answer.resets.contains { !$0.isOver(at: now) } ? .listed : .noLonger
+                return hasAny ? .listed : .noLonger
             }
-            if isClear { return .notListed }
+            if isClear { return hasAny ? .nothingNew : .notListed }
         }
         // Held back from its first moment or not at all: what has been told
         // loudly isn't taken back for an answer that may never come.

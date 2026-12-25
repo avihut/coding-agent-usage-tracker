@@ -474,16 +474,18 @@ Non-negotiable; flag rather than work around:
   also says that a reset can be used and, 3 days, 1 day and 3 hours before its end,
   that it ends. It needs that switch, "Send alerts" and macOS's permission, and no
   text may promise it with less. It names the kind, the count, the end, what the
-  reset does and when the list was last checked, and nothing more about the
-  account than above. Once the app has seen a reset it hands the reminders to macOS
-  ahead of time: macOS itself keeps their text until they are due and shows them with
-  the app closed. A reset that arrives while the app is closed is told, and gets its
-  reminders, when the app is opened again.
+  reset does or why it can't be used yet, and when the list was last checked, and
+  nothing more about the account than above. Once the app has seen a reset it hands
+  the reminders to macOS ahead of time: macOS itself keeps their text until they are
+  due and shows them with the app closed. A reset that arrives while the app is
+  closed is told, and gets its reminders, when the app is opened again.
   `alerts.json` then also holds, for each reset, a code, a code for its owner, the
-  end, the count that was told, when, and which reminders were handed over. Either
-  switch off takes the reminders back, and "Show saved resets" off deletes that
-  account's part of the file. Only a clear answer cancels a reminder besides: not
-  knowing never does.
+  end, the count that was told, when, when it was first seen and the list last
+  checked, and which reminders were handed over and shown. "Show saved resets" off,
+  or deleting the account's data, deletes that account's part of the file. Waiting
+  reminders are taken back by a clear answer without the reset, another owner's list,
+  either switch off, macOS's refusal, and hiding the agent or no longer metering the
+  account. By nothing else: not knowing never does it.
 - Saved resets, asked for as Claude Code (amendment 2026-12-25, user-directed:
   "let's go ahead with posing as Claude Code"): Anthropic lists an account's
   saved limit resets only to Claude Code. For this ONE request, `GET

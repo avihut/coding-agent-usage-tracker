@@ -153,7 +153,9 @@ public enum NoticePhrasing {
         switch notice.listVerdict.flatMap(Notice.ListVerdict.init) {
         case .listed: "Your saved resets are listed under the limits."
         case .notListed:
-            "\(serviceName)'s list for this account shows no new one: used, or never given."
+            "\(serviceName)'s list for this account shows none: used, or never given."
+        case .nothingNew:
+            "\(serviceName)'s list for this account shows no new one. Those you have are listed under the limits."
         case .noLonger: "\(serviceName)'s list for this account no longer shows one: used, or over."
         case .asking, nil: "This app can't see whether you still have it."
         }

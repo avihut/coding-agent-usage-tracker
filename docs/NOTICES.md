@@ -196,8 +196,9 @@ alert.
   QUIET, whatever is in the list. Did the list bring something new since a day before
   the announcement (`SavedResetsLedger.Answer.newAt`), the row is `listed`, quiet for
   good, and points to the list; once the list is empty again it says so (`noLonger`).
-  With nothing new it says "Claude's list for this account shows no new one: used, or
-  never given." The row keeps its
+  With nothing new it says so and points to those the list has (`nothingNew`: one of
+  them may be the announced one), and with an empty list "Claude's list for this
+  account shows none: used, or never given." (`notListed`). The row keeps its
   `resetKey`, because quiet isn't gone. AFTER THE ANNOUNCEMENT means after the row's
   `resetKey` last changed (`Notice.resetSince`), not after the row began: the vendor
   can put new words in a running offer. AN OLD "NOTHING NEW" STANDS until it is a day old and

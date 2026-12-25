@@ -39,17 +39,21 @@ public enum AlertsPhrasing {
     }
 
     /// One line for the accounts of each state, named only when there are
-    /// several lines.
+    /// several lines. Without any, its agent is hidden or nothing of it is
+    /// metered, and then announced resets aren't told either.
     public static func lines(
         for watches: [ResetWatch], announcer: String, app: String, isSending: Bool
     ) -> [Line] {
-        let states = watches.isEmpty
-            ? [.off] : ResetWatch.State.allCases.filter { state in watches.contains { $0.state == state } }
+        guard !watches.isEmpty else {
+            return [Line(text: "No \(announcer) account is shown right now, so nothing is told.", state: .off)]
+        }
+        let states = ResetWatch.State.allCases.filter { state in watches.contains { $0.state == state } }
         return states.map { state in
             let what = switch state {
             case .on:
                 (isSending ? "" : "with alerts on and allowed by macOS, ")
                     + "you hear of each new reset, and again 3 days, 1 day and 3 hours before it ends."
+                    + " A reminder due at night comes the evening before."
                     + " Once \(app) has told you of a reset, its reminders come even while the app is closed."
             // Not "no reminder": what macOS holds already still comes.
             case .unread: "saved resets can't be checked, so you may not hear of a new one."
@@ -64,8 +68,11 @@ public enum AlertsPhrasing {
     /// Beside an account's own switch: what else a reminder needs. Nil when
     /// nothing is missing.
     public static func missing(
-        forRemindersWith isOn: Bool, alertsOn: Bool, permission: AlertPermission, app: String
+        forRemindersWith isOn: Bool, alertsOn: Bool, permission: AlertPermission, isShown: Bool, app: String
     ) -> String? {
+        guard isShown else {
+            return "No alert or reminder comes while this agent is hidden. See Harnesses in General."
+        }
         guard alertsOn else {
             return isOn
                 ? "To be reminded before one ends, turn on “Send alerts” in General."

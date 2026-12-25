@@ -257,11 +257,13 @@ struct SavedResetsDigestTests {
         // Quiet, not gone.
         #expect(try card(ledger).quiet == true && card(ledger).resetKey != nil)
         #expect(try card(ledger).note
-            == "Claude's list for this account shows no new one: used, or never given.")
+            == "Claude's list for this account shows none: used, or never given.")
         // One it had long before the announcement is not the announced one.
         NoticeDetector.compare(
             announcedWith: checked([reset(.session)], now - 2 * day), now: now + 7400, into: &ledger)
-        #expect(ledger.pending.first?.listVerdict == "notListed")
+        #expect(try ledger.pending.first?.listVerdict == "nothingNew" && card(ledger).quiet == true)
+        #expect(try card(ledger).note
+            == "Claude's list for this account shows no new one. Those you have are listed under the limits.")
         // The list tells it, so the announcement needn't.
         NoticeDetector.compare(
             announcedWith: checked([reset(.session)], now + 7400), now: now + 7400, into: &ledger)

@@ -29,17 +29,19 @@ extension AppDelegate {
             ("mixed-off", card(off, mixed)),
             ("one-account", card(on, one)),
             ("unread", card(on, [ResetWatch(name: nil, state: .unread)])),
+            ("no-account", card(on, [])),
             ("mixed-unread", card(on, mixed + [ResetWatch(name: "research", state: .unread)])),
         ]
         if let words = registry.providers.lazy.compactMap(\.savedResets?.words).first {
-            for (name, state, desk) in [
-                ("switch-on", SavedResetsStatus.State.waiting, off), ("switch-off", .off, off),
-                ("switch-on-refused", .waiting, AlertDesk(pictured: true, permission: .refused)),
-                ("switch-on-alerts-on", .waiting, on),
+            for (name, state, desk, isStillOn) in [
+                ("switch-on", SavedResetsStatus.State.waiting, off, true), ("switch-off", .off, off, false),
+                ("switch-on-refused", .waiting, AlertDesk(pictured: true, permission: .refused), true),
+                ("switch-on-alerts-on", .waiting, on, true), ("switch-other-sign-in", .off, on, true),
             ] {
                 states.append((name, AnyView(SettingsCard("Client work") {
                     SavedResetsSetting(
-                        words: words, status: SavedResetsStatus(state: state), canTurnOn: true, desk: desk,
+                        words: words, status: SavedResetsStatus(state: state), canTurnOn: true,
+                        isStillOn: isStillOn, isShown: true, desk: desk,
                         onChange: { _ in false })
                 })))
             }

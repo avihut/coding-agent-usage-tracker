@@ -21,7 +21,8 @@ struct HarnessesCard: View {
             note(
                 "Every harness found on this Mac is metered all the time — there is no active one"
                     + " to choose. Unticking Show takes a harness out of the menu bar and the"
-                    + " panel; it keeps being metered in the background, and its models stay under"
+                    + " panel and stops its alerts and reminders; it keeps being metered in the"
+                    + " background, and its models stay under"
                     + " API Cost → Rates.")
         }
     }

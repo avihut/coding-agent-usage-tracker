@@ -16,7 +16,7 @@ enum ResetWords {
     ) -> String {
         let isOne = reset.count == 1
         let until = reset.endsAt.map { "Use \(isOne ? "it" : "them") until \(moment($0))." }
-            ?? "When \(isOne ? "it ends" : "they end") isn't known."
+            ?? "When \(isOne ? "it ends" : "they end") isn't known, so no reminder comes."
         return "\(until) \(rest(reset, readAt: readAt, checkedAt: checkedAt, moment: moment) ?? "")"
             .trimmingCharacters(in: .whitespaces)
     }
@@ -53,7 +53,9 @@ enum ResetWords {
         guard let effect = reset.effect else {
             return waits ? "\(it) can be used once the limit is full." : nil
         }
-        return "\(isOne ? "It" : "Each") \(effect)\(waits ? ", once that limit is full" : "")."
+        // A sentence of its own, or it reads as if the reset came by itself.
+        return "\(isOne ? "It" : "Each") \(effect)."
+            + (waits ? " You can use \(isOne ? "it" : "one") once that limit is full." : "")
     }
 
     private static func subject(_ reset: HeldReset) -> String {

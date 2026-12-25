@@ -110,8 +110,11 @@ public struct Notice: Codable, Sendable, Equatable, Identifiable {
         /// It had told of one, and has none now. Quiet for good, like the one
         /// before: what the person used is no news.
         case noLonger
-        /// A clear answer without a new one: used, or never given.
+        /// A clear answer without any: used, or never given.
         case notListed
+        /// A clear answer, and all it has was there long before. One of those
+        /// may be the announced one, so it isn't called "used".
+        case nothingNew
         /// The answer is still to come.
         case asking
     }
