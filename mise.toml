@@ -148,6 +148,10 @@ run = "scripts/zstd-fixtures.sh"
 description = "Write a synthetic live-state.json for demos (args: [--several] [--scanning] [--credit] [--promotion] out.json; --several adds a second Claude Code account and Gemini CLI, --scanning shows Codex mid-first-scan, --credit adds a promotional credit, --promotion a running offer and its notice) — read it with usage-tui/usage-cli --digest"
 run = "scripts/demo-digest.py"
 
+[tasks.alerts-trial]
+description = "Build the separate trial program for macOS alerts (scripts/alerts-trial.swift) into .build/alerts-trial — starting it, and answering macOS's prompt, is a person's step"
+run = "scripts/alerts-trial.sh"
+
 [tasks.axdump]
 description = "Dump the app's AX tree with frames (arg: pid, default newest AgentUsage)"
 run = "swift scripts/axdump.swift"
