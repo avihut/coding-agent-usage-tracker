@@ -124,6 +124,19 @@ struct SessionScanTests {
         #expect(s.subagentCount == 0)
     }
 
+    @Test("a session resumed after an update counts under the higher version, whatever came first")
+    func highestVersion() throws {
+        for order in [["2.1.99", "2.1.100"], ["2.1.100", "2.1.99"], ["2.1.99", "nightly", "2.1.100"]] {
+            let fixture = try SessionFixture()
+            defer { fixture.tearDown() }
+            let lines = order.enumerated().map { index, version in
+                #"{"type":"user","timestamp":"2026-08-01T10:0\#(index):00.000Z","entrypoint":"cli","version":"\#(version)","message":{"role":"user","content":"go on"}}"#
+            }
+            try fixture.write("S.jsonl", lines.joined(separator: "\n") + "\n")
+            #expect(fixture.scanner.scan(now: scanNow).sessions.first?.agentVersion == "2.1.100")
+        }
+    }
+
     @Test("subagent files join their parent by path — including workflows depth")
     func subagentJoin() throws {
         let fixture = try SessionFixture()

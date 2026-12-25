@@ -105,7 +105,7 @@ public final class UsageEngine {
     private let publish: @MainActor (LiveState) -> Void
     /// The FSEvents push signal, forwarded to the host for focus (D9).
     public var onAgentActivity: ((Date) -> Void)?
-    private let service: UsageService
+    let service: UsageService
     private let history: UsageHistory
     private let windowLedger: WindowLedger
     private var gate: TriggerGate
@@ -116,14 +116,21 @@ public final class UsageEngine {
     /// Reads "who is signed in" from the agent's own local record; nil when
     /// the provider declares none. A plain file read — never the Keychain,
     /// never the network (spec §10 amendment 2026-08-25).
-    private let identitySource: (any AccountIdentitySource)?
+    let identitySource: (any AccountIdentitySource)?
     /// The observed-epochs presence ledger; nil exactly when
     /// `identitySource` is. Engine-confined single writer, like `history`.
-    private var presence: AccountPresenceLedger?
+    private(set) var presence: AccountPresenceLedger?
     /// The account's promotions as last read, and when past ones ran
     /// (`UsageEngine+Promotions`).
     var promotions: [Promotion] = []
     var promotionDates: PromotionDates
+    /// The sign-in a person allowed to be asked about its saved resets
+    /// (`Profile.savedResetsIdentityKey`); nil = nobody's
+    /// (`UsageEngine+SavedResets`).
+    var savedResetsAllowed: String?
+    /// Right before asking for them: the host reads the person's switches
+    /// again, because the message about a click can get lost.
+    var willAskForSavedResets: (@MainActor () -> Void)?
     /// Spacing AND single-flight for transcript scans: a window-open
     /// force-scan must not overlap an FSEvents-triggered one (two concurrent
     /// scans race their MainActor assignments and can land stale-last), and
@@ -201,6 +208,7 @@ public final class UsageEngine {
         systemAccent: RGBColor? = nil,
         launchDelay: TimeInterval = 0,
         agentCommandRunner: (any AgentCommandRunner)? = nil,
+        savedResetsAllowed: String? = nil,
         clock: @escaping @Sendable () -> Date = { Date() },
         publish: @escaping @MainActor (LiveState) -> Void
     ) {
@@ -210,6 +218,7 @@ public final class UsageEngine {
             bundleID: bundleID, providerID: provider.id, profileID: profileID, roots: roots)
         self.provider = provider
         self.profileID = profileID
+        self.savedResetsAllowed = savedResetsAllowed
         self.services = services
         self.publish = publish
         self.defaults = defaults
@@ -510,9 +519,13 @@ public final class UsageEngine {
             // The heartbeat: every completed cycle rewrites the digest, so
             // its freshness IS the engine's liveness signal.
             publishState()
+            await askForSavedResets(after: newState)
             await services.refreshPricingIfStale()
         }
     }
+
+    /// The budget gauge counts every request to the endpoint, whatever for.
+    func countRequest(at now: Date) { ledger.recordRequest(at: now) }
 
     private func noteMetersSettled(source: String) {
         guard !metersSettled else { return }
@@ -567,6 +580,7 @@ public final class UsageEngine {
             },
             activityStatus: activityStatus,
             promotions: promotions,
+            savedResets: savedResetsStatus(now: now),
             now: now)
         accountPresence = digest.accountPresence
         lastPublished = digest

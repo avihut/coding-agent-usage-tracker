@@ -3,7 +3,7 @@ import Testing
 
 @testable import UsageCore
 
-/// The promotional credit and a running promotion in the digest, `usage-cli
+/// The promotional credit, a running promotion and saved resets in the digest, `usage-cli
 /// credit` and `usage-cli promotions`, over the fourth golden (the Rust TUI
 /// decodes it too): two accounts of one harness, the focused one with
 /// neither, the other with both and the promotion's notice. Synthetic amounts.
@@ -45,9 +45,26 @@ struct LiveStateCreditTests {
         ]
     }
 
+    /// Every kind and every availability, one of them without an end.
+    private var saved: SavedResetsStatus {
+        let ends = DigestQueryTests.iso("2027-02-14T10:30:00Z")
+        return SavedResetsStatus(
+            SavedResetsInput(
+                words: ClaudeProvider().savedResets!.words, owner: "0123456789abcdef",
+                answer: .init(
+                    resets: [
+                        SavedReset(kind: .weekly, count: 1, endsAt: ends),
+                        SavedReset(
+                            kind: .model, model: "Fable", count: 2, endsAt: ends, availability: .whenLimitFull),
+                        SavedReset(kind: .session, count: 3, endsAt: ends, availability: .notNow),
+                        SavedReset(kind: .unknown, count: 1, endsAt: nil),
+                    ], checkedAt: DigestQueryTests.iso("2026-12-24T19:58:00Z"))),
+            now: now, calendar: utc, locale: posix)
+    }
+
     private func section(
         _ credit: PromoCredit?, promotions: [Promotion] = [], stale: Bool = false,
-        state: DisplayState? = nil, now: Date? = nil
+        state: DisplayState? = nil, resets: SavedResetsStatus? = nil, now: Date? = nil
     ) -> LiveState {
         let snapshot = Snapshot(
             meters: [
@@ -66,12 +83,13 @@ struct LiveStateCreditTests {
             colorLedger: ModelColorLedger(), graceSeconds: ActivityGrace.defaultSeconds,
             activeInterval: 300, paceMultiplier: 1,
             nextPollAt: DigestQueryTests.iso("2026-12-24T20:03:00Z"), backoffUntil: nil,
-            apiBudget: nil, promotions: promotions, now: now ?? self.now, calendar: utc, locale: posix)
+            apiBudget: nil, promotions: promotions, savedResets: resets, now: now ?? self.now, calendar: utc, locale: posix)
     }
 
     private func buildFixture() -> LiveState {
         func account(
-            _ id: String, _ home: String, order: Int, credit: PromoCredit?, promotions: [Promotion] = []
+            _ id: String, _ home: String, order: Int, credit: PromoCredit?, promotions: [Promotion] = [],
+            resets: SavedResetsStatus? = nil
         ) -> ProfileSection {
             ProfileSection(
                 profile: Profile(
@@ -79,7 +97,7 @@ struct LiveStateCreditTests {
                     addedAt: DigestQueryTests.iso("2026-09-01T09:00:00Z")),
                 label: "\(id)@example.com", monogram: id.prefix(1).uppercased(), dormant: false,
                 lastActivityAt: DigestQueryTests.iso("2026-12-24T19:40:00Z"),
-                homeDisplayPath: "~/\(home)", state: section(credit, promotions: promotions))
+                homeDisplayPath: "~/\(home)", state: section(credit, promotions: promotions, resets: resets))
         }
         var notices = NoticeLedger()
         NoticeDetector.apply(promotions: worded, account: "u|o", now: now, into: &notices, profileID: "ab12cd34")
@@ -91,7 +109,9 @@ struct LiveStateCreditTests {
             ],
             sections: [
                 account("default", ".claude", order: 0, credit: nil),
-                account("ab12cd34", ".claude-work", order: 1, credit: credit, promotions: worded),
+                account(
+                    "ab12cd34", ".claude-work", order: 1, credit: credit, promotions: worded,
+                    resets: saved),
             ],
             focused: "default", pinned: nil, host: "daemon", pid: 909, appVersion: "0.104.0",
             systemAccent: nil, activeInterval: 300, appUpdate: nil,

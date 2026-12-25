@@ -8,7 +8,7 @@ import Testing
 @Suite("Reset alerts")
 @MainActor
 struct ResetAlertTests {
-    private final class Recorder: AlertDelivery {
+    final class Recorder: AlertDelivery {
         var answer: AlertPermission = .allowed
         var asked = 0
         var read = 0
@@ -57,7 +57,7 @@ struct ResetAlertTests {
 
     /// One Mac's alerts: a folder and settings of its own.
     @MainActor
-    private final class Bench {
+    final class Bench {
         let folder = FileManager.default.temporaryDirectory.appending(path: "alerts-\(UUID().uuidString)")
         let suite = "alerts-test-\(UUID().uuidString)"
         let macOS = Recorder()
@@ -89,7 +89,7 @@ struct ResetAlertTests {
     ) -> AlertAccount {
         AlertAccount(
             key: account, providerID: "claude", agentName: "Claude Code", serviceName: "Claude", name: name,
-            announced: keys?.map { Announcement(key: $0, startsAt: startsAt, words: gift) })
+            announced: keys?.map { Announcement(key: $0, startsAt: startsAt, words: gift, note: "Our own line.") })
     }
 
     // MARK: - What it says
@@ -102,7 +102,7 @@ struct ResetAlertTests {
         #expect(bench.macOS.shown == [Alert(
             id: "reset|default|announced|a", title: "Claude announced a reset",
             subtitle: "Claude Code · Client work",
-            body: "“A free reset\nUse it by Friday.”\nThis app can't see whether you still have it.",
+            body: "“A free reset\nUse it by Friday.”\nOur own line.",
             providerID: "claude")])
         #expect(ResetAlerts.news(for: [account(["a"])], told: .init()).map(\.alert.subtitle) == ["Claude Code"])
     }

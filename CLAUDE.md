@@ -104,7 +104,10 @@ was learned the hard way.
   allowlist mechanizes only the URLs — the paths and the strings are on
   you. (`docs/ARCHITECTURE.md`, the provider seam)
 - Honest `User-Agent` (`coding-agent-usage-tracker/<version>` via `AppIdentity`);
-  never impersonate Claude Code or the Claude app.
+  never impersonate Claude Code or the Claude app. ONE user-directed
+  exception (§10 amendment 2026-12-25): the request for saved resets, in
+  `ClaudeSavedResets.swift` alone, off until a person turns it on. No other
+  request may use it, and nothing here may ever USE a reset.
 - Every failure mode must render readable state. A blank or crashed menu bar
   item is a bug.
 - If a permission prompt or tool denial blocks credential-adjacent work,

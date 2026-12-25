@@ -273,8 +273,8 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   children to catch them), and any real user click dismisses the panel —
   don't AX-verify it while the user is mousing.
 - ALERTS (General, `AlertsCard`, 2026-12-25): one switch, and the only way to
-  macOS's prompt (§10). On or off, the card says what it can't tell: only
-  announced resets, never which ones the person has or when they end. The
+  macOS's prompt (§10). On or off, the card says what an alert doesn't do: only
+  announced resets, and no reminder before a saved one ends. The
   vendor's name in that line is `UsageProvider.announcer`. The card reads
   `registry.alerts`, an `AlertDesk`; `--snapshot` writes its states as
   `alerts-*.png`, from desks that can't send. The rest: `docs/NOTICES.md`.
@@ -641,6 +641,16 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   account's rows close its own meter list, WITHOUT the divider: nothing else
   divides stacked accounts, so a rule there handed the row to the account
   below (user-reported the day it shipped).
+- `SavedResetRows` (2026-12-25) stands between the meters and those: the resets the
+  account has saved, each kind with how many, until when and what it does, or in
+  orange since when they can't be checked, why, and what a person can do. Nothing
+  while the switch is off, before the first answer, and for a clear "none". The
+  whole block opens the usage page. The switch is per account, in Settings →
+  Accounts (`SavedResetsSetting`): the words about what it does and what it risks
+  stand beside it ALWAYS, not only until it is on.
+  Picture it: `--saved-resets` or `--resets-refused` of `demo-digest.py`; the
+  rows are in the panel, the switch is in `accounts-cards-{dark,light}.png`, the
+  privacy card's row in `privacy-{dark,light}.png`.
 - Picture both: `scripts/demo-digest.py --credit --promotion <file>`; the
   opened sentence is `offer-words.png` of `--snapshot`, its loud notice
   is in `panel-dark.png` and `panel-light.png`.

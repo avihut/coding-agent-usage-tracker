@@ -62,9 +62,10 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     /// sentence's headline is still to be shown.
     public let note: String?
     /// Which announced reset this is, for one sign-in (2026-12-25, additive;
-    /// absent on every other notice). An alert goes by it: told when it first
-    /// appears here, taken back when it is gone. The id won't do: another start
-    /// changes it, and another sentence doesn't.
+    /// absent on every other notice). An alert goes by it and by `quiet`: told
+    /// when it is here and not quiet, taken back when it is quiet or gone,
+    /// forgotten only when it is gone. The id won't do: another start changes
+    /// it, and another sentence doesn't.
     public let resetKey: String?
 
     /// THE dot rule: some pending notice is news the menu bar doesn't show
@@ -139,11 +140,20 @@ public enum NoticePhrasing {
             url: notice.url, components: notice.components,
             meterLabel: notice.meterLabel, profile: notice.profileID,
             // A reset can be gone before anybody looks: that one is news.
-            quiet: notice.isPromotion && !notice.announcesReset ? true : nil,
-            words: notice.words, note: notice.announcesReset ? resetNote : nil, resetKey: notice.resetKey)
+            quiet: notice.isPromotion && !notice.tellsReset ? true : nil,
+            words: notice.words,
+            note: notice.announcesReset ? resetNote(notice, serviceName: serviceName) : nil,
+            resetKey: notice.announcesReset ? notice.resetKey : nil)
     }
 
-    static let resetNote = "This app can't see whether you still have it."
+    static func resetNote(_ notice: Notice, serviceName: String) -> String {
+        switch notice.listVerdict.flatMap(Notice.ListVerdict.init) {
+        case .listed: "Your saved resets are listed under the limits."
+        case .notListed:
+            "\(serviceName)'s list for this account doesn't show one: used, or never given."
+        case .asking, nil: "This app can't see whether you still have it."
+        }
+    }
 
     static func announcedReset(serviceName: String) -> String { "\(serviceName) announced a reset" }
 

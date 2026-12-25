@@ -21,6 +21,8 @@ vulnerability — for example:
 - the refresh token being read, or the Keychain being written;
 - a request to any host outside the documented destinations, or account data
   attached to one of the anonymous ones (pricing, status, release feed);
+- Claude Code's name on any request but the opt-in one for saved resets, or any
+  request that uses a reset;
 - a write inside an agent's home other than the one documented retention
   setting;
 - the update path installing something the person didn't click, or a bundle

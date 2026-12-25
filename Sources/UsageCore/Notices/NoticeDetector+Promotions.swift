@@ -125,6 +125,10 @@ extension Notice {
                 seenAt = nil
             }
         }
+        if resetKey != reset {
+            resetSince = reset == nil ? nil : now
+            listVerdict = nil
+        }
         resetKey = reset
     }
 }

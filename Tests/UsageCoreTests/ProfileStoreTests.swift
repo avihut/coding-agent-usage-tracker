@@ -22,7 +22,8 @@ struct ProfileStoreTests {
         let personal = Profile(
             id: "c982130e", providerID: "claude", home: URL(filePath: "/Users/avihu/.claude-personal"),
             nickname: "Personal", monogram: "P", enabled: true, showInMenuBar: false,
-            menuBarForm: .rings, ownMenuBarItem: true, order: 2, addedAt: added)
+            menuBarForm: .rings, ownMenuBarItem: true, order: 2, addedAt: added,
+            savedResetsIdentityKey: "u|o")
         let dismissed = Profile(
             id: "1a2b3c4d", providerID: "claude", home: URL(filePath: "/Users/avihu/.claude-old"),
             enabled: false, order: 3, addedAt: added, ignoredIdentityKey: "u|o")
@@ -113,9 +114,11 @@ struct ProfileStoreTests {
         let provider = ClaudeProvider(home: .standard(userHome: URL(filePath: "/Users/someone")))
         let stored = Profile(
             id: "default", providerID: "claude", home: URL(filePath: "/stale"), nickname: "Work",
-            showInMenuBar: false, order: 5, addedAt: now.addingTimeInterval(-86400))
+            showInMenuBar: false, order: 5, addedAt: now.addingTimeInterval(-86400),
+            savedResetsIdentityKey: "u|o")
         let resolved = ProfileStore.resolved([stored], provider: provider, now: now)
         #expect(resolved.count == 1)
+        #expect(resolved[0].savedResetsIdentityKey == "u|o")
         #expect(resolved[0].nickname == "Work")
         #expect(!resolved[0].showInMenuBar)
         #expect(resolved[0].home?.path == "/Users/someone/.claude")

@@ -37,7 +37,7 @@ struct AlertsCard: View {
                     Button("Ask macOS") { Task { await desk.setOn(true) } }
                 }
             }
-            note("Only resets \(announcer) announces. The app can't see which resets you have or when they end, so no reminder comes before one ends.")
+            note("Only resets \(announcer) announces. No reminder comes before a saved reset ends.")
             if !desk.isOn {
                 note("When you turn this on, macOS asks once whether \(app) may send notifications. Until then, only the panel tells you.")
             }

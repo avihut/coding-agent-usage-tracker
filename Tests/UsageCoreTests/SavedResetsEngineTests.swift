@@ -1,0 +1,267 @@
+import Foundation
+import Testing
+
+@testable import UsageCore
+
+/// The opt-in request through a real engine: when it goes out, when it
+/// doesn't, and that nothing of it reaches the limits. The network is a
+/// stand-in, the accounts and answers are invented.
+@MainActor
+@Suite("Saved resets: engine", .serialized)
+struct SavedResetsEngineTests {
+    @MainActor private final class Rig {
+        let root = FileManager.default.temporaryDirectory.appending(path: "resets-engine-\(UUID().uuidString)")
+        let suite = "resets-engine-\(UUID().uuidString)"
+        let token = uniqueToken()
+        let published = Box<LiveState?>(nil)
+        /// (user agent, whether it was the request for resets), in order.
+        let requests = Box<[(agent: String, resets: Bool)]>([])
+        let answer = Box<(Int, Data)>((200, SavedResetsRequestTests.answer([])))
+        let delay = Box<TimeInterval>(0)
+        private(set) var engine: UsageEngine!
+        private(set) var services: ProviderServices!
+
+        static let signIn = "u-a@example.com|o"
+
+        var roots: StorageScope.Roots {
+            StorageScope.Roots(support: root.appending(path: "support"), caches: root.appending(path: "caches"))
+        }
+        var home: ClaudeHome { ClaudeHome.standard(userHome: root.appending(path: "home")) }
+
+        /// `versions` ran in a terminal here a moment ago.
+        init(versions: [String] = ["2.1.99", "2.1.100"]) throws {
+            StubURLProtocol.register(token: token) { [requests, answer, delay] request in
+                let isResets = request.url?.query()?.contains("cedar_ember") == true
+                requests.mutate {
+                    $0.append((request.value(forHTTPHeaderField: "User-Agent") ?? "", isResets))
+                }
+                if isResets { Thread.sleep(forTimeInterval: delay.value) }
+                return isResets ? answer.value : (200, loadFixture("real-2026-08-07"))
+            }
+            try signIn("a@example.com")
+            let project = home.directory.appending(path: "projects/-p")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            let stamp = Date().addingTimeInterval(-600).ISO8601Format()
+            for version in versions {
+                let line = #"{"type":"user","timestamp":"\#(stamp)","entrypoint":"cli","cwd":"/p","#
+                    + #""version":"\#(version)","message":{"role":"user","content":"hello"}}"# + "\n"
+                try Data(line.utf8).write(to: project.appending(path: "\(UUID().uuidString.lowercased()).jsonl"))
+            }
+        }
+
+        func signIn(_ email: String) throws {
+            try FileManager.default.createDirectory(at: home.directory, withIntermediateDirectories: true)
+            try PromotionTests.record(email: email) { $0 = [:] }.write(to: home.identityFileURL)
+        }
+
+        func start(allowed: String?) async throws {
+            engine?.shutdown()
+            let provider = ClaudeProvider(
+                home: home,
+                credentials: CredentialChain(sources: [StubCredentialSource(result: .success(token))]),
+                client: stubbedClient())
+            services = ProviderServices(
+                provider: provider, bundleID: "com.test.resets", roots: roots, pollsStatus: false)
+            let box = published
+            engine = UsageEngine(
+                provider: provider, profileID: "default", services: services,
+                defaults: UserDefaults(suiteName: suite)!, bundleID: "com.test.resets", roots: roots,
+                host: .daemon, savedResetsAllowed: allowed, publish: { box.value = $0 })
+            let deadline = Date().addingTimeInterval(20)
+            while Date() < deadline, !(engine.sessionsIndexed && engine.state.snapshot != nil) {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            #expect(engine.sessionsIndexed)
+        }
+
+        /// What follows an ordinary request that went as `state` says.
+        func follow(_ state: DisplayState? = nil) async {
+            await engine.askForSavedResets(after: state ?? engine.state)
+        }
+
+        var resetsAsked: Int { requests.value.filter(\.resets).count }
+        var status: SavedResetsStatus? { published.value?.engine.savedResets }
+
+        func teardown() {
+            engine?.shutdown()
+            UserDefaults().removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        var written: [URL] {
+            ((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? [])
+                .map { root.appending(path: $0) }
+                .filter { !$0.hasDirectoryPath && !$0.path.contains("/home/") }
+        }
+    }
+
+    private let one = [SavedResetsRequestTests.grant(["seven_day"], left: 2, ends: "2099-02-03T03:30:00Z")]
+
+    @Test("off: never asked, and the digest says off")
+    func off() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        try await rig.start(allowed: nil)
+        await rig.follow()
+        #expect(rig.resetsAsked == 0)
+        #expect(rig.requests.value.allSatisfy { $0.agent == AppIdentity.userAgent })
+        #expect(rig.status == SavedResetsStatus(state: .off))
+    }
+
+    @Test("on: once, after the ordinary one, in Claude Code's name; no id is kept anywhere")
+    func on() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        await rig.follow()
+        #expect(rig.resetsAsked == 1)
+        let requests = rig.requests.value
+        #expect(requests.first?.resets == false)
+        #expect(requests.filter(\.resets).map(\.agent) == ["claude-cli/2.1.100 (external, cli)"])
+        #expect(requests.filter { !$0.resets }.allSatisfy { $0.agent == AppIdentity.userAgent })
+        let status = try #require(rig.status)
+        #expect(status.stateValue == .known)
+        #expect(status.groups.map(\.count) == [2] && status.groups.map(\.kind) == ["weekly"])
+        #expect(status.owner == SavedResetsLedger.owner(of: Rig.signIn))
+
+        rig.engine.shutdown()
+        #expect(rig.written.contains { $0.lastPathComponent == "saved-resets.json" })
+        var texts = rig.written.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+        texts.append(String(decoding: try LiveState.encoder().encode(#require(rig.published.value)), as: UTF8.self))
+        for text in texts {
+            #expect(!text.contains(SavedResetsRequestTests.marker))
+            #expect(!text.contains(rig.token))
+        }
+
+        // A restart within the hour keeps the answer and doesn't ask.
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        #expect(rig.resetsAsked == 1)
+        #expect(rig.status?.groups.map(\.count) == [2])
+    }
+
+    @Test("an ordinary request that failed is followed by none")
+    func ordinaryFailed() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        try await rig.start(allowed: nil)
+        let snapshot = try #require(rig.engine.state.snapshot)
+        rig.engine.allowSavedResets(for: Rig.signIn)
+        for error in [UsageError.network, .rateLimited(retryAfter: nil), .signInExpired, .http(500)] {
+            await rig.follow(.cached(snapshot, error: error))
+            await rig.follow(.unavailable(error))
+        }
+        #expect(rig.resetsAsked == 0)
+        #expect(rig.status?.stateValue == .cantCheck)
+        await rig.follow(.live(snapshot))
+        #expect(rig.resetsAsked == 1)
+        #expect(rig.status?.stateValue == .known)
+    }
+
+    @Test("our refusal says so and leaves the limits as they were")
+    func refused() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (429, Data())
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        #expect(rig.resetsAsked == 1)
+        #expect(rig.status?.problem?.cause == "refused")
+        #expect(rig.status?.problem?.nextTryAt != nil)
+        #expect(rig.engine.state.error == nil && rig.engine.state.snapshot != nil)
+        #expect(rig.published.value?.engine.backoffUntil == nil)
+    }
+
+    @Test("no version seen lately: nothing is asked, and it says why")
+    func noVersion() async throws {
+        let rig = try Rig(versions: [])
+        defer { rig.teardown() }
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        #expect(rig.resetsAsked == 0)
+        #expect(rig.status?.problem?.cause == "noVersion")
+    }
+
+    @Test("somebody else signed in: it is off for them, at once")
+    func otherSignIn() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        try await rig.start(allowed: "somebody|else")
+        await rig.follow()
+        #expect(rig.resetsAsked == 0 && rig.status?.stateValue == .off)
+        // Allowed, but the file already names the next one.
+        try rig.signIn("b@example.com")
+        rig.engine.allowSavedResets(for: Rig.signIn)
+        await rig.follow()
+        #expect(rig.resetsAsked == 0)
+    }
+
+    @Test("somebody else signs in while the request is out: their answer isn't kept")
+    func signInMeanwhile() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        rig.delay.value = 0.4
+        try await rig.start(allowed: nil)
+        rig.engine.allowSavedResets(for: Rig.signIn)
+        let asking = Task { await rig.follow() }
+        while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try rig.signIn("b@example.com")
+        await asking.value
+        #expect(rig.services.savedResets.answers.isEmpty)
+    }
+
+    @Test("whose token it is, is read after the token; a switch turned off unheard is read before")
+    func lastLook() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        try await rig.start(allowed: nil)
+        let source = try #require(rig.engine.provider.savedResets)
+        let outcome = await rig.engine.service.savedResets(
+            from: source, version: "2.1.100", isTheirs: { false })
+        #expect(outcome == nil && rig.resetsAsked == 0)
+
+        rig.engine.willAskForSavedResets = { [engine = rig.engine!] in engine.allowSavedResets(for: nil) }
+        rig.engine.allowSavedResets(for: Rig.signIn)
+        await rig.follow()
+        #expect(rig.resetsAsked == 0 && rig.status?.stateValue == .off)
+    }
+
+    @Test("turned off while the request is out: no answer is kept, a refusal still counts")
+    func offMeanwhile() async throws {
+        for (status, waits) in [(200, false), (429, true)] {
+            let rig = try Rig()
+            defer { rig.teardown() }
+            rig.answer.value = (status, SavedResetsRequestTests.answer(one))
+            rig.delay.value = 0.4
+            try await rig.start(allowed: nil)
+            rig.engine.allowSavedResets(for: Rig.signIn)
+            let asking = Task { await rig.follow() }
+            while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            rig.engine.allowSavedResets(for: nil)
+            await asking.value
+            let ledger = rig.services.savedResets
+            #expect(ledger.answers.isEmpty)
+            #expect((ledger.times.values.first?.pausedUntil != nil) == waits)
+        }
+    }
+
+    @Test("turned off: the answer is gone, turned on again: still not before the hour")
+    func offAgain() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        try await rig.start(allowed: Rig.signIn)
+        await rig.follow()
+        rig.engine.allowSavedResets(for: nil)
+        rig.services.savedResets.keep(only: [])
+        #expect(rig.status?.stateValue == .off)
+        #expect(!rig.written.contains { $0.lastPathComponent == "saved-resets.json" })
+        rig.engine.allowSavedResets(for: Rig.signIn)
+        await rig.follow()
+        #expect(rig.resetsAsked == 1)
+        #expect(rig.status?.stateValue == .waiting)
+    }
+}

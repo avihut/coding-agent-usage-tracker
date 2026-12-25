@@ -621,12 +621,14 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
 /// lands the most sections wins (docs/TUI.md, the degrade). The optional
 /// lines under the meters go first, and only for a section they'd cost.
 fn dashboard_plan(area: Rect, digest: &LiveState, data: &Dash) -> Plan {
-    let whole = dashboard_plan_with(area, digest, data, data.meter_rows);
-    if data.optional_meter_rows == 0 {
-        return whole;
+    let lean = dashboard_plan_with(area, digest, data, data.meter_rows);
+    // A column's width follows from the pane alone, whatever its rows.
+    let width = lean.meters.map_or(area.width, |rect| rect.width);
+    let optional = extras::optional(digest, data.now, width);
+    if optional == 0 {
+        return lean;
     }
-    let lean = data.meter_rows - data.optional_meter_rows;
-    let lean = dashboard_plan_with(area, digest, data, lean);
+    let whole = dashboard_plan_with(area, digest, data, data.meter_rows + optional);
     if layout::landed(&lean) > layout::landed(&whole) {
         lean
     } else {
@@ -734,9 +736,10 @@ struct Dash {
     /// The engine's forecast-maturity countdown, phrased once by the
     /// engine. Set only under the 7D bars, where the app prints it.
     activation_note: Option<String>,
+    /// The meters' section without the lines the pane may leave out: how
+    /// many those are depends on the column (`extras::optional`).
     meter_rows: u16,
-    /// How many of those the pane may leave out (`extras::optional`).
-    optional_meter_rows: u16,
+    now: OffsetDateTime,
     model_rows: u16,
     /// MODELS at its smallest useful size — what the plan falls back to
     /// before the section would drop.
@@ -836,8 +839,8 @@ impl Dash {
             weeks,
             activation_note,
             // The credit lines ride inside the meters section.
-            meter_rows: digest.meters.len() as u16 + extras::count(digest, now) + 1,
-            optional_meter_rows: extras::optional(digest, now),
+            meter_rows: digest.meters.len() as u16 + extras::required(digest) + 1,
+            now,
             activity_rows,
         }
     }
@@ -1450,11 +1453,7 @@ fn meters<'a>(
         lines.push(Line::from(spans));
     }
     let room = rows - visible.len();
-    lines.extend(
-        extras::lines(digest, now, rect.width)
-            .into_iter()
-            .take(room),
-    );
+    lines.extend(extras::lines(digest, now, rect.width, room));
     Paragraph::new(lines)
 }
 

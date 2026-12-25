@@ -138,6 +138,59 @@ struct MeteringHostTests {
         return condition()
     }
 
+    /// The switch is a stored edit: the host hands it to that account's engine
+    /// alone, and takes the answer away with it.
+    @Test("saved resets: on for one account, and turning it off deletes the answer")
+    func savedResetsSwitch() async throws {
+        let fixture = try Fixture()
+        defer { fixture.tearDown() }
+        fixture.enroll(fixture.personal)
+        let host = fixture.makeHost()
+        host.start()
+        defer { host.shutdown() }
+        let key = fixture.personalID
+        let state = { (key: String) in host.engines[key]?.lastPublished?.engine.savedResets?.stateValue }
+        #expect(await eventually { state("default") == .off && state(key) == .off })
+
+        let signIn = "u-\(fixture.personalID)|o"
+        let store = { (allowed: String?) in
+            var stored = ProfileStore.load(from: fixture.defaults)
+            for index in stored.indices where stored[index].id == fixture.personalID {
+                stored[index].savedResetsIdentityKey = allowed
+            }
+            ProfileStore.save(stored, to: fixture.defaults)
+        }
+        let edit = { (allowed: String?) in
+            store(allowed)
+            host.reloadProfiles()
+        }
+        edit(signIn)
+        #expect(await eventually { state(key) == .waiting })
+        #expect(state("default") == .off)
+        let ledger = try #require(host.serviceRegistry["claude"]).savedResets
+        let owner = SavedResetsLedger.owner(of: signIn)
+        ledger.land(.known([SavedReset(kind: .session, count: 1, endsAt: nil)]), for: owner, at: Date())
+        host.reloadProfiles()
+        #expect(ledger.answers[owner] != nil)
+        edit(nil)
+        #expect(ledger.answers.isEmpty)
+        #expect(state(key) == .off)
+
+        // The message about the click got lost: read again before asking, and
+        // at every reprobe.
+        edit(signIn)
+        store(nil)
+        #expect(state(key) == .waiting)
+        host.engines[key]?.willAskForSavedResets?()
+        #expect(state(key) == .off)
+        edit(signIn)
+        store(nil)
+        #expect(await eventually {
+            host.reprobe()
+            return state(key) == .off
+        })
+    }
+
     /// Issue #24: an idle session off the shortlist for good still answers
     /// by id — and only from its own account's engine.
     @Test("the session verb answers any indexed session, from the named account's engine only")

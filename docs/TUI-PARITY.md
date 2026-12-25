@@ -221,7 +221,8 @@ gives each stack band its own density glyph.
 29. [S][✓] Render SpendStatus (extra-usage spend line) — digest
     carries it, TUI ignores it. The panel's promotional credit row
     (2026-12-24) is the line under it (`ui/extras.rs`), and a running
-    promotion the one after that.
+    promotion the one after that. Saved resets (2026-12-25) are the lines
+    before them all.
 30. [S][✓] Color the header's `API n/Nh` from `apiBudgetFraction`
     (orange approaching, red at ceiling — app's refresh-button
     grammar).

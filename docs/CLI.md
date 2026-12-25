@@ -261,6 +261,16 @@ Mac its view IS that account's, so 28 applies there too.
   for PAID credits, and a script reading `spend left` must not start getting
   another kind of money. Takes `--account`, `--fields` and `--max-data-age`,
   and wears the "as of" and "stale" suffixes, as `spend` does.
+- `resets [count]` (2026-12-25): the limit resets the account has saved, one kind a
+  line: "2 saved Fable resets · until Feb 14, 10:30". Off until a person turns it on
+  for the account in the app's Settings; this command never asks by itself, it
+  prints what the engine found. "None" and "don't know" are different answers. A
+  clear none prints "no saved resets" and `count` prints 0. When the list can't be
+  checked the line says since when and why, with what was last known on the next,
+  and `count` and `--raw` print nothing (`null` under `--json`). Turned off, all of
+  it prints nothing. `count` leaves out what can't be used yet or for now. `--json`
+  is the digest's whole `engine.savedResets`, `--raw` is kind, count, end and
+  availability as TSV (`--header`, `--unix`). Takes `--account`. Always exit 0.
 - `promotions` (2026-12-24): the vendor's offers running for the account, one a
   line: "Up to 2x usage · ends Jan 4, 02:00". None prints nothing and exits 0.
   A list like `limits`, so no fields: `--json` is an array (`[]` for none),

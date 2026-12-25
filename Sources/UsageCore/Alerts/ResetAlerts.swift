@@ -35,11 +35,18 @@ public struct Announcement: Sendable, Equatable {
     /// When the offer behind it began.
     public let startsAt: Date
     public let words: VendorWords
+    /// The notice's own last line (`NoticeCard.note`).
+    public let note: String?
+    /// Listed, and not to be told now: the account's own list shows no reset,
+    /// or its answer is still to come. Not the same as gone.
+    public let isQuiet: Bool
 
-    public init(key: String, startsAt: Date, words: VendorWords) {
+    public init(key: String, startsAt: Date, words: VendorWords, note: String? = nil, isQuiet: Bool = false) {
         self.key = key
         self.startsAt = startsAt
         self.words = words
+        self.note = note
+        self.isQuiet = isQuiet
     }
 }
 
@@ -51,7 +58,9 @@ extension NoticesCard {
         items.compactMap { item in
             guard item.profile == account, let key = item.resetKey, let words = item.words
             else { return nil }
-            return Announcement(key: key, startsAt: item.occurredAt, words: words)
+            return Announcement(
+                key: key, startsAt: item.occurredAt, words: words, note: item.note,
+                isQuiet: item.quiet == true)
         }
     }
 }
@@ -126,9 +135,11 @@ struct AlertMemory: Codable, Sendable, Equatable {
         }
     }
 
-    /// Takes in what is listed now. The day counts from the first look without
-    /// the announcement, so a closed app counts too. An account that isn't
-    /// shown, or that the digest says nothing about, changes nothing.
+    /// Takes in what is listed now, the quiet ones too: one that was used is
+    /// not over, and forgetting it would tell it a second time. The day counts
+    /// from the first look without the announcement, so a closed app counts too.
+    /// An account that isn't shown, or that the digest says nothing about,
+    /// changes nothing.
     mutating func follow(_ accounts: [AlertAccount], now: Date) {
         announcements = announcements.compactMap { told in
             guard let listed = accounts.first(where: { $0.key == told.account })?.announced else { return told }
@@ -167,7 +178,7 @@ enum ResetAlerts {
     static func news(for accounts: [AlertAccount], told: AlertMemory) -> [News] {
         accounts.flatMap { account in
             (account.announced ?? []).compactMap { reset in
-                guard told.wants(reset.key, account: account.key) else { return nil }
+                guard !reset.isQuiet, told.wants(reset.key, account: account.key) else { return nil }
                 let isQuiet = told.told(reset.key, account: account.key) != nil
                 return News(
                     alert: alert(reset, account, isQuiet: isQuiet), key: reset.key, account: account.key)
@@ -179,7 +190,9 @@ enum ResetAlerts {
     /// be told for every account.
     static func standing(for accounts: [AlertAccount]) -> Set<String>? {
         guard accounts.allSatisfy({ $0.announced != nil }) else { return nil }
-        return Set(accounts.flatMap { account in (account.announced ?? []).map { id($0.key, account: account.key) } })
+        return Set(accounts.flatMap { account in
+            (account.announced ?? []).filter { !$0.isQuiet }.map { id($0.key, account: account.key) }
+        })
     }
 
     static func id(_ key: String, account: String) -> String {
@@ -193,7 +206,7 @@ enum ResetAlerts {
             subtitle: [account.agentName, account.name].compactMap(\.self).joined(separator: " · "),
             // The vendor's words first, in quotes because they are theirs:
             // where a banner is too short, our own line is the one cut.
-            body: "“\(reset.words.whole)”\n\(NoticePhrasing.resetNote)",
+            body: ["“\(reset.words.whole)”", reset.note].compactMap(\.self).joined(separator: "\n"),
             providerID: account.providerID, isQuiet: isQuiet)
     }
 }

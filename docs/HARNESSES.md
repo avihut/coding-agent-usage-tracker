@@ -342,7 +342,7 @@ succeeds it for Google's plans, and it stays metered for API-key use.
   (`registry.accountHarnesses`, hidden ones included), a one-home harness's
   single account among them with no folders to add and a footer saying why
   it shows no sign-in; `multiHomeHarnesses` now only gates discovery.
-  `--snapshot` writes `accounts-cards.png`. THE NAME: `AppIdentity
+  `--snapshot` writes `accounts-cards-{dark,light}.png`. THE NAME: `AppIdentity
   .displayName` ("Agent Usage", user-directed — it meters every coding
   agent) is what window titles, the panel footer, the Quit item and
   `CFBundleName` say. In 0.101.0 the wire name, bundle id and bundle file
@@ -721,23 +721,54 @@ exhausted, not greyed.
 - The way out is a provider link: `ProviderLinks.billing` (Claude:
   claude.ai/settings/billing) — a page the user opens, never fetched.
 
-## Saved limit resets: tried, parked (2026-12-24)
+## Saved limit resets (2026-12-25)
 
-Claude can hold resets the person saved for later. Showing them is PARKED,
-not dropped. What was tried, so nobody repeats it:
+Claude can hold resets for a person to use later. `ClaudeSavedResets` asks for the
+list, as Claude Code, for the accounts a person turned it on for (§10 amendment
+2026-12-25; the risks are in [PRIVACY.md](PRIVACY.md)). Everything about them that
+names the vendor is in that file, behind `UsageProvider.savedResets`; nil there
+means no switch, no line and no request.
 
-- The usage endpoint lists them under `cedar_ember` when asked with
-  `?cedar_ember=1`. Asked with our own User-Agent it answers 200, an empty
-  `grants` list and `ineligible_reason: "surface"` (two live requests). By
-  another tracker's finding, that is the answer to a client the server
-  doesn't accept. Trackers that do get the list send Claude Code's
-  User-Agent, which §10 forbids here.
-- Claude Code's own printed report (`claude -p "/usage"`, run once) gives
-  the weekly limits and what used them, and says nothing about resets.
-
-Neither tells us whether the account has any. If this is picked up again:
-`usage.json` caches the raw response and the bare `usage-cli` prints it, so
-grant ids have to be cut out before the response leaves `UsageClient`.
+- WHY AS CLAUDE CODE: the usage endpoint lists them under `cedar_ember` when asked
+  with `?cedar_ember=1`. Under our own name it answers 200, an empty `grants`
+  list and `ineligible_reason: "surface"`. Claude Code's printed report
+  (`claude -p "/usage"`) doesn't mention them.
+- WHOSE: the switch is `Profile.savedResetsIdentityKey`, the SIGN-IN it was turned on
+  for. Somebody else who signs in to that folder has it off.
+- WHICH VERSION: the highest `agentVersion` among the terminal sessions of the last
+  7 days in the account's folder, compared as numbers (2.1.100 is above 2.1.99),
+  because sessions of several versions are open at once. The scanner keeps the
+  highest version of a session, not the first. Until the first scan has landed
+  nothing is asked and nothing is said.
+- WHAT A RESET IS comes from `clears`, never from `type`, which doesn't reliably tell
+  which limits a reset refills. `seven_day` is the weekly limit;
+  `seven_day_overage_included` without it is one model's, named after the only
+  weekly limit with a model of its own; `five_hour` alone is the session. Anything
+  else is "a reset", with its count and end and nothing about what it does.
+- HOW MANY is the sum of `resets_left`. Never the number of grants, never
+  `resets_total`.
+- CAN IT BE USED (`SavedReset.Availability`): `use_requires_limit` with `usable_now`
+  false waits for a full limit, and counts. Paused, an `unavailable_reason`, a
+  `cooldown_until` ahead or any other `usable_now` false is held back: it is listed
+  apart and not counted, but never dropped, because it still ends. One that hasn't
+  started is listed with its start and not counted (`notYet`).
+- NOT KNOWN IS NOT NONE: only `eligible: true` with a readable `grants` list may say
+  "none". `surface`, `cli_version`, a missing block, a date that can't be read and
+  every failure keep the last list and say "can't check": at once if there never was
+  a clear answer, else when the last one is a day old. A "none" that is a day old
+  without a failure (the Mac was off) reads as not checked yet.
+- THE SWITCH IS READ AGAIN right before every request (`willAskForSavedResets`), and at
+  every reprobe: the socket message about a click can get lost, and it may have
+  turned it off. Whose sign-in it is, is read after the token and again after the
+  answer.
+- THE ANSWER'S OTHER FIELDS have no field here, so they can't travel. `id` is read to
+  compare it with `exhausted`, inside `read`, and goes no further.
+- TWO FILES per harness, one entry per sign-in (`SavedResetsLedger`), so two folders
+  with one sign-in share the hour: `resets-request.json` (when we asked, written
+  BEFORE the request leaves; a pause) outlives the switch, `saved-resets.json` (the
+  list) goes with it.
+- NO TEST ASKS THE REAL SERVICE, and no fixture is a real account's list: the values
+  are invented and every kind is covered alike.
 
 ## Running promotions (2026-12-24)
 

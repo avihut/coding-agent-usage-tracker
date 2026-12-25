@@ -1108,7 +1108,16 @@ public struct TranscriptScanner: Sendable {
             if meta.cwd == nil { meta.cwd = line.cwd }
             if meta.gitBranch == nil { meta.gitBranch = line.gitBranch }
             if meta.entrypoint == nil { meta.entrypoint = line.entrypoint }
-            if meta.version == nil { meta.version = line.version }
+            // The highest one, though: a session resumed after an update is
+            // written by both, and what runs here now is asked of it
+            // (`ClaudeSavedResets.agentVersion`).
+            if meta.version == nil {
+                meta.version = line.version
+            } else if line.version != meta.version,
+                      let seen = line.version.flatMap(ClaudeCodeVersion.init),
+                      let kept = meta.version.flatMap(ClaudeCodeVersion.init), seen > kept {
+                meta.version = seen.text
+            }
 
             // Titles: the file's LAST non-blank ai-title represents the
             // session (they repeat and change mid-file). `summary` records

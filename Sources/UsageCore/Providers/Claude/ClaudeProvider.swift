@@ -33,6 +33,8 @@ public struct ClaudeProvider: UsageProvider {
         ClaudeAccountIdentitySource(
             fileURL: home.identityFileURL, displayPath: home.displayPath(of: home.identityFileURL))
     }
+    /// The one request that doesn't carry this app's own name.
+    public var savedResets: (any SavedResetsSource)? { ClaudeSavedResets(session: client.session) }
     /// The configuration directory this instance reads — `~/.claude` for
     /// the default profile, a `CLAUDE_CONFIG_DIR` for any other. Every
     /// path and the Keychain service name derive from it.

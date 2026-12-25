@@ -1,0 +1,105 @@
+import Foundation
+
+/// The account's saved limit resets (spec §10 amendment 2026-12-25): asked
+/// for only while a person's switch is on for whoever is signed in, right
+/// after this account's own ordinary request went well, and at most once an
+/// hour. Two requests in a row, then; the ordinary ones keep their rhythm.
+extension UsageEngine {
+    /// The host passes on the person's switch for this folder.
+    func allowSavedResets(for identityKey: String?) {
+        guard provider.savedResets != nil, savedResetsAllowed != identityKey else { return }
+        savedResetsAllowed = identityKey
+        checkAnnouncedResets(now: Date())
+        publishNow()
+    }
+
+    /// Nil while the switch is off for whoever is signed in now.
+    private var savedResetsOwner: String? {
+        guard provider.savedResets != nil, let allowed = savedResetsAllowed,
+              presence?.timeline.current?.account.key == allowed
+        else { return nil }
+        return SavedResetsLedger.owner(of: allowed)
+    }
+
+    /// Nil while the switch is off, empty before the first answer.
+    var savedResetsAnswer: SavedResetsLedger.Answer? {
+        savedResetsOwner.map { services.savedResets.answers[$0] ?? .init() }
+    }
+
+    func isStuckOnSavedResets(at now: Date) -> Bool {
+        savedResetsOwner.map { services.savedResets.isStuck($0, at: now) } ?? false
+    }
+
+    /// What the digest says about them; nil for a provider that can't list any.
+    func savedResetsStatus(now: Date) -> SavedResetsStatus? {
+        provider.savedResets.map { source in
+            let owner = savedResetsOwner
+            return SavedResetsStatus(
+                SavedResetsInput(
+                    words: source.words, owner: owner, answer: savedResetsAnswer ?? .init(),
+                    times: owner.flatMap { services.savedResets.times[$0] }),
+                now: now)
+        }
+    }
+
+    /// `state` is how the ordinary request just went. Anything but fresh
+    /// limits means no request here either.
+    func askForSavedResets(after state: DisplayState) async {
+        guard !service.offline, let source = provider.savedResets, let owner = savedResetsOwner
+        else { return }
+        let ledger = services.savedResets
+        let now = Date()
+        let before = (ledger.answers[owner], ledger.times[owner])
+        ledger.noteOrdinary(state.error, for: owner, at: now)
+        // Before the first scan "no version" would only mean "not looked yet".
+        if case .live(let snapshot) = state, sessionsIndexed, ledger.mayAsk(owner, at: now) {
+            if let version = source.agentVersion(in: sessions, now: now) {
+                willAskForSavedResets?()
+                // Read again: somebody else may have signed in a moment ago,
+                // and this is the one request they haven't agreed to.
+                let isTheirs: @Sendable () -> Bool = { [identitySource, savedResetsAllowed] in
+                    identitySource?.currentIdentity()?.key == savedResetsAllowed
+                }
+                guard !isShutDown, savedResetsOwner == owner, isTheirs(), ledger.begin(owner, at: now)
+                else { return }
+                countRequest(at: now)
+                let outcome = await service.savedResets(from: source, version: version, isTheirs: isTheirs)
+                // Not sent, or another host may hold the files now.
+                guard let outcome, !isShutDown else { return }
+                // Turned off meanwhile, or somebody else signed in: nothing of
+                // the answer is kept.
+                guard savedResetsOwner == owner, isTheirs() else {
+                    return ledger.rest(after: outcome, for: owner, at: Date())
+                }
+                ledger.land(outcome.naming(models: snapshot.meters), for: owner, at: Date())
+            } else {
+                ledger.fail(.noVersion, for: owner, at: now)
+            }
+        }
+        checkAnnouncedResets(now: Date())
+        if before != (ledger.answers[owner], ledger.times[owner]) { publishNow() }
+    }
+
+    /// The account's own list beside what the vendor announced: a clear answer
+    /// without a reset quiets the announcement, and one on its way holds it
+    /// back for a while. Anything less leaves it as loud as with the switch
+    /// off.
+    func checkAnnouncedResets(now: Date) {
+        let answer = savedResetsAnswer, isStuck = isStuckOnSavedResets(at: now)
+        services.notices.mutate {
+            NoticeDetector.compare(
+                announcedWith: answer, isStuck: isStuck, now: now, into: &$0, profileID: profileID)
+        }
+    }
+}
+
+extension SavedResetsOutcome {
+    /// A model's reset takes the name of the one model with a weekly limit of
+    /// its own.
+    func naming(models meters: [Meter]) -> SavedResetsOutcome {
+        guard case .known(let resets) = self else { return self }
+        let names = Set(meters.filter { $0.limitWindow == 7 * 86400 }.compactMap(\.scopedModelName))
+        let name = names.count == 1 ? names.first : nil
+        return .known(SavedReset.merged(resets.map { $0.naming(model: name) }))
+    }
+}

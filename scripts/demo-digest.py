@@ -45,10 +45,13 @@ left, sixteen days to go (2026-12-24).
 `--promotion` runs a vendor offer on it: "Up to 2x", three days in, eleven to
 go, with its notice (2026-12-24) and an invented sentence in the
 vendor's name (2026-12-25).
+`--saved-resets` turns saved resets on for it: one weekly and two Fable ones
+(2026-12-25; invented). `--resets-off` shows the switch off, `--resets-refused`
+a request that was refused two days in, with two known from before.
 `--focus-codex` focuses Codex instead of Claude Code. All opt-in and drawn
 last, so every other output keeps its bytes.
 
-usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--focus-codex] <out.json>
+usage: demo-digest.py [--several] [--payment-due] [--scanning] [--with-antigravity] [--old-codex] [--credit] [--promotion] [--saved-resets | --resets-off | --resets-refused] [--focus-codex] <out.json>
 """
 
 import copy
@@ -132,6 +135,41 @@ AGENT_SHADES = {
     ("antigravity", "gemini-4-argon"): rgb(0.742, 0.524, 0.993),
 }
 HOUR_SPAN_DAYS = 8  # AllAgentsDigest.hourSpanDays
+
+
+def saved_resets(now, form):
+    """SavedResetsStatus, in the three forms a face draws. Invented."""
+    if form == "--resets-off":
+        return {"state": "off", "groups": []}
+
+    def clock(date):
+        local = date.astimezone()
+        return f"{local:%b} {local.day}, {local:%H:%M}"
+
+    def group(kind, model, count, effect, ends):
+        name = f"{model} reset"
+        return {
+            "kind": kind, "name": name, "count": count, "endsAt": stamp(ends), "availability": "now",
+            "effect": effect, "caption": f"{count} saved {name}{'' if count == 1 else 's'}",
+            "shortCaption": f"{count} {model}", "endsCaption": f"until {clock(ends)}",
+            "detail": effect[0].upper() + effect[1:] + "."}
+
+    weekly = group("weekly", "weekly", 1, "clears your weekly limit", now + timedelta(days=19, hours=5))
+    fable = group("model", "Fable", 2, "refills your Fable limit, not your whole week",
+                  now + timedelta(days=44, hours=7))
+    if form == "--saved-resets":
+        return {"state": "known", "groups": [weekly, fable], "owner": "de30de30de30de30",
+                "checkedAt": stamp(now - timedelta(minutes=12))}
+    since, again = now - timedelta(days=2, hours=1), now + timedelta(hours=20)
+    return {
+        "state": "cantCheck", "groups": [fable], "owner": "de30de30de30de30",
+        "checkedAt": stamp(since - timedelta(hours=1)),
+        "problem": {
+            "cause": "refused", "since": stamp(since), "nextTryAt": stamp(again),
+            "caption": f"can't check since {since.astimezone():%a %H:%M}",
+            "detail": f"Anthropic refused the request. Next try {again.astimezone():%a %H:%M}.",
+            "shortReason": "refused", "nextTryCaption": f"next try {again.astimezone():%a %H:%M}",
+            "lastKnown": f"Last known: 2 Fable resets, {fable['endsCaption']}."}}
 
 
 def count_label(members):
@@ -611,7 +649,7 @@ def focus(state, section):
 
 def build(now, several=False, with_antigravity=False, scanning=False,
           old_codex=False, focus_codex=False, payment_due=False, credit=False,
-          promotion=False):
+          promotion=False, resets=None):
     rng = random.Random(5)
     state = json.loads(GOLDEN.read_text())
     sections = {section["id"]: section for section in state["profiles"]}
@@ -653,6 +691,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
                     f"plus a limit reset to use by {soon:%b} {soon.day} at a.example/reset. "
                     "Usage limits and terms apply: a.example/2x-terms"}
         claude["engine"]["promotions"][0]["words"] = words
+    if resets:
+        claude["engine"]["savedResets"] = saved_resets(now, resets)
     codex = face(
         now, rng, sections["codex"], models=CODEX_MODELS, titles=CODEX_SESSIONS,
         typical=9e6, engine={},
@@ -677,7 +717,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
         quiet = {"indicator": True, "pendingCount": 1, "items": [{
             "id": "promotion|default|0", "kind": "promotion",
             "title": "Claude announced a reset", "words": words,
-            "note": "This app can't see whether you still have it.",
+            "note": ("Your saved resets are listed under the limits." if resets == "--saved-resets"
+                     else "This app can't see whether you still have it."),
             "resetKey": "de30de30de30de30",
             "detail": ("dev@example.com · " if several else "") + words["source"],
             "when": f"{starts.astimezone():%a %H:%M}", "occurredAt": stamp(starts),
@@ -738,7 +779,8 @@ def build(now, several=False, with_antigravity=False, scanning=False,
 
 def main():
     flags = ("--several", "--with-antigravity", "--scanning", "--old-codex", "--focus-codex",
-             "--payment-due", "--credit", "--promotion")
+             "--payment-due", "--credit", "--promotion", "--saved-resets", "--resets-off",
+             "--resets-refused")
     args = sys.argv[1:]
     paths = [a for a in args if a not in flags]
     if len(paths) != 1 or paths[0].startswith("-"):
@@ -748,7 +790,8 @@ def main():
                    with_antigravity="--with-antigravity" in args, scanning="--scanning" in args,
                    old_codex="--old-codex" in args, focus_codex="--focus-codex" in args,
                    payment_due="--payment-due" in args, credit="--credit" in args,
-                   promotion="--promotion" in args)
+                   promotion="--promotion" in args,
+                   resets=next((a for a in args if "resets" in a and a in flags), None))
     Path(paths[0]).write_text(json.dumps(digest, indent=1, sort_keys=True) + "\n")
 
 

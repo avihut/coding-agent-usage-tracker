@@ -180,6 +180,14 @@ final class UsageStore {
         case .client(let client): client.promotions
         }
     }
+    /// The limit resets this account has saved, in the digest's words; nil
+    /// where the provider can't list them.
+    var savedResets: SavedResetsStatus? {
+        switch mode {
+        case .hosting: engine?.lastPublished?.engine.savedResets
+        case .client(let client): client.savedResets
+        }
+    }
     var profiles: [String: WeeklyProfile] {
         switch mode {
         case .hosting: engine?.profiles ?? [:]

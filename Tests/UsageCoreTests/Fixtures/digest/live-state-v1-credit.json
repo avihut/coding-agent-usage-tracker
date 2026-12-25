@@ -446,6 +446,58 @@
           }
         ],
         "providerID" : "claude",
+        "savedResets" : {
+          "checkedAt" : "2026-12-24T19:58:00Z",
+          "groups" : [
+            {
+              "availability" : "now",
+              "caption" : "1 saved weekly reset",
+              "count" : 1,
+              "detail" : "Clears your weekly limit.",
+              "effect" : "clears your weekly limit",
+              "endsAt" : "2027-02-14T10:30:00Z",
+              "endsCaption" : "until Feb 14, 10:30",
+              "kind" : "weekly",
+              "name" : "weekly reset",
+              "shortCaption" : "1 weekly"
+            },
+            {
+              "availability" : "whenLimitFull",
+              "caption" : "2 saved Fable resets",
+              "count" : 2,
+              "detail" : "Refills your Fable limit, not your whole week. Can be used once that limit is full.",
+              "effect" : "refills your Fable limit, not your whole week",
+              "endsAt" : "2027-02-14T10:30:00Z",
+              "endsCaption" : "until Feb 14, 10:30",
+              "kind" : "model",
+              "name" : "Fable reset",
+              "shortCaption" : "2 Fable"
+            },
+            {
+              "availability" : "notNow",
+              "blockedCaption" : "can't be used right now",
+              "caption" : "3 saved session resets",
+              "count" : 3,
+              "detail" : "Clears your 5-hour limit. Can't be used right now.",
+              "effect" : "clears your 5-hour limit",
+              "endsAt" : "2027-02-14T10:30:00Z",
+              "endsCaption" : "until Feb 14, 10:30",
+              "kind" : "session",
+              "name" : "session reset",
+              "shortCaption" : "3 session"
+            },
+            {
+              "availability" : "now",
+              "caption" : "1 saved reset",
+              "count" : 1,
+              "kind" : "unknown",
+              "name" : "reset",
+              "shortCaption" : "1 reset"
+            }
+          ],
+          "owner" : "0123456789abcdef",
+          "state" : "known"
+        },
         "serviceName" : "Claude",
         "stale" : false
       },

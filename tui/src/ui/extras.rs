@@ -1,6 +1,6 @@
-//! The lines under the meters: what the account has beside its limits — the
-//! paid credits, a promotional credit still running, then the vendor's
-//! running promotions. None of them is a meter, so they take no click, and
+//! The lines under the meters: what the account has beside its limits — its
+//! saved limit resets, the paid credits, a promotional credit still running,
+//! then the vendor's running promotions. None of them is a meter, so they take no click, and
 //! they yield before a meter does.
 
 use super::*;
@@ -9,36 +9,129 @@ use crate::digest::{PromoCreditStatus, PromotionStatus, SpendStatus};
 /// The bars start here; the values line up with them.
 const LABEL_WIDTH: usize = 15;
 
-/// How many lines the account has. `render` draws at most this many.
-pub(super) fn count(digest: &LiveState, now: OffsetDateTime) -> u16 {
-    u16::from(digest.engine.spend.is_some()) + optional(digest, now)
+/// The lines the section always has: the paid credits.
+pub(super) fn required(digest: &LiveState) -> u16 {
+    u16::from(digest.engine.spend.is_some())
 }
 
-/// The lines a pane may leave out when they would cost it a whole section.
-pub(super) fn optional(digest: &LiveState, now: OffsetDateTime) -> u16 {
-    u16::from(promo(digest, now).is_some()) + promotions(digest, now).count() as u16
+/// The lines a pane may leave out when they would cost it a whole section,
+/// in a column this wide.
+pub(super) fn optional(digest: &LiveState, now: OffsetDateTime, width: u16) -> u16 {
+    u16::from(promo(digest, now).is_some())
+        + promotions(digest, now).count() as u16
+        + saved_rows(digest, now, width).len() as u16
 }
 
-pub(super) fn lines(digest: &LiveState, now: OffsetDateTime, width: u16) -> Vec<Line<'static>> {
-    let row = |label: &str, value: String| {
-        Line::from(vec![
-            Span::styled(format!("{label:<LABEL_WIDTH$}"), style(DIM)),
-            Span::styled(value, Style::new()),
-        ])
-    };
+fn row(label: &str, value: String) -> Line<'static> {
+    Line::from(vec![
+        Span::styled(format!("{label:<LABEL_WIDTH$}"), style(DIM)),
+        Span::styled(value, Style::new()),
+    ])
+}
+
+/// At most `rows` of them.
+pub(super) fn lines(
+    digest: &LiveState,
+    now: OffsetDateTime,
+    width: u16,
+    rows: usize,
+) -> Vec<Line<'static>> {
     let room = usize::from(width).saturating_sub(LABEL_WIDTH);
-    digest
-        .engine
-        .spend
-        .iter()
-        .map(|spend| row("credits", spend_text(spend)))
+    let mut saved = saved_rows(digest, now, width);
+    // All of them or none: a list cut short says there are no others. And
+    // never in the place of the paid credits.
+    if saved.len() + usize::from(required(digest)) > rows {
+        saved.clear();
+    }
+    saved
+        .into_iter()
+        .chain(
+            digest
+                .engine
+                .spend
+                .iter()
+                .map(|spend| row("credits", spend_text(spend))),
+        )
         .chain(promo(digest, now).map(|credit| row("promo credit", promo_text(credit, room))))
         // The offer names itself, and its name matters more than when it ends.
         .chain(
             promotions(digest, now)
                 .map(|offer| row(&format!("{} ", offer.caption), offer.ends_caption.clone())),
         )
+        .take(rows)
         .collect()
+}
+
+/// Beside their label where every one fits. In a narrower column the label
+/// has a line of its own and they have the whole width; one that is still
+/// too long goes on below. When a reset ends is never cut off.
+fn saved_rows(digest: &LiveState, now: OffsetDateTime, width: u16) -> Vec<Line<'static>> {
+    let (resets, sep) = saved_resets(digest, now);
+    let width = usize::from(width);
+    let length = |text: &str| text.chars().count();
+    let whole: Vec<String> = resets.iter().map(|parts| parts.join(sep)).collect();
+    if whole.iter().all(|text| LABEL_WIDTH + length(text) <= width) {
+        return whole
+            .into_iter()
+            .enumerate()
+            .map(|(index, text)| row(if index == 0 { "saved resets" } else { "" }, text))
+            .collect();
+    }
+    let mut lines = vec![row("saved resets", String::new())];
+    for parts in resets {
+        let mut line = String::new();
+        for part in parts {
+            if line.is_empty() {
+                line = part;
+            } else if length(&line) + length(sep) + length(&part) <= width {
+                line = format!("{line}{sep}{part}");
+            } else {
+                lines.push(Line::from(line));
+                line = format!("  {part}");
+            }
+        }
+        lines.push(Line::from(line));
+    }
+    lines
+}
+
+/// The parts of one entry per kind, or that they can't be checked, and what
+/// stands between the parts. "None" is said only by saying nothing, and only
+/// when the vendor's list is clear.
+fn saved_resets(digest: &LiveState, now: OffsetDateTime) -> (Vec<Vec<String>>, &'static str) {
+    let sep = glyphs().sep;
+    let Some(resets) = &digest.engine.saved_resets else {
+        return (Vec::new(), sep);
+    };
+    let known = match (resets.state.as_str(), &resets.problem) {
+        ("cantCheck", Some(problem)) => {
+            let parts = vec![problem.caption.clone(), problem.short_reason.clone()];
+            return (vec![parts], ": ");
+        }
+        ("known", _) => resets
+            .groups
+            .iter()
+            .filter(|group| group.ends_at.is_none_or(|ends| ends > now))
+            .map(|group| {
+                // Without this one would look ready to use.
+                let mark = match group.availability.as_str() {
+                    "notNow" => " (not now)",
+                    "notYet" => " (not yet)",
+                    _ => "",
+                };
+                [
+                    Some(format!("{}{mark}", group.short_caption)),
+                    group.ends_caption.clone(),
+                    resets.as_of_caption.clone(),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    (known, sep)
 }
 
 /// Nothing once it's over, as with a credit.
@@ -229,6 +322,93 @@ mod tests {
         assert!(text.contains("Claude announced a reset"), "{text}");
     }
 
+    /// One line a kind, above the credits, with the label on the first.
+    #[test]
+    fn saved_resets_are_listed_until_they_end() {
+        let sep = glyphs().sep;
+        let text = screen(golden(), 60, 50, NOW);
+        let line = |needle: &str| text.lines().position(|line| line.contains(needle));
+        let first = line(&format!("saved resets   1 weekly{sep}until Feb 14, 10:30"))
+            .expect("the first kind");
+        assert_eq!(
+            line(&format!(" 2 Fable{sep}until Feb 14, 10:30")),
+            Some(first + 1),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("3 session (not now){sep}until Feb 14, 10:30")),
+            "{text}"
+        );
+        assert!(line("promo credit").expect("credit") > first);
+        // Only the one without an end is left.
+        let over = datetime!(2027-02-14 10:30 UTC);
+        let text = screen(golden(), 60, 50, over);
+        assert!(text.contains("saved resets   1 reset "), "{text}");
+        assert!(!text.contains("until Feb 14"), "{text}");
+    }
+
+    /// Whatever the pane, a listed reset has its whole end, all of them are
+    /// listed or none, and the paid credits keep their line.
+    #[test]
+    fn a_saved_resets_end_is_never_cut_off() {
+        let mut object = golden();
+        object["engine"]["spend"] = serde_json::json!({
+            "usedMinor": 1250, "limitMinor": 5000, "currency": "USD", "exponent": 2 });
+        let (mut listed, mut left_out) = (0, 0);
+        for width in 40..=140 {
+            for height in [10, 12, 14, 16, 20, 26, 40, 60] {
+                let text = screen(object.clone(), width, height, NOW);
+                let ends = text.matches("until Feb 14, 10:30").count();
+                let label = text.contains("saved resets");
+                assert_eq!(ends, if label { 3 } else { 0 }, "{width}x{height}\n{text}");
+                assert_eq!(label, text.contains("3 session (not now)"), "{text}");
+                assert!(
+                    !text.contains("LIMITS") || text.contains("credits        $12.50 of"),
+                    "{width}x{height}\n{text}"
+                );
+                if label {
+                    listed += 1;
+                } else {
+                    left_out += 1;
+                }
+            }
+        }
+        assert!(listed > 0 && left_out > 0, "{listed} {left_out}");
+        // Beside another column: the label above, each on its own line.
+        let text = screen(golden(), 85, 40, NOW);
+        let line = |needle: &str| text.lines().position(|line| line.contains(needle));
+        let label = line("saved resets").expect("the label");
+        let first = format!("1 weekly{}until Feb 14, 10:30", glyphs().sep);
+        assert_eq!(line(&first), Some(label + 1), "{text}");
+    }
+
+    #[test]
+    fn saved_resets_that_cant_be_checked_say_so_and_none_says_nothing() {
+        let mut refused = golden();
+        refused["engine"]["savedResets"] = serde_json::json!({
+            "state": "cantCheck", "groups": [], "problem": {
+                "cause": "refused", "since": "2026-12-24T14:10:00Z",
+                "caption": "can't check since Thu 14:10", "detail": "d", "shortReason": "refused" } });
+        let text = screen(refused.clone(), 60, 50, NOW);
+        assert!(
+            text.contains("saved resets   can't check since Thu 14:10: refused"),
+            "{text}"
+        );
+        let narrow = screen(refused, 85, 40, NOW);
+        assert!(
+            narrow.contains("can't check since Thu 14:10: refused"),
+            "{narrow}"
+        );
+        for state in ["off", "waiting", "known", "something new"] {
+            let mut quiet = golden();
+            quiet["engine"]["savedResets"] = serde_json::json!({ "state": state, "groups": [] });
+            assert!(
+                !screen(quiet, 60, 50, NOW).contains("saved resets"),
+                "{state}"
+            );
+        }
+    }
+
     #[test]
     fn paid_credits_and_a_promotional_one_stand_together() {
         let mut both = golden();
@@ -255,6 +435,7 @@ mod tests {
                 let mut without = golden();
                 without["engine"]["promoCredit"] = serde_json::Value::Null;
                 without["engine"]["promotions"] = serde_json::Value::Null;
+                without["engine"]["savedResets"] = serde_json::Value::Null;
                 assert_eq!(landed(golden()), landed(without), "{width}x{height}");
             }
         }

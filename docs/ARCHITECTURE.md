@@ -181,6 +181,13 @@ button turns orange/red as manual clicks approach it.
   UsageStore façade forwards to it) owns single-flighting, the 60-second
   minimum interval, and 429-backoff enforcement for every trigger (timer,
   wake, network-restore, manual, launch, activity).
+- ONE REQUEST FOLLOWS ANOTHER (2026-12-25): for an account whose saved resets a
+  person turned on, `UsageEngine.askForSavedResets` runs at the end of a refresh
+  that brought fresh limits, at most once an hour (`SavedResetsLedger`). So two
+  requests go out in a row then. It is never sent on its own, it has no timer, and
+  the ordinary rhythm and its 180 s floor don't change because of it. Its failure
+  never reaches `DisplayState` or the backoff; the other way round, an ordinary 429
+  within the hour after it pauses it for a day. It counts in the API budget.
 - Polling cadence is adaptive (`AdaptiveCadence`, pure + tested): quiet time
   decays the user-chosen active interval ×2 (15 min) / ×4 (1 h) / ×8 (4 h),
   capped at an hour between polls — or at the chosen pace itself when that's

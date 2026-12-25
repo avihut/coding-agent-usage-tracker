@@ -223,15 +223,38 @@ Contents, by section:
   the end of what the caption names; print no date then.
   Same golden as the credit, with the offer's notice (`notices.items[].quiet`,
   additive: listed, but not counted by the dot; absent means it is).
-  One whose sentence speaks of a reset (2026-12-25) has no `quiet`, and two
+  One whose sentence speaks of a reset (2026-12-25) is `quiet` only while the
+  account's own list shows none or hasn't answered yet, and has two
   fields of its own on the notice: `note`, what the app can't tell, for the line
   after the sentence (the title is then the app's and `words.headline` is still
   to be shown), and `resetKey`, the same for the same sentence and sign-in.
   THE NOTICE IS THE ONE PLACE that says a reset was announced: it is there from
   the moment it is told until it is dismissed, withdrawn or over, also when
   `promotions[]` is empty because the record is too old. Anything that tells it
-  another way goes by `resetKey` over every account's notices, not by the id.
+  another way goes by `resetKey` over every account's notices, not by the id,
+  and keeps silent about a quiet one without taking it for gone.
   No date: the app knows none.
+- `engine.savedResets` (2026-12-25, additive): the limit resets the account has
+  saved. Absent where the provider can't list them and from writers that predate it.
+  - `state`: `off` (nobody turned it on for this sign-in), `waiting` (nothing asked
+    yet, or the last "none" is over a day old and nobody has asked since), `known`, `cantCheck`. ONLY `known` with no groups means that none are left.
+  - `groups[]`, one per kind, end and availability, the soonest end first: `kind`
+    (`weekly` | `model` | `session` | `unknown`), `name` ("weekly reset"), `count`
+    (how many are left, summed), `endsAt` (absent = the vendor names none),
+    `availability`, `effect` (completes "It …", absent when nothing is known), and
+    the words `caption`, `shortCaption`, `endsCaption`, `detail`. In `cantCheck` they
+    are the last ones known. A reader checks `endsAt` itself.
+  - `availability`: `now` and `whenLimitFull` (usable once that limit is full) are the
+    person's to use and count. `notNow` is held back by the vendor and `notYet` hasn't
+    started (`startsAt`): not counted, still theirs, and they still end. Those two
+    carry `blockedCaption` ("can't be used right now").
+  - `checkedAt`, the last clear answer, with `asOfCaption` once it is two hours old.
+  - `problem`, exactly in `cantCheck`: `cause` (`refused` | `tooOld` | `noVersion` |
+    `offline` | `signInExpired` | `unreadable`), `since`, `nextTryAt` while a refusal
+    lasts, and the words `caption`, `detail`, `shortReason`, `lastKnown`,
+    `nextTryCaption`.
+  - `owner`: opaque, another value after somebody else signed in. Never shown.
+  No id of a reset is anywhere in it. Same golden as the credit.
 - `models[]` — today's models, heaviest first: id, display name, ledger
   color (ModelColorMath — same math as the app's palette), tally, cost
   (null = unpriced).

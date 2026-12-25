@@ -11,6 +11,7 @@ In short:
 | The app… | With |
 | --- | --- |
 | calls `api.anthropic.com/api/oauth/usage` | your local Claude Code OAuth **access** token — read-only, re-read every cycle, never stored or logged |
+| asks for your saved resets, only if you turn it on | your access token, **under Claude Code's name**, at most once an hour ([below](#saved-resets-the-one-request-under-another-name)) |
 | fetches API list prices from `raw.githubusercontent.com` | nothing — a plain anonymous GET |
 | reads `status.claude.com` | nothing — an anonymous conditional GET |
 | checks `api.github.com` for this repo's newest release | nothing — an anonymous conditional GET |
@@ -34,8 +35,10 @@ of Anthropic's subscription-auth policy:
 - It consumes zero model capacity and makes no inference calls.
 - It is strictly read-only over my own account's usage state.
 - It has exactly one beneficiary: me, on my own machine.
-- It sends its own honest `User-Agent` (`coding-agent-usage-tracker/<version>`), never
-  impersonating Claude Code or the Claude app.
+- It sends its own honest `User-Agent` (`coding-agent-usage-tracker/<version>`),
+  with one exception you turn on yourself: [saved
+  resets](#saved-resets-the-one-request-under-another-name). The reasoning here
+  does not cover that request.
 
 If this app ever grows a feature that calls a model, it switches to API-key auth
 at that moment.
@@ -185,8 +188,8 @@ notifications. Say no, and everything else works as before; the app doesn't ask
 again by itself.
 
 - **What an alert says.** The agent, your nickname for the account (or the word
-  in its folder's name) where you have several, and the announcement's own
-  sentence.
+  in its folder's name) where you have several, the announcement's own
+  sentence, and the line the panel has under it.
 - **What it never says.** Your email or an account id. Others may see your
   screen.
 - **What is kept.** One file, `alerts.json`, in the app's own Application
@@ -195,6 +198,48 @@ again by itself.
 - **What it costs.** No request, nothing more read from an agent's files, no
   entitlement. A click opens the provider's usage page in your browser. The app
   can't use a reset.
+
+This amends spec §10 (2026-12-25, user-directed).
+
+## Saved resets: the one request under another name
+
+Claude can hold limit resets for you to use later, and one you don't use in time
+is gone. Anthropic gives the list of them only to Claude Code. Asked under this
+app's own name, it answers without the list. So there is a switch, "Show saved
+resets", for each Claude account in Settings → Accounts. It is **off** until you
+turn it on.
+
+**What it does.** Once an hour, right after the account's ordinary request, the
+app sends a second one to the same address (`api.anthropic.com`), with your
+access token, and presents itself as Claude Code. The version it names is the
+highest one that ran in a terminal on this Mac, in that account's folder, in the
+last 7 days; the app knows it from the transcripts it already reads. It never makes one
+up: if there is none, it doesn't ask.
+
+**The risks.**
+
+- Anthropic's rules don't allow a client to present itself as another one.
+  Anthropic could limit or close your account for it. It can't tell this request
+  from Claude Code's own.
+- This code is public. So Anthropic could also block the app's ordinary request,
+  for everyone who uses the app, not only for those who turned this on.
+
+**What is kept.** The kind of each reset, how many are left, when they start and
+end, whether they can be used now, and when that was checked: in
+`saved-resets.json` in the app's own Application Support folder, and in the
+digest. The answer itself is never stored, and the ids in it are dropped as it
+is read. `resets-request.json`, beside it, holds when the app last asked. In
+both files the account is a short code, not its name. The switch is kept in the
+app's settings, with the sign-in's own id as Claude Code's file has it, not a
+short code. While the switch is on, the notice about an announced reset
+(`notices.json`) also says whether the list had one.
+
+**What it never does.** It never uses a reset, and has no code that could. If
+Anthropic refuses, it doesn't ask again for a day. If somebody else signs in to
+the same folder, it is off for them.
+
+**How to stop it.** Turn the switch off. The list is deleted at once; the time of
+the last request stays, so that switching off and on can't ask more often.
 
 This amends spec §10 (2026-12-25, user-directed).
 
