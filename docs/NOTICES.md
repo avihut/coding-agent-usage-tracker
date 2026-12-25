@@ -146,8 +146,10 @@ indicator means, or touching the status poller's cadence.
   TOLD AGAIN ONCE: a row recorded without a sentence (by an app from before
   2026-12-25, say) comes back, dismissed or not, when one arrives, because
   nobody has seen what it says. After that a dismissal holds, also when the
-  sentence is edited. The arrow on the offer's line opens it at any time
-  ([UI.md](UI.md)). An offer known only by its sentence has the end in its id
+  sentence is edited. (An older version that takes over the file for a while
+  drops the sentence, and then it is told once more.) The arrow on the offer's
+  line opens it at any time ([UI.md](UI.md)). An offer known only by its
+  sentence has the end in its id
   (`promotion|<profile>|<start>|<end minute>`), so it can't hide behind one that
   began the same minute; given another end, it is told again.
   IDs: `promotion|<profile>|<start minute>`, so an extended offer isn't

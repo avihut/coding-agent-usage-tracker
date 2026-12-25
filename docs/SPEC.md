@@ -430,7 +430,8 @@ Non-negotiable; flag rather than work around:
   `cachedFeatureFlags` and `cachedFeatureFlagsAt`, where Claude Code caches
   the offers it shows. An offer's entry has a code name that changes, so
   every cached flag is looked through for the SHAPE of an offer (two dates
-  and a label) and everything else is dropped in memory. Kept: a short label,
+  and a label or, since 2026-12-25, two dates and a sentence) and everything
+  else is dropped in memory. Kept: a short label,
   the two dates and, since 2026-12-25, the number that label states ("Up to
   2x" is 2), for the forecast alone. The sentence Claude Code keeps with an
   offer may be kept and shown word for word, as plain text without links, at

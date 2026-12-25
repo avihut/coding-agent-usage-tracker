@@ -32,10 +32,12 @@ extension NoticeDetector {
             let ending = Notice.promotionEndingID(
                 profileID: profileID, startsAt: promotion.startsAt, endsAt: promotion.endsAt)
             current.formUnion([on, ending])
+            // A version from before promotions titles the row with this.
+            let subject = promotion.label ?? promotion.words?.headline
             if ledger.notice(id: on) != nil {
                 changed = ledger.update(id: on) {
                     $0.expiresAt = promotion.endsAt
-                    $0.subject = promotion.label
+                    $0.subject = subject
                     guard let words = promotion.words else { return }
                     // Waved away before its sentence was known (an app from
                     // before 2026-12-25, or a sentence added later): told
@@ -55,7 +57,7 @@ extension NoticeDetector {
                 changed = ledger.record(
                     Notice(
                         id: on, kind: Notice.Kind.promotion.rawValue, occurredAt: promotion.startsAt,
-                        recordedAt: now, subject: promotion.label, profileID: profileID,
+                        recordedAt: now, subject: subject, profileID: profileID,
                         expiresAt: promotion.endsAt, words: promotion.words),
                     now: now) || changed
             }
@@ -64,7 +66,7 @@ extension NoticeDetector {
                     Notice(
                         id: ending, kind: Notice.Kind.promotionEnding.rawValue,
                         occurredAt: endingAt(promotion),
-                        recordedAt: now, subject: promotion.label, profileID: profileID,
+                        recordedAt: now, subject: subject, profileID: profileID,
                         expiresAt: promotion.endsAt),
                     now: now) || changed
             }

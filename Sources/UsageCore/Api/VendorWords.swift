@@ -21,6 +21,9 @@ public struct VendorWords: Codable, Sendable, Equatable {
     static let longestHeadline = 80
     /// Fewer words are a name or a code, not a sentence.
     static let fewestWords = 3
+    /// Accents on one letter. No writing needs more, and a pile of them is
+    /// drawn over the lines above.
+    static let mostAccents = 3
 
     public init(headline: String, text: String?, source: String) {
         self.headline = headline
@@ -35,7 +38,8 @@ public struct VendorWords: Codable, Sendable, Equatable {
             .split(whereSeparator: \.isNewline)
             .map { Self.plain(String($0)) }.filter { !$0.isEmpty }
         guard let first = lines.first,
-              lines.joined(separator: " ").split(separator: " ").count >= Self.fewestWords
+              lines.joined(separator: " ").split(separator: " ")
+                  .count(where: { $0.contains(where: \.isLetter) }) >= Self.fewestWords
         else { return nil }
         let headline = Self.cut(first, to: Self.longestHeadline)
         let more = (headline == first ? Array(lines.dropFirst()) : lines).joined(separator: " ")
@@ -57,18 +61,25 @@ public struct VendorWords: Codable, Sendable, Equatable {
                 interpretedSyntax: .inlineOnlyPreservingWhitespace,
                 failurePolicy: .returnPartiallyParsedIfPossible)))
             .map { String($0.characters) } ?? unmarked
-        var scalars = String.UnicodeScalarView()
-        for scalar in read.unicodeScalars {
-            if scalar.properties.isWhitespace {
-                scalars.append(" ")
-            } else if !isInvisible(scalar) {
-                scalars.append(scalar)
-            }
+        let visible = String(String.UnicodeScalarView(read.unicodeScalars.compactMap {
+            $0.properties.isWhitespace ? " " : isInvisible($0) ? nil : $0
+        }))
+        // Stars whose pair is on another line, or was hidden until now.
+        let unstarred = visible.replacing("**", with: "").replacing("`", with: "")
+        // Last, when nothing can go from between two accents any more.
+        var accents = 0
+        let settled = unstarred.unicodeScalars.filter {
+            accents = isAccent($0) ? accents + 1 : 0
+            return accents <= mostAccents
         }
-        // A mark whose pair is on another line, or was hidden until now.
-        return String(scalars)
-            .replacing("**", with: "").replacing("`", with: "")
-            .split(separator: " ").joined(separator: " ")
+        return String(settled).split(separator: " ").joined(separator: " ")
+    }
+
+    private static func isAccent(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .enclosingMark: true
+        default: false
+        }
     }
 
     private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
@@ -79,8 +90,7 @@ public struct VendorWords: Codable, Sendable, Equatable {
         }
     }
 
-    /// Cut at a word, with "…". Counted in scalars, so a pile of accents on
-    /// one letter counts too.
+    /// Cut at a word, with "…". Counted in scalars, the larger count.
     static func cut(_ text: String, to limit: Int) -> String {
         guard text.unicodeScalars.count > limit else { return text }
         var kept = "", count = 0

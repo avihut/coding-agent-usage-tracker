@@ -46,6 +46,7 @@ private struct PromotionRow: View {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 8, weight: .semibold))
                                 .rotationEffect(.degrees(isOpen ? 90 : 0))
+                                .accessibilityHidden(true)
                         }
                         .foregroundStyle(.secondary)
                         .contentShape(Rectangle())
@@ -53,9 +54,11 @@ private struct PromotionRow: View {
                     .buttonStyle(.plain)
                     .pointerStyle(.link)
                     .help(isOpen ? "Hide the announcement" : "Show the announcement")
+                    // The line is one thing to say, as it is without an arrow.
+                    .accessibilityValue(ends)
                     .accessibilityHint(isOpen ? "Hides the announcement" : "Shows the announcement")
                     Spacer()
-                    Text(ends).font(.caption.monospacedDigit())
+                    Text(ends).font(.caption.monospacedDigit()).accessibilityHidden(true)
                 }
                 if isOpen {
                     VStack(alignment: .leading, spacing: 3) {
@@ -71,6 +74,9 @@ private struct PromotionRow: View {
                     .onTapGesture { onOpen?() }
                     .pointerStyle(onOpen == nil ? .default : .link)
                     .help(onOpen == nil ? "" : "Open")
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(onOpen == nil ? [] : .isLink)
+                    .accessibilityAction { onOpen?() }
                 }
             }
         } else {

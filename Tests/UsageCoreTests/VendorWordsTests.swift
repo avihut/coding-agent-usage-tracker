@@ -47,7 +47,9 @@ struct VendorWordsTests {
         }
     }
 
-    @Test("a name, a code or nothing is no sentence", arguments: ["", " \n ", "snow", "two words", "\u{200B}\n**"])
+    @Test("a name, a code or nothing is no sentence", arguments: [
+        "", " \n ", "snow", "two words", "\u{200B}\n**", "- - - -", "1 2 3 4", "v2 · banner · 7",
+    ])
     func noSentence(raw: String) {
         #expect(words(raw) == nil)
     }
@@ -64,10 +66,55 @@ struct VendorWordsTests {
         let one = try #require(words(line))
         #expect(one.headline.hasSuffix("word…") && one.headline.count <= VendorWords.longestHeadline)
         #expect(one.text == line)
-        // No space to cut at, and accents piled on one letter.
+        // No space to cut at.
         #expect(VendorWords.cut(String(repeating: "x", count: 50), to: 10) == String(repeating: "x", count: 9) + "…")
-        let pile = "one two three " + "e" + String(repeating: "\u{0301}", count: 900)
-        #expect(try #require(words(pile)).headline.unicodeScalars.count <= VendorWords.longestHeadline)
+    }
+
+    @Test("a pile of accents is cut down, real ones stay")
+    func accents() {
+        let pile = String(repeating: "\u{0301}", count: 900)
+        #expect(words("A free re\(pile)set")?.headline == "A free re\u{0301}\u{0301}\u{0301}set")
+        // Nothing that goes from between them starts the count again.
+        for gone in ["\u{200B}", "`", "\\*\\*"] {
+            let hidden = String(repeating: "\u{0301}\u{0301}" + gone, count: 100)
+            let read = words("A free re\(hidden)set")?.headline.unicodeScalars.filter { $0 == "\u{0301}" }
+            #expect((read?.count ?? 0) <= VendorWords.mostAccents, "\(gone)")
+        }
+        // Vietnamese, taken apart, and pointed Hebrew.
+        for real in ["Tie\u{0302}\u{0301}ng Vie\u{0323}\u{0302}t for you", "שַׁבָּת שָׁלוֹם לָךְ"] {
+            #expect(words(real)?.headline == real)
+        }
+    }
+
+    /// What is left is only ever text: nothing that a terminal obeys, and
+    /// nothing that turns into something else when it is decoded once more.
+    @Test("a terminal escape and a doubly written entity are left as plain letters")
+    func inert() throws {
+        // Colour, a hyperlink, the window's title, and the 8-bit forms.
+        let escapes = "\u{1B}[31mRed\u{1B}[0m \u{1B}]8;;https://a.example\u{07}link\u{1B}]8;;\u{07} \u{9B}2Jand \u{9D}0;t\u{9C} more"
+        let read = try #require(words(escapes))
+        #expect(read.headline == "[31mRed[0m ]8;;https://a.examplelink]8;; 2Jand 0;t more")
+        #expect(read.headline.unicodeScalars.allSatisfy { $0.value >= 0x20 && !(0x7F...0x9F).contains($0.value) })
+        // Decoded once, by the Markdown; the letters that result are kept.
+        #expect(words("Use &amp;#x202E; and &amp;lt;b&amp;gt; here")?.headline == "Use &#x202E; and &lt;b&gt; here")
+        #expect(words("&#91;one&#93;(https://a.example) two three")?.headline == "[one](https://a.example) two three")
+        // An image is its caption, and nothing is fetched for it.
+        #expect(words("![A nice picture](https://a.example/p.png) here")?.headline == "A nice picture here")
+    }
+
+    /// Read on the engine's own thread at every landing point, off a small
+    /// stack: a crash here would be a crash at every start.
+    @Test("text made to choke a Markdown reader comes back", arguments: [
+        "*a ", "**a ", "_a ", "[a ", "![a](", "<a ", "`a ", "\\", "&#", "a**b c", "~~a ", "> a ", "[a](b) ", "\u{0301}",
+    ])
+    func hostile(piece: String) {
+        let many = String(repeating: piece, count: 20000)
+        for raw in [many, many + String(repeating: "a* ]) ", count: 20000), "One two three\n" + many] {
+            let read = words(raw)
+            #expect((read.map { ($0.headline + ($0.text ?? "")).unicodeScalars.count } ?? 0) <= VendorWords.longest)
+        }
+        let nested = String(repeating: piece, count: 300) + String(repeating: String(piece.reversed()), count: 300)
+        _ = words(nested)
     }
 
     // MARK: - Recognising the entry
@@ -116,6 +163,23 @@ struct VendorWordsTests {
     ] as [[String: any Sendable]])
     func nothing(changes: [String: any Sendable]) throws {
         #expect(try offers(entry(changes)).isEmpty)
+    }
+
+    /// Nothing in the shape says "offer", and no code reads the text to find
+    /// out. So it is shown as what it is, Anthropic's own words, and without
+    /// anything of ours that could be wrong about it.
+    @Test("a dated notice that is no offer is told as well, with no claim of ours")
+    func notAnOffer() throws {
+        let read = try offers(["from": "2026-12-21T19:00:00Z", "to": "2027-01-04T00:00:00Z",
+                               "notice": "A command has a new name", "enabled": true])
+        #expect(read.count == 1 && read[0].label == nil && read[0].multiplier == nil && !read[0].tellsEnd)
+        var ledger = NoticeLedger()
+        NoticeDetector.apply(promotions: read, now: now, into: &ledger)
+        let card = try #require(cards(ledger, at: now).first)
+        #expect(card.title == "A command has a new name · Claude" && card.detail == Self.source)
+        #expect(card.quiet == true && !card.lightsMenuBarDot)
+        let status = PromotionStatus(read[0], timeZone: .gmt, locale: Locale(identifier: "en_US_POSIX"))
+        #expect(status.caption == "A command has a new name" && status.endsCaption.isEmpty)
     }
 
     // MARK: - The notice
@@ -170,7 +234,7 @@ struct VendorWordsTests {
         NoticeDetector.apply(promotions: [announcement, plainOffer], now: now, into: &ledger)
         #expect(ledger.pending.count == 2)
         NoticeDetector.apply(promotions: [announcement], now: announcement.endsAt.addingTimeInterval(-60), into: &ledger)
-        #expect(ledger.pending.map(\.subject) == [nil])
+        #expect(ledger.pending.map(\.subject) == [words.headline])
         #expect(!ledger.notices.contains { $0.kindValue == .promotionEnding })
         #expect(cards(ledger, at: announcement.endsAt).isEmpty)
     }
@@ -193,6 +257,32 @@ struct VendorWordsTests {
                 now: now, into: &ledger)
             #expect(ledger.pending.isEmpty && ledger.notices.count == 1)
         }
+    }
+
+    /// A version that doesn't know `words` reads past it, and writes the row
+    /// back without it. This one's own file keeps it, or every restart would
+    /// tell a dismissed offer again.
+    @Test("notices.json: kept over a restart, and readable by the version before")
+    func file() throws {
+        struct Before: Decodable {
+            struct Row: Decodable { let id: String, kind: String, subject: String?, dismissedAt: Date? }
+            let version: Int, notices: [Row]
+        }
+        let dir = FileManager.default.temporaryDirectory.appending(path: "words-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var ledger = NoticeLedger(directory: dir)
+        NoticeDetector.apply(promotions: [offer, announcement], now: now, into: &ledger)
+        ledger.dismissAll(at: now)
+        ledger = NoticeLedger(directory: dir)
+        #expect(ledger.notices.map(\.words) == [words, words])
+        let changed = NoticeDetector.apply(promotions: [offer, announcement], now: now, into: &ledger)
+        #expect(!changed && ledger.pending.isEmpty)
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let before = try decoder.decode(Before.self, from: Data(contentsOf: dir.appending(path: "notices.json")))
+        #expect(before.version == 1 && before.notices.allSatisfy { $0.kind == "promotion" && $0.dismissedAt != nil })
+        #expect(Set(before.notices.map(\.subject)) == ["Up to 2x", words.headline])
     }
 
     // MARK: - The digest
