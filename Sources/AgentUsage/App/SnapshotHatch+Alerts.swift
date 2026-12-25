@@ -30,6 +30,7 @@ extension AppDelegate {
             ("one-account", card(on, one)),
             ("unread", card(on, [ResetWatch(name: nil, state: .unread)])),
             ("unshown", card(on, [ResetWatch(name: nil, state: .unshown)])),
+            ("no-list", card(on, [ResetWatch(name: nil, state: .unlisted)])),
             ("signed-out", card(on, [ResetWatch(
                 name: nil, state: .unread,
                 problem: "saved resets haven't been checked since 18:10. The sign-in ran out. Open Claude"

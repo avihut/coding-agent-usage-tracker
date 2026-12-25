@@ -167,6 +167,19 @@ struct ResetRemindersTests {
         ])
     }
 
+    @Test("no list for the account is an answer: said as the panel says it, and no fault")
+    func unlisted() {
+        let watch = { (name: String?) in ResetWatch(name: name, state: .unlisted) }
+        #expect(lines([watch(nil)]) == [
+            "Anthropic gives no list for this account, so you hear of a new reset only when it's announced.",
+        ])
+        #expect(lines([watch("work"), watch("personal"), .init(name: "Client work", state: .on)]).last
+            == "work and personal: Anthropic gives no list for these accounts,"
+            + " so you hear of a new reset only when it's announced.")
+        #expect(ClaudeProvider().savedResets!.words.reason(.notListed).sentence
+            == "Anthropic gives no list for this account.")
+    }
+
     @Test("a nickname stays as it was written; only our own words begin with a capital")
     func nicknames() {
         #expect(lines([
@@ -195,10 +208,18 @@ struct ResetRemindersTests {
         let old = now.addingTimeInterval(-2 * 86400)
         #expect(state(World.status([World.weekly()], checkedAt: old, failingSince: old, now: now)) == .unread)
         #expect(state(nil, isOn: false) == .off)
+        let noList = World.status([], checkedAt: nil, failingSince: old, failure: .notListed, now: now)
+        #expect(state(noList) == .unlisted)
         // Nobody was shown the notice, whatever an earlier sign-in here has.
         let unshown = SavedResetsStatus(state: .off, offBecause: .notShown)
         #expect(state(unshown, isOn: false) == .unshown && state(unshown) == .unshown)
-        #expect(state(SavedResetsStatus(state: .off, offBecause: .turnedOff), isOn: false) == .off)
+        // Off for whoever is signed in, and on for somebody before them.
+        let off = SavedResetsStatus(state: .off, offBecause: .turnedOff)
+        #expect(state(off, isOn: false) == .off && state(off) == .off)
+        #expect(lines([ResetWatch(name: nil, isOn: true, list: off, now: now)]) == [
+            "Only announced resets: saved resets are off for whoever is signed in now."
+                + " Reminders already set for an earlier sign-in still come.",
+        ])
     }
 
     @Test("before the notice was seen the card promises only what is announced")

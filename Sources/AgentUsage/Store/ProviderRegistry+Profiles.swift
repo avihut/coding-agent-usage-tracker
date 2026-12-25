@@ -93,16 +93,21 @@ extension ProviderRegistry {
         edit(id) { $0.enabled = enabled }
     }
 
-    /// For the sign-in the folder holds NOW, wherever else it is signed in;
-    /// without one there is nobody to turn it on or off for: false.
+    /// For the sign-in the folder holds NOW, wherever else it is signed in. The
+    /// settings may still show who was there a moment ago: then "off" is for
+    /// both, and "on" for nobody. False when nothing was turned on or off.
     func setSavedResets(id: String, on: Bool) -> Bool {
-        guard !isDemo, let record = record(for: id),
-              let signIn = provider(for: record).accountIdentity?.currentIdentity()?.key
-        else { return false }
-        let switches = SavedResetsSwitch(.standard), owner = SavedResetsLedger.owner(of: signIn)
-        if on { switches.turnOn(owner) } else { switches.turnOff(owner) }
-        savedResetsChanged()
-        return true
+        guard !isDemo, let record = record(for: id) else { return false }
+        let switches = SavedResetsSwitch(.standard), store = store(for: id)
+        let signIn = (provider(for: record).accountIdentity?.currentIdentity()?.key).map(SavedResetsLedger.owner)
+        defer { savedResetsChanged() }
+        if on {
+            let shown = (store?.accountPresence?.current?.key).map(SavedResetsLedger.owner)
+            guard let signIn, signIn == shown else { return false }
+            return switches.turnOn(signIn)
+        }
+        let owners = Set([signIn, store?.savedResets?.owner].compactMap(\.self))
+        return !owners.isEmpty && owners.map { switches.turnOff($0) }.allSatisfy(\.self)
     }
 
     /// Earlier sign-ins of the folder that are still on: their reminders come
@@ -125,7 +130,8 @@ extension ProviderRegistry {
         tell([.noticesShown(ids: ids)])
     }
 
-    /// "OK": whoever clicked it had it in front of them.
+    /// "OK", which the panel offers once the notice was shown. Said again, in
+    /// case the first word got lost: it can't be dismissed before.
     func acknowledge(_ notice: SavedResetsNotice) {
         tell([.noticesShown(ids: notice.accounts.map(\.id))]
             + notice.accounts.map { .dismissNotice(id: $0.id) })
@@ -138,7 +144,7 @@ extension ProviderRegistry {
         savedResetsChanged()
     }
 
-    /// One after the other: a notice can't be dismissed before it was shown.
+    /// One after the other.
     private func tell(_ commands: [ControlCommand]) {
         switch role {
         case .hosting(let host):

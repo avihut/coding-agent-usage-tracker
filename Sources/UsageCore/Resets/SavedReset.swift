@@ -151,7 +151,8 @@ public struct SavedResetsWords: Sendable {
     public let reason: @Sendable (SavedResetsFailure) -> (sentence: String, short: String)
 
     public init(
-        consent: String, onTitle: String, onText: String, alertTitle: String, alertText: String, withoutIt: String, privacyLine: String, lookYourself: String,
+        consent: String, onTitle: String, onText: String, alertTitle: String, alertText: String,
+        withoutIt: String, privacyLine: String, lookYourself: String,
         name: @escaping @Sendable (SavedReset.Kind, String?) -> String,
         effect: @escaping @Sendable (SavedReset.Kind, String?) -> String?,
         reason: @escaping @Sendable (SavedResetsFailure) -> (sentence: String, short: String)

@@ -169,6 +169,12 @@ struct SavedResetsCommandTests {
         #expect(try !rig.command.question([], digest: nil, audience: person).isOnAlready)
     }
 
+    @Test("only a yes is one, with or without a space after it")
+    func yes() {
+        for answer in ["y", "Y", "yes", " YES ", "y\r"] { #expect(SavedResetsCommand.isYes(answer), "\(answer)") }
+        for answer in ["", "n", "yess", "y n", "ok", nil] as [String?] { #expect(!SavedResetsCommand.isYes(answer)) }
+    }
+
     // MARK: - Who reads it
 
     @Test("a person: three terminals, in front, with no agent or CI about")

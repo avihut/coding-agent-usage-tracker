@@ -40,7 +40,7 @@ extension ProviderRegistry {
 
     private func unshownNotice(in card: NoticesCard?, for profile: Profile) -> UnshownNotice? {
         guard let words = provider(for: profile).savedResets?.words else { return nil }
-        return card?.unshownOwner(of: profile.key).map { UnshownNotice(owner: $0, words: words) }
+        return card?.unshown(of: profile.key, words: words)
     }
 
     /// From the digest the notices are read from: an account's own store takes

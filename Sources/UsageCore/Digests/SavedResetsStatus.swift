@@ -164,7 +164,8 @@ public struct SavedResetsProblem: Codable, Sendable, Equatable {
     public let cause: String
     /// The first failure since the last clear answer.
     public let since: Date
-    /// Present while a refusal keeps the app from asking.
+    /// Present while the app waits for a day: refused, no list, or twice in a
+    /// row an answer it can't read.
     public let nextTryAt: Date?
     /// "can't check since Thu 14:10", or "no list" where the vendor gives none.
     public let caption: String

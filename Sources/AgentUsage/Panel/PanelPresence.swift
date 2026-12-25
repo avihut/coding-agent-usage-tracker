@@ -9,12 +9,14 @@ import UsageCore
 final class PanelPresence {
     private(set) var isOpen = false
     @ObservationIgnored private weak var window: NSWindow?
-    @ObservationIgnored private var showing = NoticeShowing()
+    @ObservationIgnored private var clickedAt: Date?
+    /// One for each notice: another one has its own two seconds.
+    @ObservationIgnored private var showings: [String: NoticeShowing] = [:]
 
     func opened(in window: NSWindow?, byClick: Bool) {
         self.window = window
-        showing = NoticeShowing()
-        if byClick { showing.noteHand(at: Date()) }
+        clickedAt = byClick ? Date() : nil
+        showings = [:]
         isOpen = true
     }
 
@@ -25,8 +27,10 @@ final class PanelPresence {
 
     /// Asked every `NoticeShowing.step` while the notice is there. `isWhole`:
     /// none of it is cut off or covered.
-    func hasShown(isWhole: Bool) -> Bool {
-        let isVisible = isOpen && window.map { $0.isVisible && $0.occlusionState.contains(.visible) } ?? false
-        return showing.look(isWhole: isWhole && isVisible, pointer: NSEvent.mouseLocation, at: Date())
+    func hasShown(_ notice: String, isWhole: Bool) -> Bool {
+        let isVisible = isOpen
+            && window.map { $0.isVisible && $0.occlusionState.contains(.visible) } ?? false
+        return showings[notice, default: NoticeShowing(handAt: clickedAt)]
+            .look(isWhole: isWhole && isVisible, pointer: NSEvent.mouseLocation, at: Date())
     }
 }

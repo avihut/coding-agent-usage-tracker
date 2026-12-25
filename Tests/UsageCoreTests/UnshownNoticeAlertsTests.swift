@@ -19,7 +19,7 @@ struct UnshownNoticeAlertsTests {
             key: key, providerID: provider, agentName: "Claude Code", serviceName: "Claude", name: name,
             announced: knowsNotices ? [] : nil,
             saved: SavedResetsStatus(state: .off, offBecause: owner == nil ? .turnedOff : .notShown),
-            unshown: owner.map { UnshownNotice(owner: $0, words: ResetWorld.words) })
+            unshown: owner.map { UnshownNotice(owner: $0, name: name, words: ResetWorld.words) })
     }
 
     @Test("what it says, and that a click leads to the account, not to the usage page")
@@ -105,9 +105,10 @@ struct UnshownNoticeAlertsTests {
                     seenAt: seen ? morning : nil, recordedAt: morning, profileID: "default", owner: "a")],
                 serviceName: "Claude", now: morning)
         }
-        #expect(card(seen: false).unshownOwner(of: "default") == "a")
-        #expect(card(seen: true).unshownOwner(of: "default") == nil)
-        #expect(card(seen: false).unshownOwner(of: "other") == nil)
+        let words = ResetWorld.words
+        #expect(card(seen: false).unshown(of: "default", words: words) == UnshownNotice(owner: "a", name: nil, words: words))
+        #expect(card(seen: true).unshown(of: "default", words: words) == nil)
+        #expect(card(seen: false).unshown(of: "other", words: words) == nil)
     }
 
     @Test("a memory from before this: read, and nothing in it is told again")

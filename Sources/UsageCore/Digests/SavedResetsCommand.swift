@@ -125,8 +125,7 @@ public struct SavedResetsCommand {
         guard !here.isEmpty || !earlier.isEmpty else { throw Self.noSignIn(chosen) }
 
         let owners = Set(here.compactMap(\.owner) + earlier)
-        for owner in owners { switches.turnOff(owner, now: now) }
-        guard isSaved(owners.allSatisfy { switches.standing(of: $0) == .turnedOff }) else { throw Self.notSaved }
+        guard owners.map({ switches.turnOff($0, now: now) }).allSatisfy(\.self) else { throw Self.notSaved }
 
         let isOne = here.count == 1, names = here.isEmpty ? chosen.map(\.name) : here.map(\.name)
         let wasAsked = chosen.contains { account in
@@ -177,10 +176,18 @@ public struct SavedResetsCommand {
         guard accounts().contains(where: { $0.key == question.accountKey && $0.owner == question.owner }) else {
             throw Refusal(message: "somebody else signed in meanwhile; nothing was changed", code: 26)
         }
-        switches.turnOn(question.owner, now: now)
-        guard isSaved(switches.standing(of: question.owner).isOn) else { throw Self.notSaved }
+        guard switches.turnOn(question.owner, now: now) else { throw Self.notSaved }
         return "Saved resets are on for \(question.name)."
     }
+
+    /// What was typed; nil at the end of the input.
+    public static func isYes(_ answer: String?) -> Bool {
+        ["y", "yes"].contains(answer?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    /// An engine is there, and says nothing of it: a busy one, an older one, or
+    /// one that doesn't meter the account.
+    public static let notTakenUp = "The running engine hasn't taken it up yet."
 
     /// "Next check 20:44.", as soon as an engine says so for this account.
     public static func nextCheck(_ question: Question, digest: LiveState?, now: Date) -> String? {
@@ -191,10 +198,5 @@ public struct SavedResetsCommand {
         return line.prefix(1).uppercased() + line.dropFirst() + (line.hasSuffix("…") ? "" : ".")
     }
 
-    // MARK: -
-
     private static let notSaved = Refusal(message: "the setting couldn't be saved", code: 29)
-
-    /// Read back, and on its way to the disk before this process ends.
-    private func isSaved(_ isRead: Bool) -> Bool { defaults.synchronize() && isRead }
 }

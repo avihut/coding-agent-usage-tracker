@@ -3,7 +3,7 @@ import UsageCore
 
 /// The notice that saved resets are on (spec §10), first in the panel and
 /// never shortened: until it was shown whole, nothing is asked for. "Shown" is
-/// `PanelPresence`'s to say; a click on one of its buttons says it too.
+/// `PanelPresence`'s to say, and "OK" waits for that; "Turn Off" never waits.
 struct SavedResetsNoticeView: View {
     let notice: SavedResetsNotice
     var style: HarnessStyle = .bundled
@@ -17,6 +17,9 @@ struct SavedResetsNoticeView: View {
     var onOK: (SavedResetsNotice) -> Void = { _ in }
 
     @State private var isWhole = false
+    @State private var wasShown = false
+    /// Always in a picture, where nobody has to have read it.
+    private var canBeOK: Bool { wasShown || notice.unshown.isEmpty || presence == nil }
 
     /// What the watch below goes by; another value starts it anew.
     private struct Watch: Equatable {
@@ -62,7 +65,7 @@ struct SavedResetsNoticeView: View {
         if notice.accounts.count == 1 {
             HStack(spacing: 6) {
                 Button("Turn Off") { onTurnOff(notice.accounts.map(\.owner)) }
-                Button("OK") { onOK(notice) }
+                Button("OK") { onOK(notice) }.disabled(!canBeOK)
                 Spacer(minLength: 0)
             }
             .controlSize(.small)
@@ -77,7 +80,7 @@ struct SavedResetsNoticeView: View {
                             .accessibilityLabel("Turn off saved resets for \(name)")
                     }
                 }
-                Button("OK") { onOK(notice) }
+                Button("OK") { onOK(notice) }.disabled(!canBeOK)
             }
             .controlSize(.small)
         }
@@ -87,7 +90,9 @@ struct SavedResetsNoticeView: View {
         guard let presence, presence.isOpen, !notice.unshown.isEmpty else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(NoticeShowing.step))
-            guard !Task.isCancelled, presence.hasShown(isWhole: isWhole && !isCovered) else { continue }
+            guard !Task.isCancelled, presence.hasShown(notice.id, isWhole: isWhole && !isCovered)
+            else { continue }
+            wasShown = true
             onShown(notice.unshown)
             // Whoever hosts answers with the next digest, or not at all.
             try? await Task.sleep(for: .seconds(5))

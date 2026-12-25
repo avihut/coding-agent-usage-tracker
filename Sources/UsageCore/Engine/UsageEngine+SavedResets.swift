@@ -14,9 +14,10 @@ extension UsageEngine {
         noteSavedResetsAreOn(now: now)
         let look = SavedResetsLook(owner: savedResetsSignIn, standing: savedResetsStanding)
         guard look != savedResetsKnown else { return }
-        let isFirst = savedResetsKnown == nil
+        let before = savedResetsKnown
         savedResetsKnown = look
-        guard !isFirst else { return }
+        guard let before else { return }
+        if look.standing?.isOn != true || look.owner != before.owner { savedResetsRequest?.cancel() }
         if look.standing?.isOn == true { startWaitingForSavedResets(now: now) }
         noteSavedResets(now: Date())
         publishNow()
@@ -111,9 +112,14 @@ extension UsageEngine {
                 guard !isShutDown, savedResetsOwner == owner, isTheirs(), ledger.begin(owner, at: now)
                 else { return }
                 countRequest(at: now)
-                let outcome = await service.savedResets(from: source, version: version, isTheirs: isTheirs)
+                let request = Task { [service] in
+                    await service.savedResets(from: source, version: version, isTheirs: isTheirs)
+                }
+                savedResetsRequest = request
+                let outcome = await request.value
+                savedResetsRequest = nil
                 ledger.finish(owner)
-                // Not sent, or another host may hold the files now.
+                // Not sent, taken back, or another host may hold the files now.
                 guard let outcome, !isShutDown else { return }
                 // Turned off meanwhile, or somebody else signed in: nothing of
                 // the answer is kept.

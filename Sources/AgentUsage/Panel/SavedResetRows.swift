@@ -7,8 +7,9 @@ import UsageCore
 /// the first answer a blank would say "none" too, and so it would while the
 /// notice above still has to be read.
 ///
-/// "Can't check", unless the vendor gives this account no list, is said in the warning colour and names what a person can do,
-/// because the reset they may have ends whether or not the app can see it.
+/// "Can't check" is said in the warning colour and names what a person can do,
+/// because the reset they may have ends whether or not the app can see it. That
+/// the vendor gives this account no list is an answer, and said in grey.
 struct SavedResetRows: View {
     let status: SavedResetsStatus?
     /// "Look on Claude's usage page"

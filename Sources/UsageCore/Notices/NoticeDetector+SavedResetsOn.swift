@@ -20,10 +20,11 @@ extension NoticeDetector {
         savedResetsOf signIn: String?, standing: SavedResetsSwitch.Standing?, now: Date,
         into ledger: inout NoticeLedger, profileID: String = StorageScope.defaultProfileID
     ) -> Bool {
-        // One nobody was shown is about somebody who isn't here any more.
+        // Somebody who isn't here any more: a face would show it under the name
+        // of who is. One that was shown stays while nobody is signed in.
         var changed = ledger.remove {
             $0.isAboutSavedResetsOn && $0.profileIDOrDefault == profileID && $0.owner != signIn
-                && $0.seenAt == nil
+                && ($0.seenAt == nil || signIn != nil)
         }
         guard let signIn, let standing else { return changed }
         let id = Notice.savedResetsOnID(owner: signIn)
@@ -47,10 +48,10 @@ extension NoticeDetector {
     /// Turned off, or in a folder that isn't metered any more.
     @discardableResult
     static func forgetSavedResetsOn(
-        in ledger: inout NoticeLedger, where isGone: (_ profileID: String, _ owner: String) -> Bool
+        in ledger: inout NoticeLedger, where isGone: (_ notice: Notice, _ owner: String) -> Bool
     ) -> Bool {
-        ledger.remove {
-            $0.isAboutSavedResetsOn && ($0.owner.map { [id = $0.profileIDOrDefault] in isGone(id, $0) } ?? true)
+        ledger.remove { notice in
+            notice.isAboutSavedResetsOn && (notice.owner.map { isGone(notice, $0) } ?? true)
         }
     }
 }

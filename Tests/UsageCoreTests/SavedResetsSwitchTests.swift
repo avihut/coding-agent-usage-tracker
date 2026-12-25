@@ -163,16 +163,68 @@ struct SavedResetsSwitchTests {
         #expect(rig.resetsAsked == 1 && rig.status?.stateValue == .known)
     }
 
-    @Test("turned off by another process as the token is read: nothing is sent")
+    @Test("turned off by another process at the last moment, also as the token is read: nothing is sent")
     func offBeforeSending() async throws {
-        let rig = try Rig()
-        defer { rig.teardown() }
-        try await rig.start(allowed: Rig.signIn, beforeScan: { _ in rig.switches.turnOff(a) })
-        rig.allow(Rig.signIn)
-        // The last look before asking is the host's; this is after it.
-        rig.engine.willAskForSavedResets = { [weak rig] in rig?.switches.turnOff(self.a) }
-        await rig.follow()
-        #expect(rig.resetsAsked == 0)
+        for asTheTokenIsRead in [false, true] {
+            let rig = try Rig()
+            defer { rig.teardown() }
+            try await rig.start(allowed: Rig.signIn, beforeScan: { _ in rig.switches.turnOff(a) })
+            rig.allow(Rig.signIn)
+            let turnOff: @Sendable () -> Void = { [switches = rig.switches, a] in switches.turnOff(a) }
+            if asTheTokenIsRead {
+                rig.onToken.value = turnOff
+            } else {
+                // The last look before asking is the host's; this is after it.
+                rig.engine.willAskForSavedResets = turnOff
+            }
+            await rig.follow()
+            #expect(rig.resetsAsked == 0 && rig.switches.standing(of: a) == .turnedOff)
+        }
+    }
+
+    @Test("the Mac's clock put forward in the ten minutes doesn't end them; a click does")
+    func clockPutForward() {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "reading-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ledger = SavedResetsLedger(directory: folder, now: now)
+        var seconds: TimeInterval = 1000
+        ledger.steady = { seconds }
+        let from = now + wait
+        ledger.noteReading(a, until: from, at: now)
+        #expect(!ledger.mayAsk(a, from: from, at: from - 1) && ledger.soonest(a, from: from, at: now) == from)
+        seconds += 60
+        #expect(!ledger.mayAsk(a, from: from, at: from + 86400))
+        #expect(ledger.soonest(a, from: from, at: from + 86400) == from + 86400 + wait - 60)
+        // Said again, as at every look: the same wait.
+        ledger.noteReading(a, until: from, at: now + 60)
+        #expect(ledger.mayAsk(a, from: now + 60, at: now + 60) && ledger.mayAsk(b, from: from, at: from))
+        seconds += wait - 60
+        #expect(ledger.mayAsk(a, from: from, at: from))
+    }
+
+    @Test("a clock that falls back and is put right again: still ten minutes")
+    func clockThereAndBack() {
+        stored { _, switches in
+            let folder = FileManager.default.temporaryDirectory.appending(path: "reading-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let ledger = SavedResetsLedger(directory: folder, now: now)
+            var seconds: TimeInterval = 0
+            ledger.steady = { seconds }
+            /// What the host does at every look.
+            @MainActor func look(at date: Date) {
+                if let from = switches.followClock(a, at: date) { ledger.noteReading(a, until: from, at: date) }
+            }
+            #expect(switches.noteShown(a, at: now))
+            look(at: now)
+            seconds = 60
+            look(at: now - 86400)
+            seconds = 180
+            look(at: now + 180)
+            let from = switches.standing(of: a).from
+            #expect(!ledger.mayAsk(a, from: from, at: now + 180) && !ledger.mayAsk(a, from: from, at: now + wait - 2))
+            seconds = wait
+            #expect(ledger.mayAsk(a, from: from, at: now + wait))
+        }
     }
 
     @Test("somebody else signs in: their own notice first, and the first one's answers stay")

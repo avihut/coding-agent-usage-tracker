@@ -53,18 +53,26 @@ public struct SavedResetsSwitch: @unchecked Sendable {
     // MARK: - A person's own click or command
 
     /// They read the risk beside it, so there is no wait. The date first: a
-    /// crash in between leaves it off.
-    public func turnOn(_ owner: String, now: Date = Date()) {
+    /// crash in between leaves it off. False when it couldn't be saved.
+    @discardableResult
+    public func turnOn(_ owner: String, now: Date = Date()) -> Bool {
         defaults.set(now, forKey: Self.fromKey + owner)
         defaults.removeObject(forKey: Self.offKey + owner)
         forgetByHand(owner)
+        return isSaved && standing(of: owner).isOn
     }
 
-    /// "Off" first: a crash in between leaves it off.
-    public func turnOff(_ owner: String, now: Date = Date()) {
+    /// "Off" first: a crash in between leaves it off. False when it couldn't
+    /// be saved.
+    @discardableResult
+    public func turnOff(_ owner: String, now: Date = Date()) -> Bool {
         defaults.set(now, forKey: Self.offKey + owner)
         forget(owner)
+        return isSaved && standing(of: owner) == .turnedOff
     }
+
+    /// Out of this process, so that whoever is told next reads the new value.
+    private var isSaved: Bool { defaults.synchronize() }
 
     /// The account's data is deleted. "Off" stays: whoever signs in again
     /// hasn't changed their mind.
@@ -85,11 +93,14 @@ public struct SavedResetsSwitch: @unchecked Sendable {
     }
 
     /// Shown while the clock was ahead: the wait never lasts longer than it
-    /// does from now.
-    func followClock(_ owner: String, at now: Date) {
-        if let from = standing(of: owner).from, from > now + Self.wait {
-            defaults.set(now + Self.wait, forKey: Self.fromKey + owner)
-        }
+    /// does from now. The end of a wait that is still on.
+    @discardableResult
+    func followClock(_ owner: String, at now: Date) -> Date? {
+        guard let from = standing(of: owner).from, from > now else { return nil }
+        let latest = now + Self.wait
+        guard from > latest else { return from }
+        defaults.set(latest, forKey: Self.fromKey + owner)
+        return latest
     }
 
     // MARK: - Turned on before these keys

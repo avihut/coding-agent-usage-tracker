@@ -126,15 +126,17 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
 public enum NoticePhrasing {
     public static func card(
         pending notices: [Notice], serviceName: String, accountLabels: [String: String] = [:],
-        privateNames: [String: String] = [:], savedResets: SavedResetsWords? = nil, now: Date,
+        privateNames: [String: String] = [:], folderNames: [String: String] = [:],
+        savedResets: SavedResetsWords? = nil, now: Date,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> NoticesCard {
         let items = notices.filter { !$0.hasExpired(at: now) }.map {
-            card(
+            let account = $0.profileIDOrDefault
+            // Named like its alert, which never shows an email.
+            let name = $0.isSavedReset || $0.isAboutSavedResetsOn ? privateNames[account] : accountLabels[account]
+            return card(
                 $0, serviceName: serviceName,
-                // Named like its alert, which never shows an email.
-                accountLabel: ($0.isSavedReset || $0.isAboutSavedResetsOn
-                    ? privateNames : accountLabels)[$0.profileIDOrDefault],
+                accountLabel: name ?? ($0.isAboutSavedResetsOn ? folderNames[account] : nil),
                 savedResets: savedResets, now: now, calendar: calendar, locale: locale)
         }
         return NoticesCard(

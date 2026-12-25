@@ -138,10 +138,13 @@ public struct NoticeLedger: Sendable {
         return true
     }
 
+    /// Not the notice about saved resets, shown or not: it asks for an answer
+    /// of its own, and goes with its own OK or with "off".
     @discardableResult
     public mutating func dismissAll(at now: Date = Date()) -> Bool {
         var changed = false
-        for index in notices.indices where notices[index].isPending && notices[index].isDismissable {
+        for index in notices.indices
+        where notices[index].isPending && notices[index].isDismissable && !notices[index].isAboutSavedResetsOn {
             notices[index].dismissedAt = now
             if notices[index].seenAt == nil { notices[index].seenAt = now }
             changed = true

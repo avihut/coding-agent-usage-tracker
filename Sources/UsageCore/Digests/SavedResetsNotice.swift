@@ -24,18 +24,35 @@ public struct SavedResetsNotice: Sendable, Equatable, Identifiable {
     public let unshown: [String]
 
     public var id: String { accounts.map(\.id).joined(separator: " ") }
+
+    /// For a window that can't grow: every part has the whole text and few
+    /// enough accounts to fit the smallest screen there is. One that never fits
+    /// could never be shown, and nothing would ever be asked.
+    public func parts(of most: Int = 6) -> [SavedResetsNotice] {
+        guard accounts.count > most else { return [self] }
+        return stride(from: 0, to: accounts.count, by: most).map { start in
+            let some = Array(accounts[start..<min(start + most, accounts.count)])
+            return SavedResetsNotice(
+                title: title, text: text, accounts: some,
+                unshown: unshown.filter { id in some.contains { $0.id == id } })
+        }
+    }
 }
 
 extension NoticesCard {
     /// One for each text: that is, for each provider that has such a request.
-    public var savedResetsNotices: [SavedResetsNotice] {
+    /// `profiles` is the order every face lists the accounts in (`ProfileKey`).
+    public func savedResetsNotices(inOrderOf profiles: [String]) -> [SavedResetsNotice] {
+        let place = { (card: NoticeCard) in
+            card.profile.flatMap { profiles.firstIndex(of: $0) } ?? profiles.count
+        }
         let mine = items.filter { $0.isAboutSavedResetsOn && $0.owner != nil && $0.detail != nil }
         let texts = mine.reduce(into: [NoticeCard]()) { all, item in
             if !all.contains(where: { $0.title == item.title && $0.detail == item.detail }) { all.append(item) }
         }
         return texts.map { first in
             let same = mine.filter { $0.title == first.title && $0.detail == first.detail }
-                .sorted { ($0.occurredAt, $0.id) < ($1.occurredAt, $1.id) }
+                .sorted { (place($0), $0.occurredAt, $0.id) < (place($1), $1.occurredAt, $1.id) }
             return SavedResetsNotice(
                 title: first.title, text: first.detail ?? "",
                 accounts: same.map {
@@ -56,7 +73,7 @@ public struct NoticeShowing: Sendable {
     public static let atLeast: TimeInterval = 2
     /// How long after the last sign of a hand somebody is still there.
     public static let presence: TimeInterval = 60
-    /// How often a face looks. A longer gap is a Mac that slept.
+    /// How often a face looks. A gap longer than `atLeast` is a Mac that slept.
     public static let step: TimeInterval = 0.5
 
     private var wholeSince: Date?
@@ -64,10 +81,8 @@ public struct NoticeShowing: Sendable {
     private var handAt: Date?
     private var pointer: CGPoint?
 
-    public init() {}
-
-    /// A person's click opened the window.
-    public mutating func noteHand(at now: Date) { handAt = now }
+    /// `handAt`: a person's click opened the window.
+    public init(handAt: Date? = nil) { self.handAt = handAt }
 
     /// `pointer` is where the mouse is now, wherever that is.
     public mutating func look(isWhole: Bool, pointer now: CGPoint, at date: Date) -> Bool {

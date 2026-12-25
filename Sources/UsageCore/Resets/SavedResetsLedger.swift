@@ -12,7 +12,8 @@ import Foundation
 public final class SavedResetsLedger {
     /// Never two requests for a sign-in closer than this.
     static let spacing: TimeInterval = 3600
-    /// How long a refusal keeps it quiet, at the least.
+    /// How long a refusal keeps it quiet, at the least. No list for the account
+    /// and an answer that can't be read twice in a row, too.
     nonisolated static let pause: TimeInterval = 86400
     /// Failing for this long without a break, asking is stuck.
     static let stuckAfter: TimeInterval = 2 * 3600
@@ -58,6 +59,12 @@ public final class SavedResetsLedger {
     private var failing: [String: (since: Date, last: Date)] = [:]
     /// Whose request is out right now.
     private(set) var asking: Set<String> = []
+    /// The time to read the notice, by a clock that nobody can set: the Mac's
+    /// own can be put right in the middle of it. Not stored.
+    private var reading: [String: (from: Date, until: TimeInterval)] = [:]
+    /// That clock, in seconds. It runs on while the Mac sleeps.
+    var steady: () -> TimeInterval = { (ContinuousClock.now - SavedResetsLedger.launch) / .seconds(1) }
+    nonisolated private static let launch = ContinuousClock.now
 
     init(directory: URL, now: Date = Date()) {
         timesURL = directory.appending(path: "resets-request.json")
@@ -79,6 +86,21 @@ public final class SavedResetsLedger {
 
     // MARK: - Asking
 
+    /// The switch says that this sign-in's wait ends at `from`. A date that
+    /// moved with the Mac's clock is still the same wait.
+    func noteReading(_ owner: String, until from: Date, at now: Date) {
+        if reading[owner] == nil { reading[owner] = (from, steady() + from.timeIntervalSince(now)) }
+        reading[owner]?.from = from
+    }
+
+    /// `from`, or later if the Mac's clock was put forward since. Another date
+    /// is a person's own click, and then there is no wait.
+    private func readingEnds(_ owner: String, from: Date?, at now: Date) -> Date? {
+        guard let from, let wait = reading[owner], wait.from == from else { return from }
+        let left = wait.until - steady()
+        return left > 1 && now + left > from + 1 ? now + left : from
+    }
+
     /// `from` is the switch's own date (`SavedResetsSwitch.Standing`).
     func mayAsk(_ owner: String, from: Date?, at now: Date) -> Bool {
         followClock(owner, at: now)
@@ -93,7 +115,7 @@ public final class SavedResetsLedger {
         let known = times[owner]
         let ahead = max(0, known?.askedAt.timeIntervalSince(now) ?? 0)
         return [
-            from, heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
+            readingEnds(owner, from: from, at: now), heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
             known?.pausedUntil.map { $0 - ahead },
         ].compactMap(\.self).max()
     }

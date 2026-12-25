@@ -52,7 +52,7 @@ extension UsageEngine {
         return savedResetsSoonest(owner, at: now) ?? now
     }
 
-    /// It may be asked for from now on, or from when the notice was read.
+    /// It may be asked for from now on, or from ten minutes after the notice.
     func startWaitingForSavedResets(now: Date) {
         // Whoever signed in a moment ago is the one the switch is on for.
         observeAccountIdentity(now: now)

@@ -3,7 +3,7 @@ import Testing
 
 @testable import UsageCore
 
-/// The opt-in request through a real engine: when it goes out, when it
+/// The request through a real engine: when it goes out, when it
 /// doesn't, and that nothing of it reaches the limits. The network is a
 /// stand-in, the accounts and answers are invented.
 @MainActor
@@ -21,6 +21,8 @@ struct SavedResetsEngineTests {
         let answer = Box<(Int, Data)>((200, SavedResetsRequestTests.answer([])))
         let delay = Box<TimeInterval>(0)
         let ordinary = Box<Int>(200)
+        /// Runs as the token is read.
+        let onToken = Box<(@Sendable () -> Void)?>(nil)
         /// The engine's clock; nil is the real one.
         let now = Box<Date?>(nil)
         private(set) var engine: UsageEngine!
@@ -80,7 +82,7 @@ struct SavedResetsEngineTests {
             if let allowed { switches.turnOn(SavedResetsLedger.owner(of: allowed)) }
             let provider = ClaudeProvider(
                 home: home,
-                credentials: CredentialChain(sources: [StubCredentialSource(result: .success(token))]),
+                credentials: CredentialChain(sources: [WatchedCredentialSource(token: token, onToken: onToken)]),
                 client: stubbedClient())
             services = ProviderServices(
                 provider: provider, bundleID: "com.test.resets", roots: roots, pollsStatus: false)
@@ -123,6 +125,17 @@ struct SavedResetsEngineTests {
             ((try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? [])
                 .map { root.appending(path: $0) }
                 .filter { !$0.hasDirectoryPath && !$0.path.contains("/home/") }
+        }
+    }
+
+    private struct WatchedCredentialSource: CredentialSource {
+        let name = "stub"
+        let token: String
+        let onToken: Box<(@Sendable () -> Void)?>
+
+        func readCredential() throws -> Credential {
+            onToken.value?()
+            return Credential(accessToken: token, sourceName: name)
         }
     }
 
@@ -244,6 +257,23 @@ struct SavedResetsEngineTests {
         try rig.signIn("b@example.com")
         await asking.value
         #expect(rig.services.savedResets.answers.isEmpty)
+        #expect(rig.services.savedResets.times.values.allSatisfy { $0.pausedUntil == nil })
+    }
+
+    @Test("the same with a refusal: it is a refusal whoever is signed in by then")
+    func refusedMeanwhile() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (429, Data())
+        rig.delay.value = 0.4
+        try await rig.start(allowed: nil)
+        rig.allow(Rig.signIn)
+        let asking = Task { await rig.follow() }
+        while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try rig.signIn("b@example.com")
+        await asking.value
+        #expect(rig.services.savedResets.answers.isEmpty)
+        #expect(rig.services.savedResets.times.values.first?.pausedUntil != nil)
     }
 
     @Test("whose token it is, is read after the token; a switch turned off unheard is read before")
@@ -262,23 +292,26 @@ struct SavedResetsEngineTests {
         #expect(rig.resetsAsked == 0 && rig.status?.stateValue == .off)
     }
 
-    @Test("turned off while the request is out: no answer is kept, a refusal still counts")
+    @Test("turned off while the request is out: it's taken back, nothing is kept, and the hour still counts")
     func offMeanwhile() async throws {
-        for (status, waits) in [(200, false), (429, true)] {
-            let rig = try Rig()
-            defer { rig.teardown() }
-            rig.answer.value = (status, SavedResetsRequestTests.answer(one))
-            rig.delay.value = 0.4
-            try await rig.start(allowed: nil)
-            rig.allow(Rig.signIn)
-            let asking = Task { await rig.follow() }
-            while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
-            rig.allow(nil)
-            await asking.value
-            let ledger = rig.services.savedResets
-            #expect(ledger.answers.isEmpty)
-            #expect((ledger.times.values.first?.pausedUntil != nil) == waits)
-        }
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        rig.delay.value = 5
+        try await rig.start(allowed: nil)
+        rig.allow(Rig.signIn)
+        let asking = Task { await rig.follow() }
+        while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        let begun = ContinuousClock.now
+        rig.allow(nil)
+        // On again before the first one is over: that isn't a failure.
+        rig.allow(Rig.signIn)
+        await asking.value
+        #expect(ContinuousClock.now - begun < .seconds(3))
+        let ledger = rig.services.savedResets
+        #expect(ledger.answers.isEmpty && ledger.times.count == 1 && rig.status?.stateValue == .waiting)
+        await rig.follow()
+        #expect(rig.resetsAsked == 1)
     }
 
     @Test("what the list holds is a notice, moved on by the clock; the switch takes it away")

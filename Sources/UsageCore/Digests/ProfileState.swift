@@ -329,6 +329,15 @@ public enum MeteringDigest {
                         ProfileFacts.privateName(section.profile).map { (section.profile.id, $0) }
                     }, uniquingKeysWith: { first, _ in first })
                 : [:],
+            // For the notice that has to name every account it's about. Only the
+            // folder's own name: its alert may show no path.
+            folderNames: accounts.count > 1
+                ? Dictionary(
+                    accounts.map { section in
+                        let folder = section.homeDisplayPath?.split(separator: "/").last.map(String.init)
+                        return (section.profile.id, folder.flatMap { $0.contains("@") ? nil : $0 } ?? "another account")
+                    }, uniquingKeysWith: { first, _ in first })
+                : [:],
             savedResets: harness.provider.savedResets?.words, now: now,
             calendar: calendar, locale: locale)
         guard providerID != HarnessResolution.bundledProviderID else { return card }
@@ -422,6 +431,12 @@ extension LiveState {
             items: items.sorted { a, b in
                 a.ongoing != b.ongoing ? a.ongoing : a.occurredAt > b.occurredAt
             })
+    }
+
+    /// The notice that saved resets are on, whichever agent is in focus:
+    /// nothing is asked before somebody was shown it.
+    public func savedResetsNotices() -> [SavedResetsNotice] {
+        pendingNotices()?.savedResetsNotices(inOrderOf: (profiles ?? []).map(\.id)) ?? []
     }
 
     /// Whether ANY shown harness has an incident running — what a script

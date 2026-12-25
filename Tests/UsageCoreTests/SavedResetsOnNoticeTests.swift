@@ -40,7 +40,7 @@ struct SavedResetsOnNoticeTests {
         #expect(!apply(nil, nil, to: &ledger) && !apply("a", .on(from: nil), to: &ledger))
     }
 
-    @Test("somebody else signs in: one nobody was shown goes, one that was shown stays")
+    @Test("somebody else signs in: the one before goes, shown or not; signed out, one that was shown stays")
     func anotherSignIn() {
         var ledger = NoticeLedger()
         _ = apply("a", .notShown, to: &ledger)
@@ -48,6 +48,8 @@ struct SavedResetsOnNoticeTests {
         ledger.update(id: "savedResetsOn|b") { $0.seenAt = now }
         #expect(!apply("b", .on(from: now), to: &ledger))
         #expect(!apply(nil, nil, to: &ledger) && ids(ledger) == ["savedResetsOn|b"])
+        // Under the new one's name it would speak of somebody else.
+        #expect(apply("c", .turnedOff, to: &ledger) && ledger.notices.isEmpty)
     }
 
     @Test("shown and dismissed, and then the settings are lost: it comes again, unread")
@@ -72,6 +74,26 @@ struct SavedResetsOnNoticeTests {
         ]
         #expect(changes == [false, false, false])
         #expect(ledger.pending.count == 1 && ledger.pending[0].seenAt == nil)
+    }
+
+    @Test("Dismiss all leaves it there once it was shown, too; its own OK takes it, and age doesn't")
+    func dismissAll() {
+        var ledger = NoticeLedger()
+        _ = apply("a", .notShown, to: &ledger)
+        ledger.update(id: "savedResetsOn|a") { $0.seenAt = now }
+        ledger.record(
+            Notice(id: "reset|1", kind: Notice.Kind.reset.rawValue, occurredAt: now, recordedAt: now), now: now)
+        #expect(ledger.dismissAll(at: now) && ledger.pending.map(\.id) == ["savedResetsOn|a"])
+        for index in 0..<(NoticeLedger.cap + 5) {
+            ledger.record(
+                Notice(
+                    id: "reset|\(index + 2)", kind: Notice.Kind.reset.rawValue, occurredAt: now + 400 * 86400,
+                    recordedAt: now),
+                now: now + 400 * 86400)
+        }
+        #expect(ledger.pending.contains { $0.id == "savedResetsOn|a" })
+        let changed = ledger.dismiss(id: "savedResetsOn|a", at: now)
+        #expect(changed && !ledger.pending.contains { $0.isAboutSavedResetsOn })
     }
 
     // MARK: - The words
@@ -164,6 +186,8 @@ struct SavedResetsOnNoticeTests {
         #expect(switches.standing(of: other) == .notShown)
         for _ in 0..<5 { await refresh("default") }
         #expect(asked.value == [])
+        #expect(await host.handle(.dismissAllNotices).ok)
+        #expect(item()?.seen == true)
 
         fixture.defaults.set(Date() - 1, forKey: "savedResetsFrom.\(owner)")
         for _ in 0..<3 {
@@ -196,5 +220,29 @@ struct SavedResetsOnNoticeTests {
         #expect(!host.noticesShown([id], now: Date() + 60))
         #expect(SavedResetsSwitch(fixture.defaults).standing(of: owner) == .notShown)
         #expect(host.digest?.pendingNotices()?.items.map(\.owner) == [SavedResetsLedger.owner(of: "u-next|o")])
+    }
+
+    @Test("an account that isn't metered any more: nobody could answer its notice, so it goes, and comes back")
+    func notMetered() async throws {
+        let fixture = try MeteringHostTests.Fixture()
+        defer { fixture.tearDown() }
+        let host = fixture.makeHost()
+        host.start()
+        defer { host.shutdown() }
+        let id = Notice.savedResetsOnID(owner: SavedResetsLedger.owner(of: "u-default|o"))
+        let isThere = { host.digest?.pendingNotices()?.items.contains { $0.id == id } == true }
+        #expect(await eventually { isThere() })
+        for (enabled, isWanted) in [(false, false), (true, true)] {
+            ProfileStore.save(
+                ProfileStore.resolved(
+                    ProfileStore.load(from: fixture.defaults), provider: ClaudeProvider(), now: now
+                ).map {
+                    var profile = $0
+                    profile.enabled = enabled
+                    return profile
+                }, to: fixture.defaults)
+            host.reloadProfiles()
+            #expect(await eventually { isThere() == isWanted })
+        }
     }
 }

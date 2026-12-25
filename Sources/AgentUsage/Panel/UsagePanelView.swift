@@ -202,6 +202,13 @@ struct UsagePanelView: View {
                     max(0, (content.bounds(of: .scrollView)?.width ?? 0) - content.size.width)
                 } action: { scrollBarWidth = $0 }
             }
+            .scrollPosition($scrollPosition)
+            // The panel keeps its place while it is closed. Whoever opens it to
+            // a notice that still has to be shown finds it on the screen.
+            .onChange(of: presence?.isOpen) { _, isOpen in
+                let isOwed = registry.pendingNotices?.items.contains { $0.isAboutSavedResetsOn && !$0.seen }
+                if isOpen == true, isOwed == true { scrollPosition.scrollTo(edge: .top) }
+            }
             // Content that fits must feel static — no rubber-band stretch
             // on a panel that has nothing to scroll.
             .scrollBounceBehavior(.basedOnSize)
@@ -293,6 +300,7 @@ struct UsagePanelView: View {
     /// asked of `NSScroller.preferredScrollerStyle`: on a Mac with no trackpad
     /// that says "floating" at launch and corrects itself after the layout.
     @State private var scrollBarWidth: CGFloat = 0
+    @State private var scrollPosition = ScrollPosition()
 
     /// The tallest the panel may grow on the screen it's on, with a little
     /// air; beyond it the content scrolls. Screens the panel has always fit
@@ -412,7 +420,9 @@ struct UsagePanelView: View {
     }
 
     @ViewBuilder private var savedResetsNotices: some View {
-        ForEach(registry.pendingNotices?.savedResetsNotices ?? []) { notice in
+        let order = registry.shownProfiles.map(\.key)
+        let notices = registry.pendingNotices?.savedResetsNotices(inOrderOf: order) ?? []
+        ForEach(notices.flatMap { $0.parts() }) { notice in
             SavedResetsNoticeView(
                 notice: notice,
                 style: registry.provider(ofNotice: notice.accounts[0].id).map(HarnessStyle.init) ?? store.style,

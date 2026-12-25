@@ -6,20 +6,26 @@ import Foundation
 public struct UnshownNotice: Sendable, Equatable {
     /// `NoticeCard.owner`.
     public let owner: String
+    /// `NoticeCard.account`: there wherever the agent has several.
+    let name: String?
     let title: String
     let text: String
 
-    public init(owner: String, words: SavedResetsWords) {
+    public init(owner: String, name: String?, words: SavedResetsWords) {
         self.owner = owner
+        self.name = name
         title = words.alertTitle
         text = words.alertText
     }
 }
 
 extension NoticesCard {
-    /// Who is signed in to this account and still has to be shown the notice.
-    public func unshownOwner(of account: String) -> String? {
-        items.first { $0.isAboutSavedResetsOn && !$0.seen && $0.profile == account }?.owner
+    /// The notice that whoever is signed in to this account still has to be
+    /// shown.
+    public func unshown(of account: String, words: SavedResetsWords) -> UnshownNotice? {
+        items.first { $0.isAboutSavedResetsOn && !$0.seen && $0.profile == account }.flatMap { card in
+            card.owner.map { UnshownNotice(owner: $0, name: card.account, words: words) }
+        }
     }
 }
 
@@ -42,7 +48,7 @@ enum UnshownNoticeAlerts {
             let mine = new.filter { $0.providerID == provider }
             guard let first = mine.first, let notice = first.unshown else { return nil }
             let owners = Set(mine.compactMap(\.unshown?.owner)).sorted()
-            let names = mine.compactMap(\.name)
+            let names = mine.compactMap(\.unshown?.name)
             return News(
                 alert: Alert(
                     id: id(owners, account: first.key), title: notice.title,

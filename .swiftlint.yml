@@ -80,7 +80,7 @@ custom_rules:
     excluded: "Sources/UsageCore/Providers/Claude/ClaudeSavedResets\\.swift"
     regex: '(setValue\((?!AppIdentity\.userAgent,)[^\n]*"User-Agent"|"User-Agent"\s*:)'
     excluded_match_kinds: [comment, doccomment]
-    message: "Every request carries this app's own name. The one exception is a person's opt-in for their saved resets, and it lives in ClaudeSavedResets alone (spec §10 amendment 2026-12-25)."
+    message: "Every request carries this app's own name. The one exception is the request for saved resets, and it lives in ClaudeSavedResets alone (spec §10, both amendments of 2026-12-25)."
     severity: error
   clamped_agent_command:
     name: "Clamped agent command"

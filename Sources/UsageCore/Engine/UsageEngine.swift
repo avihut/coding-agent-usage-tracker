@@ -133,6 +133,9 @@ public final class UsageEngine {
     var willAskForSavedResets: (@MainActor () -> Void)?
     /// After it: another folder with the same sign-in shares the answer.
     var didAskForSavedResets: (@MainActor () -> Void)?
+    /// The request while it is out. An "off" takes it back: on a bad network
+    /// it may not have left yet.
+    var savedResetsRequest: Task<SavedResetsOutcome?, Never>?
     /// When the ordinary refresh began whose turn it still is: until the
     /// request that may follow it is over.
     var savedResetsTurn: Date?
@@ -390,6 +393,7 @@ public final class UsageEngine {
         watcher = nil
         catchUpTask?.cancel()
         catchUpTask = nil
+        savedResetsRequest?.cancel()
         nextRefreshAt = nil
         // Before the host releases the lease: a probe run still finishing
         // must not write under the next holder.

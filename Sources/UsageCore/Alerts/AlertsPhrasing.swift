@@ -8,6 +8,8 @@ public struct ResetWatch: Sendable, Equatable {
         /// On, and nobody can say what the account has: the list can't be
         /// checked, or somebody else is signed in.
         case unread
+        /// The vendor gives this account no list: an answer and no fault.
+        case unlisted
         /// Nobody was shown the notice that they are on, so nothing is asked.
         case unshown
         case off
@@ -17,7 +19,7 @@ public struct ResetWatch: Sendable, Equatable {
     public let name: String?
     public let state: State
     /// In `unread`, when it was last checked and why it isn't now, as far as
-    /// that is known.
+    /// that is known. In `off`, that it is still on for an earlier sign-in.
     public let problem: String?
 
     public init(name: String?, state: State, problem: String? = nil) {
@@ -40,6 +42,13 @@ public struct ResetWatch: Sendable, Equatable {
             self.init(name: name, state: .unshown)
         } else if !isOn {
             self.init(name: name, state: .off)
+        } else if list?.offReason == .turnedOff {
+            self.init(
+                name: name, state: .off,
+                problem: "only announced resets: saved resets are off for whoever is signed in now."
+                    + " Reminders already set for an earlier sign-in still come.")
+        } else if list?.problem?.isNoList == true {
+            self.init(name: name, state: .unlisted)
         } else if let reason = list?.failingReason, let checkedAt = list?.checkedAt {
             let since = UsageFormatting.updatedStamp(
                 checkedAt, now: now, calendar: calendar, timeZone: calendar.timeZone, locale: locale)
@@ -85,10 +94,13 @@ public enum AlertsPhrasing {
                     + " Once \(app) has told you of a reset, its reminders come even while the app is closed."
             // Not "no reminder": what macOS holds already still comes.
             case .unread: problem ?? "saved resets can't be checked, so you may not hear of a new one."
+            case .unlisted:
+                "\(announcer) gives no list for \(watches.filter { $0.state == .unlisted }.count == 1 ? "this account" : "these accounts"),"
+                    + " so you hear of a new reset only when it's announced."
             case .unshown:
                 "only resets \(announcer) announces, until you have seen the notice about saved resets in the panel."
                     + " No reminder comes before a saved reset ends."
-            case .off: "only resets \(announcer) announces. No reminder comes before a saved reset ends."
+            case .off: problem ?? "only resets \(announcer) announces. No reminder comes before a saved reset ends."
             }
             return Line(
                 text: sentence(what, about: states.count > 1

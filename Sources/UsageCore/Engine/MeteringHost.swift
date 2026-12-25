@@ -421,7 +421,9 @@ public final class MeteringHost {
         for engine in engines.values where engine.provider.savedResets != nil {
             // Whoever signed in a moment ago is the one a click was for.
             engine.observeAccountIdentity(now: now)
-            if let signIn = engine.savedResetsSignIn { switches.followClock(signIn, at: now) }
+            if let signIn = engine.savedResetsSignIn, let from = switches.followClock(signIn, at: now) {
+                engine.services.savedResets.noteReading(signIn, until: from, at: now)
+            }
             engine.lookAtSavedResetsSwitch(now: now)
         }
         for (providerID, services) in serviceRegistry.all {
@@ -435,8 +437,11 @@ public final class MeteringHost {
                 let changed = NoticeDetector.forgetSavedResets(in: &$0) { profileID, owner in
                     !enrolled.contains(profileID) || !switches.standing(of: owner).isOn
                 }
-                return NoticeDetector.forgetSavedResetsOn(in: &$0) { profileID, owner in
-                    !enrolled.contains(profileID) || switches.standing(of: owner) == .turnedOff
+                // One still to be shown is of no use for an account that isn't
+                // metered: a face can't answer it.
+                return NoticeDetector.forgetSavedResetsOn(in: &$0) { notice, owner in
+                    !enrolled.contains(notice.profileIDOrDefault) || switches.standing(of: owner) == .turnedOff
+                        || (notice.seenAt == nil && !signedIn.contains(owner))
                 } || changed
             }
         }

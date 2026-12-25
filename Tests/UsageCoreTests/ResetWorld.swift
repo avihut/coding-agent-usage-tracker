@@ -49,14 +49,15 @@ enum ResetWorld {
 
     /// What the digest says at `now` of an answer that came at `checkedAt`.
     static func status(
-        _ resets: [SavedReset], checkedAt: Date, failingSince: Date? = nil, owner: String? = "owner-a", now: Date
+        _ resets: [SavedReset], checkedAt: Date?, failingSince: Date? = nil,
+        failure: SavedResetsFailure = .refused, owner: String? = "owner-a", now: Date
     ) -> SavedResetsStatus {
         SavedResetsStatus(
             SavedResetsInput(
                 words: words, owner: owner,
                 answer: .init(
                     resets: resets, checkedAt: checkedAt, failingSince: failingSince,
-                    failure: failingSince == nil ? nil : .refused),
+                    failure: failingSince == nil ? nil : failure),
                 times: nil),
             now: now, calendar: calendar, locale: locale)
     }

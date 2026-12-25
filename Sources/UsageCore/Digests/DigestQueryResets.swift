@@ -16,8 +16,8 @@ extension DigestQuery {
         let groups = resets?.groups(at: now) ?? []
         if let field = parsed.positionals.first {
             guard field == "count" else { return unknownField(noun: "resets", field: field) }
-            return DigestQueryFormat.intField(
-                resets?.isKnown(at: now) == true ? groups.filter(\.isAvailable).reduce(0) { $0 + $1.count } : nil, json: json)
+            let left = groups.filter(\.isAvailable).reduce(0) { $0 + $1.count }
+            return DigestQueryFormat.intField(resets?.isKnown(at: now) == true ? left : nil, json: json)
         }
         if json { return ok(resets.map { DigestQueryFormat.jsonValue($0) } ?? "null") }
         if raw {
@@ -41,7 +41,10 @@ extension DigestQuery {
             }.joined(separator: "\n"))
         case .cantCheck:
             guard let problem = resets?.problem else { return ok("") }
-            let line = problem.isNoList ? "saved resets: \(problem.detail)" : "\(problem.caption.replacingOccurrences(of: "check since", with: "check saved resets since")): \(problem.shortReason)"
+            let since = problem.caption
+                .replacingOccurrences(of: "check since", with: "check saved resets since")
+            let line = problem.isNoList
+                ? "saved resets: \(problem.detail)" : "\(since): \(problem.shortReason)"
             return ok([line, problem.lastKnown].compactMap(\.self).joined(separator: "\n"))
         case .off:
             // Nothing where a person turned them off.

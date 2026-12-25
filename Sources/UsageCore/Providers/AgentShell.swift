@@ -4,7 +4,7 @@ import Foundation
 /// of them give their commands a real terminal, so that alone proves nobody.
 public enum AgentShell {
     /// No vendor's: what several agents set, and every CI service.
-    private static let general = ["AI_AGENT", "CI"]
+    private static let general = ["AI_AGENT", "AGENT", "CI"]
 
     public static func variables(
         of providers: [any UsageProvider] = HarnessResolution.standardProviders()

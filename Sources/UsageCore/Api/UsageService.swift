@@ -81,9 +81,10 @@ public struct UsageService: Sendable {
 
     /// The one other request an account may make, for its saved resets
     /// (`SavedResetsSource`). A token of its own, read fresh like every other
-    /// and gone with this frame; its outcome never touches the limits. Nil when
-    /// nothing was sent: whose token it is, is read after the token, or a
-    /// sign-in in between would send somebody's who hasn't agreed.
+    /// and gone with this frame; its outcome never touches the limits. Whose
+    /// token it is, is read after the token: a sign-in in between would send
+    /// it for somebody who was shown nothing. Nil when nothing was sent, or
+    /// when it was taken back before an answer.
     func savedResets(
         from source: any SavedResetsSource, version: String, isTheirs: @Sendable () -> Bool
     ) async -> SavedResetsOutcome? {
@@ -91,8 +92,10 @@ public struct UsageService: Sendable {
         guard let credential = try? provider.credentials.readCredential() else {
             return .failed(.signInExpired)
         }
-        guard isTheirs() else { return nil }
-        return await source.ask(accessToken: credential.accessToken, version: version)
+        guard isTheirs(), !Task.isCancelled else { return nil }
+        let outcome = await source.ask(accessToken: credential.accessToken, version: version)
+        if Task.isCancelled, case .failed(.offline, _) = outcome { return nil }
+        return outcome
     }
 
     /// The cached snapshot alone, no fetch — how a host taking over renders
