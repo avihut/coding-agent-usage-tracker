@@ -29,20 +29,30 @@ extension AppDelegate {
             ("mixed-off", card(off, mixed)),
             ("one-account", card(on, one)),
             ("unread", card(on, [ResetWatch(name: nil, state: .unread)])),
+            ("unshown", card(on, [ResetWatch(name: nil, state: .unshown)])),
+            ("no-list", card(on, [ResetWatch(name: nil, state: .unlisted)])),
+            ("signed-out", card(on, [ResetWatch(
+                name: nil, state: .unread,
+                problem: "saved resets haven't been checked since 18:10. The sign-in ran out. Open Claude"
+                    + " Code to renew it. Until that changes, you may not hear of a new one.")])),
             ("no-account", card(on, [])),
             ("mixed-unread", card(on, mixed + [ResetWatch(name: "research", state: .unread)])),
         ]
         if let words = registry.providers.lazy.compactMap(\.savedResets?.words).first {
-            for (name, state, desk, isStillOn) in [
-                ("switch-on", SavedResetsStatus.State.waiting, off, true), ("switch-off", .off, off, false),
-                ("switch-on-refused", .waiting, AlertDesk(pictured: true, permission: .refused), true),
-                ("switch-on-alerts-on", .waiting, on, true), ("switch-other-sign-in", .off, on, true),
+            let waiting = SavedResetsStatus(state: .waiting)
+            let turnedOff = SavedResetsStatus(state: .off, offBecause: .turnedOff)
+            let unread = SavedResetsStatus(state: .off, offBecause: .notShown)
+            for (name, status, desk, isStillOn, isShown) in [
+                ("switch-on", waiting, off, true, true), ("switch-off", turnedOff, off, false, true),
+                ("switch-on-refused", waiting, AlertDesk(pictured: true, permission: .refused), true, true),
+                ("switch-on-alerts-on", waiting, on, true, true), ("switch-other-sign-in", unread, on, true, true),
+                ("switch-not-shown", unread, off, false, true), ("switch-hidden", unread, on, false, false),
             ] {
                 states.append((name, AnyView(SettingsCard("Client work") {
                     SavedResetsSetting(
-                        words: words, status: SavedResetsStatus(state: state), canTurnOn: true,
-                        isStillOn: isStillOn, isShown: true, desk: desk,
-                        onChange: { _ in false })
+                        words: words, status: status, canTurnOn: true,
+                        isStillOn: isStillOn, isShown: isShown, desk: desk,
+                        onChange: { _ in false }, onEndEarlier: {}, onShowNotice: {})
                 })))
             }
         }

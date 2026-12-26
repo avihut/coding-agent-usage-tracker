@@ -124,15 +124,18 @@ public final class UsageEngine {
     /// (`UsageEngine+Promotions`).
     var promotions: [Promotion] = []
     var promotionDates: PromotionDates
-    /// The sign-in a person allowed to be asked about its saved resets
-    /// (`Profile.savedResetsIdentityKey`); nil = nobody's
-    /// (`UsageEngine+SavedResets`).
-    var savedResetsAllowed: String?
-    /// Right before asking for them: the host reads the person's switches
-    /// again, because the message about a click can get lost.
+    /// Whose saved resets may be asked for (`UsageEngine+SavedResets`), read
+    /// anew each time: the message about a click can get lost.
+    let savedResetsSwitch: SavedResetsSwitch
+    /// What it said at the last look, so that a change is told.
+    var savedResetsKnown: SavedResetsLook?
+    /// Right before asking for them: the host looks at every switch again.
     var willAskForSavedResets: (@MainActor () -> Void)?
     /// After it: another folder with the same sign-in shares the answer.
     var didAskForSavedResets: (@MainActor () -> Void)?
+    /// The request while it is out. An "off" takes it back: on a bad network
+    /// it may not have left yet.
+    var savedResetsRequest: Task<SavedResetsOutcome?, Never>?
     /// When the ordinary refresh began whose turn it still is: until the
     /// request that may follow it is over.
     var savedResetsTurn: Date?
@@ -215,7 +218,6 @@ public final class UsageEngine {
         systemAccent: RGBColor? = nil,
         launchDelay: TimeInterval = 0,
         agentCommandRunner: (any AgentCommandRunner)? = nil,
-        savedResetsAllowed: String? = nil,
         clock: @escaping @Sendable () -> Date = { Date() },
         publish: @escaping @MainActor (LiveState) -> Void
     ) {
@@ -225,7 +227,7 @@ public final class UsageEngine {
             bundleID: bundleID, providerID: provider.id, profileID: profileID, roots: roots)
         self.provider = provider
         self.profileID = profileID
-        self.savedResetsAllowed = savedResetsAllowed
+        self.savedResetsSwitch = SavedResetsSwitch(defaults)
         self.services = services
         self.publish = publish
         self.defaults = defaults
@@ -288,6 +290,7 @@ public final class UsageEngine {
         // scan's attribution must run against a timeline that already
         // includes the present.
         observeAccountIdentity()
+        lookAtSavedResetsSwitch()
         // What is already known is shown before anything is fetched
         // (2026-11-21): the last fetch's meters from the cache, stamped with
         // THEIR fetch time — the faces say how old they are, nothing is
@@ -390,6 +393,7 @@ public final class UsageEngine {
         watcher = nil
         catchUpTask?.cancel()
         catchUpTask = nil
+        savedResetsRequest?.cancel()
         nextRefreshAt = nil
         // Before the host releases the lease: a probe run still finishing
         // must not write under the next holder.
@@ -436,6 +440,7 @@ public final class UsageEngine {
         presence = ledger
         let offersChanged = notePromotions(record, epochs: ledger.epochs, now: now)
         if changed || offersChanged { publishState() }
+        if changed, savedResetsKnown != nil { lookAtSavedResetsSwitch(now: now) }
     }
 
     public func refresh(_ reason: RefreshReason) { refresh(reason, now: Date()) }

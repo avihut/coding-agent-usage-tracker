@@ -3,7 +3,7 @@ import Testing
 
 @testable import UsageCore
 
-/// The opt-in request through a real engine: when it goes out, when it
+/// The request through a real engine: when it goes out, when it
 /// doesn't, and that nothing of it reaches the limits. The network is a
 /// stand-in, the accounts and answers are invented.
 @MainActor
@@ -21,6 +21,10 @@ struct SavedResetsEngineTests {
         let answer = Box<(Int, Data)>((200, SavedResetsRequestTests.answer([])))
         let delay = Box<TimeInterval>(0)
         let ordinary = Box<Int>(200)
+        /// Runs as the token is read.
+        let onToken = Box<(@Sendable () -> Void)?>(nil)
+        /// The engine's clock; nil is the real one.
+        let now = Box<Date?>(nil)
         private(set) var engine: UsageEngine!
         private(set) var services: ProviderServices!
 
@@ -57,22 +61,36 @@ struct SavedResetsEngineTests {
             try PromotionTests.record(email: email) { $0 = [:] }.write(to: home.identityFileURL)
         }
 
+        var settings: UserDefaults { UserDefaults(suiteName: suite)! }
+        var switches: SavedResetsSwitch { SavedResetsSwitch(settings) }
+
+        /// A click on the switch: on for that sign-in, or off for ours.
+        func allow(_ signIn: String?, now: Date = Date()) {
+            if let signIn {
+                switches.turnOn(SavedResetsLedger.owner(of: signIn))
+            } else {
+                switches.turnOff(SavedResetsLedger.owner(of: Self.signIn))
+            }
+            engine.lookAtSavedResetsSwitch(now: now)
+        }
+
         /// `beforeScan` runs before the engine's first scan can land.
         func start(
             allowed: String?, launchDelay: TimeInterval = 0, beforeScan: @MainActor (UsageEngine) async -> Void = { _ in }
         ) async throws {
             engine?.shutdown()
+            if let allowed { switches.turnOn(SavedResetsLedger.owner(of: allowed)) }
             let provider = ClaudeProvider(
                 home: home,
-                credentials: CredentialChain(sources: [StubCredentialSource(result: .success(token))]),
+                credentials: CredentialChain(sources: [WatchedCredentialSource(token: token, onToken: onToken)]),
                 client: stubbedClient())
             services = ProviderServices(
                 provider: provider, bundleID: "com.test.resets", roots: roots, pollsStatus: false)
-            let box = published, waits = waits
+            let box = published, waits = waits, now = now
             engine = UsageEngine(
                 provider: provider, profileID: "default", services: services,
-                defaults: UserDefaults(suiteName: suite)!, bundleID: "com.test.resets", roots: roots,
-                host: .daemon, launchDelay: launchDelay, savedResetsAllowed: allowed,
+                defaults: settings, bundleID: "com.test.resets", roots: roots,
+                host: .daemon, launchDelay: launchDelay, clock: { now.value ?? Date() },
                 publish: { state in
                     box.value = state
                     waits.mutate { $0.append(state.engine.savedResets?.waitCaption) }
@@ -110,6 +128,17 @@ struct SavedResetsEngineTests {
         }
     }
 
+    private struct WatchedCredentialSource: CredentialSource {
+        let name = "stub"
+        let token: String
+        let onToken: Box<(@Sendable () -> Void)?>
+
+        func readCredential() throws -> Credential {
+            onToken.value?()
+            return Credential(accessToken: token, sourceName: name)
+        }
+    }
+
     private let one = [SavedResetsRequestTests.grant(["seven_day"], left: 2, ends: "2099-02-03T03:30:00Z")]
 
     @Test("off: never asked, and the digest says off")
@@ -120,7 +149,7 @@ struct SavedResetsEngineTests {
         await rig.follow()
         #expect(rig.resetsAsked == 0)
         #expect(rig.requests.value.allSatisfy { $0.agent == AppIdentity.userAgent })
-        #expect(rig.status == SavedResetsStatus(state: .off))
+        #expect(rig.status == SavedResetsStatus(state: .off, offBecause: .notShown))
     }
 
     @Test("on: once, after the ordinary one, in Claude Code's name; no id is kept anywhere")
@@ -163,7 +192,7 @@ struct SavedResetsEngineTests {
         defer { rig.teardown() }
         try await rig.start(allowed: nil)
         let snapshot = try #require(rig.engine.state.snapshot)
-        rig.engine.allowSavedResets(for: Rig.signIn)
+        rig.allow(Rig.signIn)
         for error in [UsageError.network, .rateLimited(retryAfter: nil), .signInExpired, .http(500)] {
             await rig.follow(.cached(snapshot, error: error))
             await rig.follow(.unavailable(error))
@@ -210,7 +239,7 @@ struct SavedResetsEngineTests {
         #expect(rig.resetsAsked == 0 && rig.status?.stateValue == .off)
         // Allowed, but the file already names the next one.
         try rig.signIn("b@example.com")
-        rig.engine.allowSavedResets(for: Rig.signIn)
+        rig.allow(Rig.signIn)
         await rig.follow()
         #expect(rig.resetsAsked == 0)
     }
@@ -222,12 +251,29 @@ struct SavedResetsEngineTests {
         rig.answer.value = (200, SavedResetsRequestTests.answer(one))
         rig.delay.value = 0.4
         try await rig.start(allowed: nil)
-        rig.engine.allowSavedResets(for: Rig.signIn)
+        rig.allow(Rig.signIn)
         let asking = Task { await rig.follow() }
         while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
         try rig.signIn("b@example.com")
         await asking.value
         #expect(rig.services.savedResets.answers.isEmpty)
+        #expect(rig.services.savedResets.times.values.allSatisfy { $0.pausedUntil == nil })
+    }
+
+    @Test("the same with a refusal: it is a refusal whoever is signed in by then")
+    func refusedMeanwhile() async throws {
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (429, Data())
+        rig.delay.value = 0.4
+        try await rig.start(allowed: nil)
+        rig.allow(Rig.signIn)
+        let asking = Task { await rig.follow() }
+        while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try rig.signIn("b@example.com")
+        await asking.value
+        #expect(rig.services.savedResets.answers.isEmpty)
+        #expect(rig.services.savedResets.times.values.first?.pausedUntil != nil)
     }
 
     @Test("whose token it is, is read after the token; a switch turned off unheard is read before")
@@ -240,29 +286,32 @@ struct SavedResetsEngineTests {
             from: source, version: "2.1.100", isTheirs: { false })
         #expect(outcome == nil && rig.resetsAsked == 0)
 
-        rig.engine.willAskForSavedResets = { [engine = rig.engine!] in engine.allowSavedResets(for: nil) }
-        rig.engine.allowSavedResets(for: Rig.signIn)
+        rig.engine.willAskForSavedResets = { [weak rig] in rig?.allow(nil) }
+        rig.allow(Rig.signIn)
         await rig.follow()
         #expect(rig.resetsAsked == 0 && rig.status?.stateValue == .off)
     }
 
-    @Test("turned off while the request is out: no answer is kept, a refusal still counts")
+    @Test("turned off while the request is out: it's taken back, nothing is kept, and the hour still counts")
     func offMeanwhile() async throws {
-        for (status, waits) in [(200, false), (429, true)] {
-            let rig = try Rig()
-            defer { rig.teardown() }
-            rig.answer.value = (status, SavedResetsRequestTests.answer(one))
-            rig.delay.value = 0.4
-            try await rig.start(allowed: nil)
-            rig.engine.allowSavedResets(for: Rig.signIn)
-            let asking = Task { await rig.follow() }
-            while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
-            rig.engine.allowSavedResets(for: nil)
-            await asking.value
-            let ledger = rig.services.savedResets
-            #expect(ledger.answers.isEmpty)
-            #expect((ledger.times.values.first?.pausedUntil != nil) == waits)
-        }
+        let rig = try Rig()
+        defer { rig.teardown() }
+        rig.answer.value = (200, SavedResetsRequestTests.answer(one))
+        rig.delay.value = 5
+        try await rig.start(allowed: nil)
+        rig.allow(Rig.signIn)
+        let asking = Task { await rig.follow() }
+        while rig.resetsAsked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        let begun = ContinuousClock.now
+        rig.allow(nil)
+        // On again before the first one is over: that isn't a failure.
+        rig.allow(Rig.signIn)
+        await asking.value
+        #expect(ContinuousClock.now - begun < .seconds(3))
+        let ledger = rig.services.savedResets
+        #expect(ledger.answers.isEmpty && ledger.times.count == 1 && rig.status?.stateValue == .waiting)
+        await rig.follow()
+        #expect(rig.resetsAsked == 1)
     }
 
     @Test("what the list holds is a notice, moved on by the clock; the switch takes it away")
@@ -279,8 +328,9 @@ struct SavedResetsEngineTests {
         rig.engine.noteSavedResets(now: end - 2 * 3600)
         #expect(saved().filter(\.isPending).map(\.savedReset?.step) == [3])
         // Whoever else is signed in now, it isn't theirs to take away.
-        rig.engine.allowSavedResets(for: "u-b@example.com|o")
-        #expect(!saved().isEmpty)
+        try rig.signIn("b@example.com")
+        rig.engine.observeAccountIdentity(now: Date() + 60)
+        #expect(rig.status?.offReason == .notShown && !saved().isEmpty)
     }
 
     @Test("turned off: the answer is gone, turned on again: still not before the hour")
@@ -290,11 +340,11 @@ struct SavedResetsEngineTests {
         rig.answer.value = (200, SavedResetsRequestTests.answer(one))
         try await rig.start(allowed: Rig.signIn)
         await rig.follow()
-        rig.engine.allowSavedResets(for: nil)
-        rig.services.savedResets.keep(only: [])
+        rig.allow(nil)
+        rig.services.savedResets.keep { _, _ in false }
         #expect(rig.status?.stateValue == .off)
         #expect(!rig.written.contains { $0.lastPathComponent == "saved-resets.json" })
-        rig.engine.allowSavedResets(for: Rig.signIn)
+        rig.allow(Rig.signIn)
         await rig.follow()
         #expect(rig.resetsAsked == 1)
         #expect(rig.status?.stateValue == .waiting)

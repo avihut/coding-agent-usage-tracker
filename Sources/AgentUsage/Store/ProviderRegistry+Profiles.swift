@@ -49,6 +49,7 @@ extension ProviderRegistry {
         stored.removeAll { $0.id == record.id && $0.providerID == record.providerID }
         ProfileStore.save(stored, to: .standard)
         if deletingData {
+            forgetSavedResets(of: record)
             for directory in [
                 StorageScope.supportDirectory(
                     bundleID: bundleID, providerID: record.providerID, profileID: record.id),
@@ -60,6 +61,18 @@ extension ProviderRegistry {
             Task { await alerts.forget(account: key) }
         }
         profilesChanged()
+    }
+
+    /// When the notice was shown is the account's data; "off" stays a person's
+    /// word. Not for a sign-in that another folder has too.
+    private func forgetSavedResets(of record: Profile) {
+        let signIn = { (profile: Profile) in
+            self.provider(for: profile).accountIdentity?.currentIdentity().map { SavedResetsLedger.owner(of: $0.key) }
+        }
+        guard let owner = signIn(record),
+              !profiles.contains(where: { $0.key != record.key && $0.isEnrolled && signIn($0) == owner })
+        else { return }
+        SavedResetsSwitch(.standard).forget(owner)
     }
 
     /// "Not now" on a discovered home: remembered as a record carrying the
@@ -80,17 +93,70 @@ extension ProviderRegistry {
         edit(id) { $0.enabled = enabled }
     }
 
-    /// On for the sign-in the folder holds NOW, so that somebody else who
-    /// signs in there later starts with it off (spec §10 amendment
-    /// 2026-12-25). Without a sign-in there is nobody to turn it on for: false.
+    /// For the sign-in the folder holds NOW, wherever else it is signed in. The
+    /// settings may still show who was there a moment ago: then "off" is for
+    /// both, and "on" for nobody. False when nothing was turned on or off.
     func setSavedResets(id: String, on: Bool) -> Bool {
-        guard let record = record(for: id) else { return false }
-        let signIn = provider(for: record).accountIdentity?.currentIdentity()?.key
-        guard !on || signIn != nil else { return false }
-        edit(id) { $0.savedResetsIdentityKey = on ? signIn : nil }
+        guard !isDemo, let record = record(for: id) else { return false }
+        let switches = SavedResetsSwitch(.standard), store = store(for: id)
+        let signIn = (provider(for: record).accountIdentity?.currentIdentity()?.key).map(SavedResetsLedger.owner)
+        defer { savedResetsChanged() }
+        if on {
+            let shown = (store?.accountPresence?.current?.key).map(SavedResetsLedger.owner)
+            guard let signIn, signIn == shown else { return false }
+            return switches.turnOn(signIn)
+        }
+        let owners = Set([signIn, store?.savedResets?.owner].compactMap(\.self))
+        return !owners.isEmpty && owners.map { switches.turnOff($0) }.allSatisfy(\.self)
+    }
+
+    /// Earlier sign-ins of the folder that are still on: their reminders come
+    /// although somebody else is signed in now.
+    func earlierSavedResets(id: String) -> [String] {
+        let switches = SavedResetsSwitch(.standard)
+        let current = store(for: id)?.savedResets?.owner
+        return alerts.savedOwners(of: id).filter { $0 != current && switches.standing(of: $0).isOn }
+    }
+
+    func turnOffEarlierSavedResets(id: String) {
+        turnOffSavedResets(owners: earlierSavedResets(id: id))
+    }
+
+    // MARK: - The notice that saved resets are on
+
+    /// It was on the screen, whole, with somebody there. The host decides
+    /// whether that counts.
+    func noticesShown(_ ids: [String]) {
+        tell([.noticesShown(ids: ids)])
+    }
+
+    /// "OK", which the panel offers once the notice was shown. Said again, in
+    /// case the first word got lost: it can't be dismissed before.
+    func acknowledge(_ notice: SavedResetsNotice) {
+        tell([.noticesShown(ids: notice.accounts.map(\.id))]
+            + notice.accounts.map { .dismissNotice(id: $0.id) })
+    }
+
+    /// Written here and not by the host, so that it holds without one.
+    func turnOffSavedResets(owners: [String]) {
+        guard !isDemo else { return }
+        for owner in owners { SavedResetsSwitch(.standard).turnOff(owner) }
+        savedResetsChanged()
+    }
+
+    /// One after the other.
+    private func tell(_ commands: [ControlCommand]) {
+        switch role {
+        case .hosting(let host):
+            Task { for command in commands { _ = await host.handle(command) } }
+        case .client(let feed): feed.send(commands)
+        }
+    }
+
+    private func savedResetsChanged() {
+        profilesChanged()
         // Off takes the reminders back at once, not at the next digest.
         lookForAlerts()
-        return true
     }
 
     func setShowInMenuBar(id: String, shown: Bool) {

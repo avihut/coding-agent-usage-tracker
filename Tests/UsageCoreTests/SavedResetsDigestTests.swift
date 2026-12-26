@@ -87,7 +87,7 @@ struct SavedResetsDigestTests {
 
     @Test("off, waiting, none and can't check are four different things")
     func states() {
-        #expect(status(.init(), owner: nil) == SavedResetsStatus(state: .off))
+        #expect(status(.init(), owner: nil) == SavedResetsStatus(state: .off, offBecause: .noSignIn))
         #expect(status(.init()) == SavedResetsStatus(state: .waiting, owner: "mark"))
         #expect(known([]).stateValue == .known && !known([]).isShown(at: now))
         // An old "none" nobody has checked since, and one in a digest nobody
@@ -189,12 +189,27 @@ struct SavedResetsDigestTests {
     func reasons() {
         for cause in [
             SavedResetsFailure.refused, .tooOld, .noVersion, .offline, .signInExpired, .unreadable,
-            .notSaved, .stillReading,
+            .notListed, .notSaved, .stillReading,
         ] {
             let problem = status(.init(failingSince: now, failure: cause)).problem
             #expect(problem?.cause == cause.rawValue)
             #expect(problem?.detail.hasSuffix(".") == true && problem?.shortReason.isEmpty == false)
         }
+    }
+
+    @Test("no list for this account: said as an answer, not as a fault")
+    func notListed() throws {
+        let none = SavedResetsStatus(
+            SavedResetsInput(
+                words: ClaudeProvider().savedResets!.words, owner: "o",
+                answer: .init(failingSince: now, failure: .notListed),
+                times: .init(askedAt: now, pausedUntil: now + day)),
+            now: now, calendar: calendar(), locale: posix)
+        let problem = try #require(none.problem)
+        #expect(problem.isNoList && problem.caption == "no list")
+        #expect(problem.detail.hasPrefix("Anthropic gives no list for this account. Next try "))
+        #expect(try run(["resets"], none).stdout == "saved resets: \(problem.detail)")
+        #expect(status(.init(failingSince: now, failure: .refused)).problem?.isNoList == false)
     }
 
     // MARK: - usage-cli
@@ -245,6 +260,9 @@ struct SavedResetsDigestTests {
         #expect(try run(["resets", "count"], died).stdout == "")
         #expect(try run(["resets"], died).stdout == "saved resets: not checked yet")
         #expect(try run(["resets"], waiting(asked: now)).stdout == "saved resets: checking…")
+        #expect(try run(["resets"], SavedResetsStatus(state: .off, offBecause: .notShown)).stdout
+            == "saved resets not asked yet: read the notice first")
+        #expect(try run(["resets"], SavedResetsStatus(state: .off, offBecause: .turnedOff)).stdout == "")
         #expect(try run(["resets"], waiting(next: now + 3300)).stdout == "saved resets: next check 08:55")
 
         let failed = status(

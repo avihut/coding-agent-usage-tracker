@@ -181,9 +181,9 @@ button turns orange/red as manual clicks approach it.
   UsageStore façade forwards to it) owns single-flighting, the 60-second
   minimum interval, and 429-backoff enforcement for every trigger (timer,
   wake, network-restore, manual, launch, activity).
-- ONE REQUEST FOLLOWS ANOTHER (2026-12-25): for an account whose saved resets a
-  person turned on, `UsageEngine.askForSavedResets` runs at the end of a refresh
-  that brought fresh limits, at most once an hour (`SavedResetsLedger`). So two
+- ONE REQUEST FOLLOWS ANOTHER (2026-12-25): for an account whose saved resets the app
+  asks for (`SavedResetsSwitch`), `UsageEngine.askForSavedResets` runs at the end of a
+  refresh that brought fresh limits, at most once an hour (`SavedResetsLedger`). So two
   requests go out in a row then. It is never sent on its own, it has no timer, and
   the 180 s floor doesn't change because of it. The ordinary rhythm does in one case:
   while the account waits for its first answer, the next refresh comes as soon as the

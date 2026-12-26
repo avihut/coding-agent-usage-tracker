@@ -150,7 +150,7 @@ if rules=$(show "$ruleset" 2>/dev/null); then
     done < <(grep -oE '"context": *"[^"]+"' <<<"$rules" | sed -E 's/.*"([^"]+)"$/\1/')
 fi
 
-# 8. Only the opt-in request for saved resets presents itself as another
+# 8. Only the request for saved resets presents itself as another
 #    program (spec §10 amendment 2026-12-25), and it only ever reads: nothing
 #    here may know how to USE a reset.
 impostor=Sources/UsageCore/Providers/Claude/ClaudeSavedResets.swift
@@ -160,6 +160,14 @@ if hits=$("${grep_tree[@]}" -nE 'claude-(cli|code)/|cedar_ember' -- Sources tui/
 fi
 if hits=$("${grep_tree[@]}" -niE 'reset_rate_limit|redeem' -- Sources tui/src); then
     fail "code that could use up a saved reset (spec §10: read-only, always)" \
+        "$(cut -d: -f1,2 <<<"$hits")"
+fi
+
+# 9. That request goes out for nobody who wasn't shown the notice about it, and
+#    one value says so. Only the type that holds the rule may write it.
+switch=Sources/UsageCore/Resets/SavedResetsSwitch.swift
+if hits=$("${grep_tree[@]}" -n 'savedResetsFrom' -- Sources tui/src ":!$switch"); then
+    fail "'savedResetsFrom' outside $switch (spec §10: nobody is asked about before the notice was shown)" \
         "$(cut -d: -f1,2 <<<"$hits")"
 fi
 

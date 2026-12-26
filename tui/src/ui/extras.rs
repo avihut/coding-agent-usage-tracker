@@ -146,6 +146,8 @@ fn wait_line(resets: &SavedResetsStatus, now: OffsetDateTime) -> Option<String> 
             resets.wait_caption.clone().or_else(not_checked)
         }
         "waiting" => not_checked(),
+        // Nothing where a person turned them off.
+        "off" => resets.off_caption.clone(),
         "known" => {
             let holds_some = resets
                 .groups

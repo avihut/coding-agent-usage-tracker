@@ -128,6 +128,7 @@ struct UsageCLI {
           \(CommandName.current) limits                every limit, with its reset time and forecast
           \(CommandName.current) headroom --cap 90     exit 0 while every limit is under 90%, for scripts
           \(CommandName.current) prompt [--tmux]       one line for a prompt or a status bar
+          \(CommandName.current) resets off            stop asking Anthropic for saved limit resets
           \(CommandName.current) daemon <verb>         the background engine: install, uninstall, start, stop, status
 
         nouns: \(nouns.sorted().joined(separator: " "))
@@ -357,12 +358,17 @@ struct UsageCLI {
                 code: 19)
         }
 
-        // `notices dismiss <id>` / `notices dismiss --all` is the one query
-        // verb that WRITES — through the engine's socket, like the panel's ×
+        // `notices dismiss <id>` / `notices dismiss --all` WRITES, through the
+        // engine's socket, like the panel's ×
         // and the TUI's `x`, never by touching the ledger file. It needs no
         // digest: the engine answers for itself.
         if noun == "notices", arguments.dropFirst().first == "dismiss" {
             dismissNotices(Array(arguments.dropFirst(2)))
+        }
+
+        // A setting, not a question: the only other verbs that write.
+        if noun == "resets", let verb = arguments.dropFirst().first.flatMap(SavedResetsCommand.Verb.init) {
+            switchSavedResets(verb, Array(arguments.dropFirst(2)))
         }
 
         let fileURL = digestPath.map { URL(fileURLWithPath: $0) }
@@ -459,7 +465,74 @@ struct UsageCLI {
             FileHandle.standardOutput.write(Data("\n".utf8))
         }
         if let message = output.note { note(message) }
+        if output.exitCode == 0 { showSavedResetsNotice() }
         exit(output.exitCode)
+    }
+
+    // MARK: - Saved resets
+
+    private static func liveDigest() -> LiveState? {
+        FileManager.default.contents(atPath: LiveState.fileURL(bundleID: AppIdentity.bundleID).path)
+            .flatMap { try? LiveState.decoder().decode(LiveState.self, from: $0) }
+    }
+
+    private static func tell(_ command: ControlCommand) -> ControlReply? {
+        ControlSocket.send(command, to: EngineHostBroker.socketURL(bundleID: AppIdentity.bundleID))
+    }
+
+    /// Below the answer, on stderr, and only when a person reads it. The engine
+    /// is told after the last line went out, or not at all; without one to
+    /// tell, it would stand below every command.
+    private static func showSavedResetsNotice() {
+        let audience = CommandAudience.current()
+        guard audience.mayRead(noticeAfter: Array(CommandLine.arguments.dropFirst())),
+              let digest = liveDigest(),
+              !EngineHostBroker.heartbeatStale(
+                  generatedAt: digest.engine.generatedAt, nextPollAt: digest.engine.nextPollAt, now: Date())
+        else { return }
+        for notice in digest.savedResetsNotices() where !notice.unshown.isEmpty {
+            let text = "\n" + notice.terminalText(columns: audience.columns)
+            guard (try? FileHandle.standardError.write(contentsOf: Data(text.utf8))) != nil else { return }
+            _ = tell(.noticesShown(ids: notice.unshown))
+        }
+    }
+
+    /// `resets off` works everywhere; `resets on` asks the person first.
+    private static func switchSavedResets(_ verb: SavedResetsCommand.Verb, _ rest: [String]) -> Never {
+        let command = SavedResetsCommand()
+        do throws(SavedResetsCommand.Refusal) {
+            switch verb {
+            case .off:
+                let said = try command.turnOff(rest, digest: liveDigest())
+                _ = tell(.profilesChanged)
+                print(said)
+            case .on:
+                let question = try command.question(rest, digest: liveDigest(), audience: .current())
+                print(question.text)
+                if question.isOnAlready { exit(0) }
+                print("\nTurn it on? [y/N] ", terminator: "")
+                fflush(stdout)
+                let answer = readLine()
+                guard SavedResetsCommand.isYes(answer) else {
+                    print("\(answer == nil ? "\n" : "")Nothing was changed.")
+                    exit(0)
+                }
+                let said = try command.turnOn(question)
+                guard tell(.profilesChanged) != nil else {
+                    print("\(said) No engine is running: \(startHint).")
+                    exit(0)
+                }
+                var next: String?
+                for _ in 0..<20 where next == nil {
+                    usleep(100_000)
+                    next = SavedResetsCommand.nextCheck(question, digest: liveDigest(), now: Date())
+                }
+                print("\(said) \(next ?? SavedResetsCommand.notTakenUp)")
+            }
+        } catch {
+            die(error.message, code: error.code)
+        }
+        exit(0)
     }
 
     /// What brings an engine up, wherever this copy came from.

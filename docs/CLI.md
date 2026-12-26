@@ -28,7 +28,8 @@ and was too busy to answer in time (nothing was scanned either way), and
 28 the selected account's first transcript scan hasn't finished — every
 reading of its activity (`activity`, `cost`, `models`, `model`, `sessions`
 and `session` without `--all`, `account`'s token fields, `get activity.*`)
-answers nothing rather than zero. `--all-agents` keeps its own rules
+answers nothing rather than zero. 29: `resets on` or `resets off` couldn't be saved.
+`--all-agents` keeps its own rules
 (a `partial` note, exit 20 while no member is counted); on a one-account
 Mac its view IS that account's, so 28 applies there too.
 
@@ -262,17 +263,34 @@ Mac its view IS that account's, so 28 applies there too.
   another kind of money. Takes `--account`, `--fields` and `--max-data-age`,
   and wears the "as of" and "stale" suffixes, as `spend` does.
 - `resets [count]` (2026-12-25): the limit resets the account has saved, one kind a
-  line: "2 saved Fable resets · until Feb 14, 10:30". Off until a person turns it on
-  for the account in the app's Settings; this command never asks by itself, it
-  prints what the engine found. "None" and "don't know" are different answers. A
+  line: "2 saved Fable resets · until Feb 14, 10:30". On from the start, but nothing is
+  asked before the notice was shown; until then the line is "saved resets not asked yet: read the notice first".
+  This command never asks by itself, it prints what the engine found. "None" and "don't
+  know" are different answers. A
   clear none prints "no saved resets" and `count` prints 0. When the list can't be
   checked the line says since when and why, with what was last known on the next,
   and `count` and `--raw` print nothing (`null` under `--json`). Before the first
   answer they do the same, and the line is "saved resets: checking…", "saved resets:
-  next check 20:55" or "saved resets: not checked yet". Turned off, all of
-  it prints nothing. `count` leaves out what can't be used yet or for now. `--json`
+  next check 20:55" or "saved resets: not checked yet". Turned off, or with nobody
+  signed in, all of it prints nothing. `count` leaves out what can't be used yet or for now. `--json`
   is the digest's whole `engine.savedResets`, `--raw` is kind, count, end and
   availability as TSV (`--header`, `--unix`). Takes `--account`. Always exit 0.
+- `resets off [--account <name|id>]` and `resets on [--account <name|id>]` (2026-12-25).
+  `off` without a name is every account, and it names them; it covers an earlier sign-in
+  of the same folder that is still on, needs neither a person nor the engine, and works
+  before anything was asked. `on` is for one account (19 with several and no name), prints
+  the risk and asks `Turn it on? [y/N]`; without a person at a terminal it refuses (19).
+  0 done, also if it was so already or the answer was no · 20 no such account · 26 nobody is signed in · 29 it
+  couldn't be saved. The setting is written by the command itself, the engine is only told.
+  With the app closed, `off` can't take back the reminders macOS already has: they come
+  until the app is opened.
+- THE NOTICE ABOUT SAVED RESETS GOES TO STDERR, AND ONLY WHEN A PERSON READS IT
+  (`CommandAudience`): below the answer to a query that ended with 0, until the engine has
+  taken note of it, which is once. With stdin, stdout and stderr all
+  a terminal and in its foreground, not in an agent's shell, and not while no engine runs
+  that could take note. For every agent that isn't hidden, whichever is in focus. Never with `--json`,
+  `--raw`, `--check` or another flag that makes it output for a program, and never from
+  `prompt`, `transcript`, `headroom` or `get`. Stdout stays the same byte for byte.
 - `promotions` (2026-12-24): the vendor's offers running for the account, one a
   line: "Up to 2x usage · ends Jan 4, 13:00". None prints nothing and exits 0.
   A list like `limits`, so no fields: `--json` is an array (`[]` for none),

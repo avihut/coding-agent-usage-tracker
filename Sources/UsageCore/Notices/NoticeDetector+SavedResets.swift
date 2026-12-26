@@ -16,7 +16,7 @@ extension NoticeDetector {
     /// still be the announced one.
     static let listsAhead: TimeInterval = 86400
 
-    /// `answer` is nil while the person doesn't let the app ask, and then no
+    /// `answer` is nil while the app may not ask, and then no
     /// row keeps what it said. `isStuck`: the app has tried in vain for a while
     /// (`SavedResetsLedger.isStuck`). Returns whether the ledger changed.
     @discardableResult
@@ -114,13 +114,15 @@ extension NoticeDetector {
         return changed
     }
 
-    /// Everything of the accounts whose switch is off: their list is deleted
-    /// with it.
+    /// Everything of a sign-in whose switch is off, or of a folder that isn't
+    /// metered any more: the list is deleted with it.
     @discardableResult
     static func forgetSavedResets(
-        except profileIDs: Set<String>, in ledger: inout NoticeLedger
+        in ledger: inout NoticeLedger, where isGone: (_ profileID: String, _ owner: String) -> Bool
     ) -> Bool {
-        ledger.remove { $0.isSavedReset && !profileIDs.contains($0.profileIDOrDefault) }
+        ledger.remove { notice in
+            notice.isSavedReset && (notice.savedReset.map { isGone(notice.profileIDOrDefault, $0.owner) } ?? true)
+        }
     }
 
     private static func tell(

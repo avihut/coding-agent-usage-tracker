@@ -11,7 +11,7 @@ In short:
 | The app… | With |
 | --- | --- |
 | calls `api.anthropic.com/api/oauth/usage` | your local Claude Code OAuth **access** token — read-only, re-read every cycle, never stored or logged |
-| asks for your saved resets, only if you turn it on | your access token, **under Claude Code's name**, at most once an hour ([below](#saved-resets-the-one-request-under-another-name)) |
+| asks for your saved resets, on from the start, after it has shown you a notice | your access token, **under Claude Code's name**, at most once an hour. It could cost the account ([below](#saved-resets-the-one-request-under-another-name)) |
 | fetches API list prices from `raw.githubusercontent.com` | nothing — a plain anonymous GET |
 | reads `status.claude.com` | nothing — an anonymous conditional GET |
 | checks `api.github.com` for this repo's newest release | nothing — an anonymous conditional GET |
@@ -36,7 +36,7 @@ of Anthropic's subscription-auth policy:
 - It is strictly read-only over my own account's usage state.
 - It has exactly one beneficiary: me, on my own machine.
 - It sends its own honest `User-Agent` (`coding-agent-usage-tracker/<version>`),
-  with one exception you turn on yourself: [saved
+  with one exception, on until you turn it off: [saved
   resets](#saved-resets-the-one-request-under-another-name). The reasoning here
   does not cover that request.
 
@@ -182,10 +182,11 @@ user-directed).
 ## Alerts: one question from macOS, only when you ask for it
 
 When Anthropic announces a limit reset, the app can tell you through macOS and
-not only in its panel. For an account where you also turned on **Show saved
-resets** (below), it tells you when a reset is there to use, and reminds you 3
+not only in its panel. For an account whose saved resets it asks for (below), it
+tells you when a reset is there to use, and reminds you 3
 days, 1 day and 3 hours before one ends, or the evening before where that would be
-at night. A reminder needs both switches and macOS's permission, and the app must
+at night. A reminder needs **Send alerts**, macOS's permission, and saved resets not
+turned off, and the app must
 have seen the reset: one that arrives while the app is closed is told, and its
 reminders set, the next time you open it. Nothing is told for an agent you hide
 (Settings → General → Harnesses).
@@ -198,7 +199,9 @@ everything else works as before; the app doesn't ask again by itself.
   in its folder's name) where you have several, and then either the
   announcement's own sentence with the line the panel has under it, or the kind
   of the saved reset, how many there are, when they end, what they do or why they
-  can't be used yet, and sometimes when the list was last checked.
+  can't be used yet, and sometimes when the list was last checked. Once for each
+  sign-in, that saved resets are on and have a risk, until you have seen the notice
+  about it; a click on that one opens the panel.
 - **What it never says.** Your email, an account id or the token; the
   announcement's sentence is passed on as Anthropic wrote it. Others may see your
   screen: these texts can stand on the lock screen, as macOS's own setting for
@@ -215,12 +218,14 @@ everything else works as before; the app doesn't ask again by itself.
   whether it can be used, a code for whose it is, **when it ends, how many there are
   and how many you were told of**, when that was, when
   the app first saw it and last checked the list, and which reminders were handed over
-  and shown. So a restart doesn't repeat anything. The file is kept while alerts are
+  and shown. For the notice about saved resets: the codes of the sign-ins an alert
+  came for. So a restart doesn't repeat anything. The file is kept while alerts are
   off too. Turn "Show saved resets" off, or delete the account's data, and that
-  account's part is deleted, by the app, while it runs.
+  account's part is deleted, by the app, while it runs. Only the code that says the
+  notice had its alert stays, so that it doesn't come a second time.
 - **What it costs.** No request, nothing more read from an agent's files, no
-  entitlement. A click opens the provider's usage page in your browser. The app
-  can't use a reset.
+  entitlement. A click on a reset's alert opens the provider's usage page in your
+  browser. The app can't use a reset.
 
 This amends spec §10 (2026-12-25, user-directed).
 
@@ -228,9 +233,18 @@ This amends spec §10 (2026-12-25, user-directed).
 
 Claude can hold limit resets for you to use later, and one you don't use in time
 is gone. Anthropic gives the list of them only to Claude Code. Asked under this
-app's own name, it answers without the list. So there is a switch, "Show saved
-resets", for each Claude account in Settings → Accounts. It is **off** until you
-turn it on.
+app's own name, it answers without the list. So the app asks as Claude Code. This is
+**on** from the start. The app asks nothing for a sign-in until a person was shown the
+notice about it, and for 10 minutes after that: in the panel, in the dashboard, or
+under the output of a command in a terminal. An alert doesn't count, nor does output
+that goes to a file or another program, nor a terminal in which the app recognizes a
+coding agent. Each Claude account has a switch, "Show saved resets", in
+Settings → Accounts.
+
+An agent that types into your own terminal looks like you to the app, so the notice can
+count as shown without you having seen it; it then stays in the panel and in the
+dashboard, in a small window as one line, until somebody presses OK or turns saved
+resets off. If you hid Claude Code in the app, neither of them shows it.
 
 **What it does.** Once an hour, right after the account's ordinary request, the
 app sends a second one to the same address (`api.anthropic.com`), with your
@@ -247,33 +261,45 @@ not at the end of a quiet stretch.
   Anthropic could limit or close your account for it. It can't tell this request
   from Claude Code's own.
 - This code is public. So Anthropic could also block the app's ordinary request,
-  for everyone who uses the app, not only for those who turned this on.
+  for everyone who uses the app. This is on for everybody, so Anthropic will see far
+  more of these requests than before, and that makes it likelier.
 
 **What is kept.** The kind of each reset, how many are left, when they start and
 end, whether they can be used now, and when that was checked: in
 `saved-resets.json` in the app's own Application Support folder, and in the
 digest. The answer itself is never stored, and the ids in it are dropped as it
-is read. `resets-request.json`, beside it, holds when the app last asked. In
-both files the account is a short code, not its name. The switch is kept in the
-app's settings, with the sign-in's own id as Claude Code's file has it, not a
-short code. While the switch is on, `notices.json` also holds a notice for each
+is read. `resets-request.json`, beside it, holds when the app last asked and, after a
+refusal, until when it waits. In
+both files the account is a short code, not its name. The list of somebody who isn't
+signed in here any more is deleted after 30 days. The switch is kept in the
+app's settings as a short code, with when it was turned off or from when on it is
+asked. An entry from before this version has the sign-in's own id, until you next use
+the switch. `notices.json` holds the notice that this is on, with the short code and
+when it was shown. While the app asks, it also holds a notice for each
 reset (its kind, how many, when it ends, what it does, whether it can be used, and
 the short code), and the notice about an announced reset says whether the list had
 one. `alerts.json` and, with alerts on, macOS hold what
 [Alerts](#alerts-one-question-from-macos-only-when-you-ask-for-it) says.
 
 **What it never does.** It never uses a reset, and has no code that could. If
-Anthropic refuses, it doesn't ask again for a day. If somebody else signs in to
-the same folder, it is off for them; reminders already set for the first sign-in
+Anthropic refuses, gives no list for the account, or answers twice in a row with
+something the app can't read, it doesn't ask again for a day.
+If somebody else signs in to the same folder, nothing is asked for them until the
+notice was shown for their sign-in too; reminders already set for the first sign-in
 still come.
 
-**How to stop it.** Turn the switch off. The list and its notices are deleted at
-once, and the reminders are taken back; the time of
+**How to stop it.** Press "Turn Off" in the notice, turn the switch off, or run
+`agent-usage resets off`, which also works before anything was asked. "Off" stays off
+through updates. Each Mac has its own switch. A request that is just out is taken
+back, and nothing of an answer is kept. The list and its notices are deleted at once,
+or when the app or its background engine runs next. The app takes the reminders back
+too, while it runs: turned off with the app closed, those macOS already has still come
+until you open it. The time of
 the last request stays, so that switching off and on can't ask more often. Where
 you signed out, or somebody else is signed in, the button beside the switch does the
 same.
 
-This amends spec §10 (2026-12-25, user-directed).
+This amends spec §10 (twice on 2026-12-25, user-directed).
 
 ## Several agent homes: no new destination
 

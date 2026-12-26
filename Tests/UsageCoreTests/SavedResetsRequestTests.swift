@@ -214,11 +214,14 @@ struct SavedResetsRequestTests {
         #expect(read([]) { $0["eligible"] = false; $0["ineligible_reason"] = "surface" } == .failed(.refused))
         #expect(read([]) { $0["ineligible_reason"] = "cli_version" } == .failed(.tooOld))
         let unreadable: [(inout [String: Any]) -> Void] = [
-            { $0["eligible"] = false }, { $0["eligible"] = false; $0["ineligible_reason"] = "new" },
             { $0["eligible"] = nil }, { $0["grants"] = nil }, { $0["grants"] = "none" },
-            { $0["ineligible_reason"] = "new" },
         ]
         for edit in unreadable { #expect(read([], edit: edit) == .failed(.unreadable)) }
+        // An answer: this account has no list.
+        #expect(read([]) { $0["eligible"] = false } == .failed(.notListed))
+        #expect(read([]) { $0["eligible"] = false; $0["grants"] = nil } == .failed(.notListed))
+        #expect(read([]) { $0["eligible"] = false; $0["ineligible_reason"] = "new" } == .failed(.notListed))
+        #expect(read([]) { $0["ineligible_reason"] = "new" } == .failed(.notListed))
         let broken: [(inout [String: Any]) -> Void] = [
             { $0["resets_left"] = nil }, { $0["resets_left"] = "2" }, { $0["resets_left"] = 100_000 },
             { $0["resets_left"] = -1 },

@@ -21,6 +21,7 @@ public struct GeminiProvider: UsageProvider {
     /// Gemini blue #4285F4.
     public let accent = ProviderAccent(red: 0.259, green: 0.522, blue: 0.957)
     public let networkDestinations: [String] = []
+    public let agentShellVariables = ["GEMINI_CLI"]
     public let credentials: CredentialChain
     /// Its session logs carry prompts, not token counts — activity is
     /// prompt days only (see `scanTranscripts`).

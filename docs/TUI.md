@@ -29,7 +29,8 @@ dormant, harness shown — and the footer calls a switch done only when the
 digest shows it.
 
 `usage-tui --digest <file>` reads that file and talks to NO engine: no
-command (refresh, pace, focus, dismiss, the "seen" marks) unless
+command (refresh, pace, focus, dismiss, turning saved resets off, the "seen"
+marks and that a notice was shown) unless
 `--socket` names a socket too, and never `usaged ensure` either way; a key
 that would send one says "no engine — this pane reads a --digest file". A demo
 digest that aged past the heartbeat horizon used to read as offline and
@@ -51,11 +52,20 @@ what doesn't fit, and `X` dismisses only the rows on screen. A chart that
 fills the pane has no such list; its top line has the header's dot and count,
 says that the focused agent has an outage, and `n` goes from there to the first
 notice ([NOTICES.md](NOTICES.md), "TUI"). Under the
-meters come the extra lines (`ui/extras.rs`): the saved resets, if a person turned
-them on ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
-why, or "checking…" and "next check 20:55" before the first answer). Where that doesn't fit beside their label, the label takes a line of its
+meters come the extra lines (`ui/extras.rs`): the saved resets, if the app
+asks for them ("2 Fable · until Feb 14, 10:30", or since when they can't be checked and
+why, or "checking…" and "next check 20:55" before the first answer, or "not asked yet: read
+the notice first"). Where that doesn't fit beside their label, the label takes a line of its
 own: when a reset ends is never cut off, and a pane too short for all of them
-lists none. Then come paid credits, a promotional
+lists none. THAT NOTICE (`ui/saved_resets.rs`) stands over everything else, at
+the full width, whole or not at all, whichever agent is in focus: `o` turns saved resets
+off for the accounts it lists, `x` is OK wherever the pointer rests, and any key counts as
+seen once it has been there for two seconds, but not under the help and not in an agent's
+shell. An open chart doesn't have it: until it was shown the count of notices there has it
+too, and `n` goes back to it. A long account name is cut. Where it would cost the limits their
+place, one line says what to do instead, or the footer does, and stays until the notice
+is answered: "not asked yet" before it was shown, and after that that they are on, with a
+risk. Beside them come paid credits, a promotional
 credit, which drops its "of $100" in a narrow column, then the vendor's
 running promotions. One known only by the vendor's sentence shows that
 sentence's headline, and an announced reset's notice quotes it; the rest of

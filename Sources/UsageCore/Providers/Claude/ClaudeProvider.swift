@@ -19,6 +19,7 @@ public struct ClaudeProvider: UsageProvider {
     /// Anthropic terracotta #D97757.
     public let accent = ProviderAccent(red: 0.851, green: 0.467, blue: 0.341)
     public let networkDestinations = ["api.anthropic.com"]
+    public let agentShellVariables = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"]
     /// Anthropic's public status page (spec §10 amendment 2026-08-19).
     /// `status.anthropic.com` 301-redirects here, so the daemon polls the
     /// final host directly and skips the hop on every request.
@@ -92,6 +93,8 @@ public struct ClaudeProvider: UsageProvider {
             return .accounts
         case .promotion, .promotionEnding, .resetAvailable, .resetEnding:
             return .usagePage(links)
+        case .savedResetsOn:
+            return nil
         case nil:
             return nil
         }

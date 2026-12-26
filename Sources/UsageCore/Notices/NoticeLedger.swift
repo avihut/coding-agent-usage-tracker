@@ -109,14 +109,15 @@ public struct NoticeLedger: Sendable {
     }
 
     /// A face rendered these while pending. Marks only the ones not yet
-    /// seen; returns whether anything changed.
+    /// seen; returns whether anything changed. Not the notice about saved
+    /// resets: faces send this for rows nobody could read.
     @discardableResult
     public mutating func markSeen(ids: [String], at now: Date = Date()) -> Bool {
         let wanted = Set(ids)
         var changed = false
         for index in notices.indices
         where wanted.contains(notices[index].id) && notices[index].isPending
-            && notices[index].seenAt == nil {
+            && notices[index].seenAt == nil && !notices[index].isAboutSavedResetsOn {
             notices[index].seenAt = now
             changed = true
         }
@@ -137,10 +138,13 @@ public struct NoticeLedger: Sendable {
         return true
     }
 
+    /// Not the notice about saved resets, shown or not: it asks for an answer
+    /// of its own, and goes with its own OK or with "off".
     @discardableResult
     public mutating func dismissAll(at now: Date = Date()) -> Bool {
         var changed = false
-        for index in notices.indices where notices[index].isPending && notices[index].isDismissable {
+        for index in notices.indices
+        where notices[index].isPending && notices[index].isDismissable && !notices[index].isAboutSavedResetsOn {
             notices[index].dismissedAt = now
             if notices[index].seenAt == nil { notices[index].seenAt = now }
             changed = true

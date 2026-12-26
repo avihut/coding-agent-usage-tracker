@@ -21,6 +21,12 @@ class AgentUsage < Formula
       Run `agent-usage` to open the dashboard. The first time, it also sets up
       the background engine that reads your limits (a launch agent).
 
+      Once an hour, Agent Usage asks Anthropic which limit resets are saved for
+      your Claude account, and presents itself as Claude Code. Anthropic's rules
+      don't allow that, and it could limit or close the account.
+      Nothing is asked before the dashboard or a command has shown you this. To
+      turn it off: agent-usage resets off
+
       Before uninstalling, if you don't have the menu bar app, remove the
       engine: agent-usage daemon uninstall
       If you do have it, skip that step: it would switch off the app's

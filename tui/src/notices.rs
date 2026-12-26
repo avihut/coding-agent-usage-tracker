@@ -85,15 +85,44 @@ pub fn pending(digest: &LiveState) -> Pending<'_> {
     }
 }
 
+/// The notices that saved resets are on, in the order the accounts have
+/// everywhere: nothing is asked for a sign-in before somebody was shown its.
+pub fn saved_resets(digest: &LiveState) -> Vec<Notice<'_>> {
+    let place = |card: &NoticeCard| {
+        let mut profiles = digest.profiles.iter().flatten();
+        profiles
+            .position(|profile| Some(&profile.id) == card.profile.as_ref())
+            .unwrap_or(usize::MAX)
+    };
+    let mut found = pending(digest).items;
+    found.retain(|item| item.card.is_about_saved_resets_on() && item.card.owner.is_some());
+    found.sort_by_key(|item| (place(item.card), item.card.occurred_at));
+    found
+}
+
 impl<'a> Pending<'a> {
-    /// What the section lists: all but the outage in the banner. Whatever is
+    /// How many there are to tell of: the rows and, while it lights the dot,
+    /// the notice that saved resets are on. A dot without a number says
+    /// nothing.
+    pub fn count(&self) -> usize {
+        self.listed().len() + self.unshown()
+    }
+
+    /// The notices that saved resets are on which nobody was shown yet.
+    pub fn unshown(&self) -> usize {
+        let unshown = |item: &&Notice| item.card.is_about_saved_resets_on() && !item.card.seen;
+        self.items.iter().filter(unshown).count()
+    }
+
+    /// What the section lists: all but the outage in the banner and the notice
+    /// that saved resets are on, which has a block of its own. Whatever is
     /// about a reset comes first, because a pane may have no room for the
     /// rest and a reset can be gone before anybody looks again.
     pub fn listed(&self) -> Vec<Notice<'a>> {
         let mut listed: Vec<Notice> = self
             .items
             .iter()
-            .filter(|item| !item.is_in_banner())
+            .filter(|item| !item.is_in_banner() && !item.card.is_about_saved_resets_on())
             .copied()
             .collect();
         listed.sort_by_key(|item| item.card.reset_order());
@@ -189,11 +218,25 @@ pub mod tests {
         outage
     }
 
+    /// The notice that saved resets are on, for one sign-in.
+    pub fn saved_resets_on(owner: &str, seen: bool) -> Value {
+        let id = format!("savedResetsOn|{owner}");
+        let at = "2026-09-19T11:50:00Z";
+        let mut on = notice(&id, "savedResetsOn", "Saved resets: on", at);
+        on["owner"] = owner.into();
+        on["seen"] = seen.into();
+        on["dismissable"] = seen.into();
+        if seen {
+            on["quiet"] = true.into();
+        }
+        on
+    }
+
     /// Puts notices in one agent's card, and at the top level if it is the
     /// one in focus, as the engine does.
     pub fn put(digest: &mut Value, agent: &str, items: &[Value]) {
-        let quiet = |item: &&Value| item["ownsMenuBarSurface"] == false;
-        let card = json!({ "indicator": items.iter().any(|item| quiet(&item)),
+        let loud = |item: &Value| item["ownsMenuBarSurface"] == false && item["quiet"] != true;
+        let card = json!({ "indicator": items.iter().any(loud),
             "pendingCount": items.len(), "items": items });
         if digest["engine"]["providerID"] == agent {
             digest["notices"] = card.clone();
@@ -277,6 +320,31 @@ pub mod tests {
         assert_eq!(ids(&all.items), ["codex:reset|2"]);
         assert!(all.indicator && !all.several);
         assert!(all.items[0].agent.in_focus);
+    }
+
+    /// It has a block of its own, and is counted until somebody was shown it.
+    #[test]
+    fn saved_resets_being_on_is_never_a_row() {
+        let mut digest = codex_in_focus();
+        let reset = digest["harnesses"][0]["notices"]["items"][0].clone();
+        for (seen, count) in [(false, 2), (true, 1)] {
+            put(
+                &mut digest,
+                "claude",
+                &[saved_resets_on("a", seen), reset.clone()],
+            );
+            let state = state(&digest);
+            let all = pending(&state);
+            assert_eq!(ids(&all.listed()), ["reset|1"]);
+            assert_eq!((all.count(), all.unshown()), (count, count - 1));
+            // Claude's colour, with Codex in front.
+            let own = saved_resets(&state);
+            assert_eq!(ids(&own), ["savedResetsOn|a"]);
+            assert_eq!(
+                (own[0].agent.name, own[0].agent.in_focus),
+                ("Claude", false)
+            );
+        }
     }
 
     /// Only the outage in the banner is left out: another agent's stands

@@ -8,7 +8,7 @@ import Foundation
 /// that none are left.
 public struct SavedResetsStatus: Codable, Sendable, Equatable {
     public enum State: String, Sendable {
-        /// Nobody turned it on for this sign-in.
+        /// Not asked for: `offBecause` says why.
         case off
         /// On, and no answer to go by: nothing asked yet, or the last "none"
         /// is too old to repeat.
@@ -20,7 +20,21 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
         case cantCheck
     }
 
+    /// Why nothing is asked. A state of its own would mean nothing to an older
+    /// face or a script; "off" makes both do the right thing.
+    public enum OffReason: String, Sendable {
+        /// By a person, for this sign-in.
+        case turnedOff
+        /// Nobody was shown the notice yet.
+        case notShown
+        case noSignIn
+    }
+
     public let state: String
+    /// `OffReason`; only in `off`, and absent from an older writer.
+    public let offBecause: String?
+    /// "not asked yet: read the notice first"; only while that is why.
+    public let offCaption: String?
     /// One per kind, end and availability, the soonest end first. Without the
     /// ones already over, which a reader checks again.
     public let groups: [SavedResetGroup]
@@ -30,6 +44,13 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
     public let asOfCaption: String?
     /// Present exactly in `cantCheck`.
     public let problem: SavedResetsProblem?
+    /// Only in `known`, while the app has tried in vain for two hours or more:
+    /// the list stands, and a new reset wouldn't be noticed. `checkedAt` is
+    /// when it last was.
+    public let failingSince: Date?
+    /// "The sign-in ran out. Open Claude Code to renew it."; present exactly
+    /// when `failingSince` is.
+    public let failingReason: String?
     /// Whose resets these are: another value after somebody else signed in.
     /// Opaque, never shown; absent in `off`.
     public let owner: String?
@@ -42,6 +63,7 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
     public let waitCaption: String?
 
     static let checking = "checking…"
+    public static let notShown = "not asked yet: read the notice first"
     /// What a face says when it can't tell more: a writer from before
     /// `waitCaption`, or a digest nobody has rewritten for a while.
     public static let notChecked = "not checked yet"
@@ -49,9 +71,12 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
     public init(
         state: State, groups: [SavedResetGroup] = [], checkedAt: Date? = nil,
         asOfCaption: String? = nil, problem: SavedResetsProblem? = nil, owner: String? = nil,
-        nextCheckAt: Date? = nil, waitCaption: String? = nil
+        nextCheckAt: Date? = nil, waitCaption: String? = nil, offBecause: OffReason? = nil,
+        failing: (since: Date, reason: String)? = nil
     ) {
         self.state = state.rawValue
+        self.offBecause = offBecause?.rawValue
+        offCaption = offBecause == .notShown ? Self.notShown : nil
         self.groups = groups
         self.checkedAt = checkedAt
         self.asOfCaption = asOfCaption
@@ -59,9 +84,12 @@ public struct SavedResetsStatus: Codable, Sendable, Equatable {
         self.owner = owner
         self.nextCheckAt = nextCheckAt
         self.waitCaption = waitCaption
+        failingSince = failing?.since
+        failingReason = failing?.reason
     }
 
     public var stateValue: State? { State(rawValue: state) }
+    public var offReason: OffReason? { offBecause.flatMap(OffReason.init) }
 
     /// The groups still to be shown at `now`.
     public func groups(at now: Date) -> [SavedResetGroup] {
@@ -131,13 +159,15 @@ public struct SavedResetGroup: Codable, Sendable, Equatable {
 /// Why the list can't be checked.
 public struct SavedResetsProblem: Codable, Sendable, Equatable {
     /// `SavedResetsFailure`: "refused" | "tooOld" | "noVersion" | "offline" |
-    /// "signInExpired" | "unreadable" | "notSaved" | "stillReading".
+    /// "signInExpired" | "unreadable" | "notListed" | "notSaved" |
+    /// "stillReading".
     public let cause: String
     /// The first failure since the last clear answer.
     public let since: Date
-    /// Present while a refusal keeps the app from asking.
+    /// Present while the app waits for a day: refused, no list, or twice in a
+    /// row an answer it can't read.
     public let nextTryAt: Date?
-    /// "can't check since Thu 14:10"
+    /// "can't check since Thu 14:10", or "no list" where the vendor gives none.
     public let caption: String
     /// "Anthropic refused the request. Next try Sat 14:10."
     public let detail: String
@@ -148,19 +178,27 @@ public struct SavedResetsProblem: Codable, Sendable, Equatable {
     public let lastKnown: String?
     /// "next try Sat 14:10"; present exactly when `nextTryAt` is.
     public let nextTryCaption: String?
+
+    /// The vendor's answer and no fault: nothing to warn of, and nothing a
+    /// person can do.
+    public var isNoList: Bool { cause == SavedResetsFailure.notListed.rawValue }
 }
 
 /// What the engine knows about one account's saved resets, for the builder.
 struct SavedResetsInput {
     let words: SavedResetsWords
-    /// Nil while the switch is off for whoever is signed in.
+    /// Nil while whoever is signed in isn't asked about.
     let owner: String?
+    /// Nil when nobody is signed in.
+    var standing: SavedResetsSwitch.Standing?
     var answer = SavedResetsLedger.Answer()
     var times: SavedResetsLedger.Times?
     /// Since when the app is asking; nil when it isn't, and then `nextCheckAt`
     /// says when it will.
     var askedSince: Date?
     var nextCheckAt: Date?
+    /// `SavedResetsLedger.isStuck`
+    var isStuck = false
 }
 
 extension SavedResetsStatus {
@@ -177,7 +215,9 @@ extension SavedResetsStatus {
         _ input: SavedResetsInput, now: Date, calendar: Calendar = .current, locale: Locale = .current
     ) {
         guard let owner = input.owner else {
-            self.init(state: .off)
+            self.init(
+                state: .off,
+                offBecause: input.standing == nil ? .noSignIn : input.standing == .turnedOff ? .turnedOff : .notShown)
             return
         }
         let answer = input.answer
@@ -203,7 +243,7 @@ extension SavedResetsStatus {
                 state: .cantCheck, groups: groups, checkedAt: answer.checkedAt,
                 problem: SavedResetsProblem(
                     cause: failure.rawValue, since: since, nextTryAt: next,
-                    caption: "can't check since \(stamp(since))",
+                    caption: failure == .notListed ? "no list" : "can't check since \(stamp(since))",
                     detail: [
                         reason.sentence,
                         nextCaption.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." },
@@ -226,11 +266,15 @@ extension SavedResetsStatus {
                 waitCaption: again != nil ? Self.checking : next.map { "next check \(upcoming($0))" })
             return
         }
+        var failing: (since: Date, reason: String)?
+        if input.isStuck, let since = answer.failingSince, let failure = answer.failure {
+            failing = (since, input.words.reason(failure).sentence)
+        }
         self.init(
             state: .known, groups: groups, checkedAt: checkedAt,
             asOfCaption: now.timeIntervalSince(checkedAt) >= Self.agingAfter
                 ? "as of \(stamp(checkedAt))" : nil,
-            owner: owner)
+            owner: owner, failing: failing)
     }
 }
 

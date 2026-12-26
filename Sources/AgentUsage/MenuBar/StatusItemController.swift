@@ -43,6 +43,9 @@ final class StatusItemController: NSResponder {
     var items: [Item] = []
     let popover = NSPopover()
     let hoverPopover = NSPopover()
+    /// Whether somebody has the panel in front of them, for the one notice that
+    /// has to be shown before anything is asked.
+    private let presence = PanelPresence()
     var hoverTask: Task<Void, Never>?
     /// The cell the pointer is over (nil id = that harness's mark), as of
     /// the last mouse event — what the dwell task reads when it fires.
@@ -93,6 +96,7 @@ final class StatusItemController: NSResponder {
             }
         }
         registry.onProfilesChange = { [weak self] in self?.render() }
+        registry.onShowPanel = { [weak self] account in self?.showPanel(at: account, byClick: true) }
 
         // The bar-wide preferences are plain @AppStorage in Settings; the
         // bar has to notice them change. Cheap: `render` skips an identical
@@ -136,7 +140,8 @@ final class StatusItemController: NSResponder {
                 },
                 onOpenSession: { [weak self] id, owner in
                     self?.showSessions(selecting: id, in: owner)
-                }))
+                },
+                presence: presence))
         host.sizingOptions = .preferredContentSize
         return host
     }
@@ -351,7 +356,7 @@ final class StatusItemController: NSResponder {
         if let clickedID, clickedID != registry.focusedID { registry.focus(clickedID) }
         let button = (clicked?.item ?? items.first)?.statusItem.button
         guard let button else { return }
-        openPanel(from: button)
+        openPanel(from: button, byClick: true)
     }
 
     /// `--click-log <file>`: how a bar click resolved, one line each. The
@@ -388,7 +393,7 @@ final class StatusItemController: NSResponder {
         }
     }
 
-    private func openPanel(from button: NSStatusBarButton) {
+    private func openPanel(from button: NSStatusBarButton, byClick: Bool) {
         let store = registry.focusedStore
         store.scanActivity()
         // The Activity section counts its scope's accounts, not only the
@@ -414,16 +419,21 @@ final class StatusItemController: NSResponder {
         // SwiftUI tap targets (day drill-down, meter rows) then need two
         // clicks, while NSControl-backed pickers (acceptsFirstMouse)
         // mask the problem. Claiming key at show makes first clicks land.
-        popover.contentViewController?.view.window?.makeKey()
+        let window = popover.contentViewController?.view.window
+        window?.makeKey()
+        presence.opened(in: window, byClick: byClick)
         beginDismissMonitoring()
     }
 
     /// Opens the main panel if it isn't showing — the `--panel` launch
     /// hatch's entry point: synthetic AX clicks on the status item proved
-    /// unreliable, and the popover never registers in AXWindows anyway.
-    func showPanel() {
-        guard !popover.isShown, let button = items.first?.statusItem.button else { return }
-        openPanel(from: button)
+    /// unreliable, and the popover never registers in AXWindows anyway. With a
+    /// person's click elsewhere it opens at the account that click was about.
+    func showPanel(at account: String? = nil, byClick: Bool = false) {
+        if let account, account != registry.focusedID { registry.focus(account) }
+        let own = items.first { $0.profileID != nil && $0.profileID == account }
+        guard !popover.isShown, let button = (own ?? items.first)?.statusItem.button else { return }
+        openPanel(from: button, byClick: byClick)
     }
 
     /// Opens the settings window; also the `--settings` launch hatch, since
@@ -496,6 +506,7 @@ extension StatusItemController: NSPopoverDelegate {
     // so the monitors never outlive the panel.
     func popoverDidClose(_ notification: Notification) {
         endDismissMonitoring()
+        presence.closed()
         // The click's focus is forgotten and activity rules again; a switch
         // decided while the panel was open lands now.
         registry.holdFocus(false)

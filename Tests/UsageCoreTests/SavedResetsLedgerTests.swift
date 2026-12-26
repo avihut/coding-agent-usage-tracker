@@ -23,19 +23,19 @@ struct SavedResetsLedgerTests {
     func spacing() {
         withFolder { folder in
             let first = SavedResetsLedger(directory: folder, now: now)
-            #expect(first.mayAsk(owner, at: now))
+            #expect(first.mayAsk(owner, from: nil, at: now))
             #expect(first.begin(owner, at: now))
-            #expect(!first.mayAsk(owner, at: now + hour - 1))
-            #expect(first.mayAsk("somebody-else", at: now))
+            #expect(!first.mayAsk(owner, from: nil, at: now + hour - 1))
+            #expect(first.mayAsk("somebody-else", from: nil, at: now))
             let second = SavedResetsLedger(directory: folder, now: now + 60)
-            #expect(!second.mayAsk(owner, at: now + hour - 1))
-            #expect(second.mayAsk(owner, at: now + hour))
-            #expect(!second.mayAsk(owner, at: now - 60))
+            #expect(!second.mayAsk(owner, from: nil, at: now + hour - 1))
+            #expect(second.mayAsk(owner, from: nil, at: now + hour))
+            #expect(!second.mayAsk(owner, from: nil, at: now - 60))
             // The clock set back a month: an hour from then, no sooner, no later.
             let then = now - 30 * 86400
-            #expect(!second.mayAsk(owner, at: then))
-            #expect(!second.mayAsk(owner, at: then + hour - 1))
-            #expect(second.mayAsk(owner, at: then + hour))
+            #expect(!second.mayAsk(owner, from: nil, at: then))
+            #expect(!second.mayAsk(owner, from: nil, at: then + hour - 1))
+            #expect(second.mayAsk(owner, from: nil, at: then + hour))
         }
     }
 
@@ -43,18 +43,18 @@ struct SavedResetsLedgerTests {
     func soonest() {
         withFolder { folder in
             let ledger = SavedResetsLedger(directory: folder, now: now)
-            #expect(ledger.soonest(owner, at: now) == nil)
+            #expect(ledger.soonest(owner, from: nil, at: now) == nil)
             #expect(ledger.begin(owner, at: now) && ledger.asking == [owner])
             ledger.finish(owner)
-            #expect(ledger.asking.isEmpty && ledger.soonest(owner, at: now + 60) == now + hour)
-            #expect(ledger.soonest(owner, at: now - 86400) == now - 86400 + hour)
+            #expect(ledger.asking.isEmpty && ledger.soonest(owner, from: nil, at: now + 60) == now + hour)
+            #expect(ledger.soonest(owner, from: nil, at: now - 86400) == now - 86400 + hour)
             ledger.land(.failed(.refused), for: owner, at: now)
-            #expect(ledger.soonest(owner, at: now + 60) == now + 24 * hour)
+            #expect(ledger.soonest(owner, from: nil, at: now + 60) == now + 24 * hour)
             // Only told, not changed: the entry is as it was.
             #expect(ledger.times[owner]?.askedAt == now)
             // The switch off and on again leaves the pause.
-            ledger.keep(only: [])
-            #expect(ledger.soonest(owner, at: now + 60) == now + 24 * hour)
+            ledger.keep { _, _ in false }
+            #expect(ledger.soonest(owner, from: nil, at: now + 60) == now + 24 * hour)
         }
     }
 
@@ -65,9 +65,9 @@ struct SavedResetsLedgerTests {
             let ahead = now + 365 * 86400
             #expect(ledger.begin(owner, at: ahead))
             ledger.land(.failed(.refused), for: owner, at: ahead)
-            #expect(!ledger.mayAsk(owner, at: now))
-            #expect(!ledger.mayAsk(owner, at: now + 24 * hour - 1))
-            #expect(ledger.mayAsk(owner, at: now + 24 * hour))
+            #expect(!ledger.mayAsk(owner, from: nil, at: now))
+            #expect(!ledger.mayAsk(owner, from: nil, at: now + 24 * hour - 1))
+            #expect(ledger.mayAsk(owner, from: nil, at: now + 24 * hour))
         }
     }
 
@@ -129,7 +129,7 @@ struct SavedResetsLedgerTests {
             try Data().write(to: folder)
             let blocked = SavedResetsLedger(directory: folder, now: now)
             #expect(!blocked.begin(owner, at: now))
-            #expect(blocked.mayAsk(owner, at: now))
+            #expect(blocked.mayAsk(owner, from: nil, at: now))
             // The reason is told, or it would look like a wait without an end.
             #expect(blocked.answers[owner]?.failure == .notSaved && blocked.asking.isEmpty)
             // Trying in vain all the same, so an old answer doesn't stand for good.
@@ -140,9 +140,9 @@ struct SavedResetsLedgerTests {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("{".utf8).write(to: folder.appending(path: "resets-request.json"))
             let ledger = SavedResetsLedger(directory: folder, now: now)
-            #expect(!ledger.mayAsk(owner, at: now + hour - 1))
-            #expect(ledger.soonest(owner, at: now) == now + hour)
-            #expect(ledger.mayAsk(owner, at: now + hour))
+            #expect(!ledger.mayAsk(owner, from: nil, at: now + hour - 1))
+            #expect(ledger.soonest(owner, from: nil, at: now) == now + hour)
+            #expect(ledger.mayAsk(owner, from: nil, at: now + hour))
             #expect(ledger.begin(owner, at: now + hour))
             ledger.land(.known(two), for: owner, at: now + hour)
             for name in ["resets-request.json", "saved-resets.json"] {
@@ -158,15 +158,39 @@ struct SavedResetsLedgerTests {
         for (outcome, pause) in [
             (SavedResetsOutcome.failed(.refused), 24 * hour), (.failed(.tooOld), 24 * hour),
             (.failed(.refused, retryAfter: 60), 24 * hour), (.failed(.refused, retryAfter: 30 * hour), 30 * hour),
-            (.failed(.offline), hour), (.failed(.unreadable), hour), (.known([]), hour),
+            (.failed(.notListed), 24 * hour), (.failed(.offline), hour), (.failed(.unreadable), hour),
+            (.known([]), hour),
         ] {
             withFolder { folder in
                 let ledger = SavedResetsLedger(directory: folder, now: now)
                 #expect(ledger.begin(owner, at: now))
                 ledger.land(outcome, for: owner, at: now)
-                #expect(!ledger.mayAsk(owner, at: now + pause - 1), "\(outcome)")
-                #expect(ledger.mayAsk(owner, at: now + pause), "\(outcome)")
+                #expect(!ledger.mayAsk(owner, from: nil, at: now + pause - 1), "\(outcome)")
+                #expect(ledger.mayAsk(owner, from: nil, at: now + pause), "\(outcome)")
             }
+        }
+    }
+
+    @Test("unreadable twice in a row: once a day, also after a restart, until one can be read")
+    func unreadableTwice() {
+        withFolder { folder in
+            var at = now
+            @MainActor func ask(_ outcome: SavedResetsOutcome, nextAfter pause: TimeInterval) {
+                let ledger = SavedResetsLedger(directory: folder, now: at)
+                #expect(ledger.begin(owner, at: at))
+                ledger.land(outcome, for: owner, at: at)
+                // The reason stands for as long as the pause does.
+                ledger.noteOrdinary(.network, for: owner, at: at + 300)
+                #expect(ledger.soonest(owner, from: nil, at: at) == at + pause)
+                if pause > hour { #expect(ledger.answers[owner]?.failure == .unreadable) }
+                at += pause
+            }
+            ask(.failed(.unreadable), nextAfter: hour)
+            ask(.failed(.offline), nextAfter: hour)
+            ask(.failed(.unreadable), nextAfter: 24 * hour)
+            ask(.failed(.unreadable), nextAfter: 24 * hour)
+            ask(.known([]), nextAfter: hour)
+            ask(.failed(.unreadable), nextAfter: hour)
         }
     }
 
@@ -195,8 +219,8 @@ struct SavedResetsLedgerTests {
             ledger.noteOrdinary(.network, for: owner, at: now + 300)
             ledger.noteOrdinary(nil, for: owner, at: now + 600)
             #expect(ledger.answers[owner]?.failure == .refused)
-            #expect(!ledger.mayAsk(owner, at: now + 24 * hour - 1))
-            #expect(ledger.mayAsk(owner, at: now + 24 * hour))
+            #expect(!ledger.mayAsk(owner, from: nil, at: now + 24 * hour - 1))
+            #expect(ledger.mayAsk(owner, from: nil, at: now + 24 * hour))
         }
         withFolder { folder in
             let ledger = SavedResetsLedger(directory: folder, now: now)
@@ -205,7 +229,7 @@ struct SavedResetsLedgerTests {
             ledger.noteOrdinary(.signInExpired, for: owner, at: now + 300)
             #expect(ledger.answers[owner]?.failure == .signInExpired)
             ledger.noteOrdinary(nil, for: owner, at: now + 600)
-            #expect(ledger.mayAsk(owner, at: now + hour))
+            #expect(ledger.mayAsk(owner, from: nil, at: now + hour))
         }
     }
 
@@ -217,7 +241,7 @@ struct SavedResetsLedgerTests {
                 #expect(ledger.begin(owner, at: now))
                 ledger.land(.known(two), for: owner, at: now)
                 ledger.noteOrdinary(.rateLimited(retryAfter: 5), for: owner, at: now + delay)
-                #expect(ledger.mayAsk(owner, at: now + delay + 2 * hour) != waits)
+                #expect(ledger.mayAsk(owner, from: nil, at: now + delay + 2 * hour) != waits)
                 #expect(ledger.answers[owner]?.resets == two)
             }
         }
@@ -229,13 +253,13 @@ struct SavedResetsLedgerTests {
             let ledger = SavedResetsLedger(directory: folder, now: now)
             #expect(ledger.begin(owner, at: now))
             ledger.land(.known(two), for: owner, at: now)
-            ledger.keep(only: [owner])
+            ledger.keep { who, _ in who == owner }
             #expect(ledger.answers[owner] != nil)
-            ledger.keep(only: [])
+            ledger.keep { _, _ in false }
             #expect(ledger.answers.isEmpty)
             #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "saved-resets.json").path))
-            #expect(!ledger.mayAsk(owner, at: now + 60))
-            #expect(!SavedResetsLedger(directory: folder, now: now).mayAsk(owner, at: now + 60))
+            #expect(!ledger.mayAsk(owner, from: nil, at: now + 60))
+            #expect(!SavedResetsLedger(directory: folder, now: now).mayAsk(owner, from: nil, at: now + 60))
         }
     }
 

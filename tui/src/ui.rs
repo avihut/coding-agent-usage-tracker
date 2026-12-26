@@ -19,6 +19,7 @@ pub use notices::{notice_count, notice_dot};
 mod consumption;
 mod extras;
 mod notices;
+mod saved_resets;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -453,10 +454,12 @@ pub fn wrap_words(text: &str, width: usize) -> Vec<String> {
     if width == 0 {
         return Vec::new();
     }
+    // In columns: a name in Chinese takes two for each letter.
+    let columns = |text: &str| Span::raw(text).width();
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         match lines.last_mut() {
-            Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
+            Some(line) if columns(line) + 1 + columns(word) <= width => {
                 line.push(' ');
                 line.push_str(word);
             }
@@ -488,7 +491,8 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     app.focus_hit = focus;
     app.hits.clear();
     app.drawn_notices.clear();
-    let area = frame.area();
+    let screen = frame.area();
+    let area = screen;
     let Some(digest) = app.digest.clone() else {
         // No digest yet, but a host holds the lease: starting under load,
         // not absent — and nothing to install.
@@ -499,9 +503,12 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     let freshness = app.freshness(now);
     if layout::shape(area) == Shape::Strip {
         render_strip(frame, area, &digest, freshness, now);
+        saved_resets::render_strip(frame, app, &digest, area);
         return;
     }
 
+    // Above everything, and what it leaves is the dashboard's.
+    let area = saved_resets::render(frame, app, &digest, area, now);
     let data = Dash::build(app, &digest, area, now);
 
     match app.surface.clone() {
@@ -532,7 +539,7 @@ pub fn render(frame: &mut Frame, app: &mut App, now: OffsetDateTime) {
     if app.show_help {
         // Over whatever is drawn below it.
         app.drawn_notices.clear();
-        render_help(frame, area);
+        render_help(frame, screen);
     } else if let Some(rect) = halo {
         highlight_band(frame, rect);
     }
@@ -1064,13 +1071,16 @@ fn header<'a>(
     // Pending notices, counted where the dot can't say how many.
     let count = notice_count(&pending)
         .map(|count| Span::styled(format!("{}{count}", glyphs().sep), style(DIM)));
+    // Beside a chart nothing but the count tells that saved resets are on.
+    let only_here = app.surface != Surface::Dashboard && pending.unshown() > 0;
     let build = |compact: bool| -> Vec<Span<'a>> {
         let mut status: Vec<Span> = Vec::new();
         // An error's words can be longer than the pane, and an old reading's
         // day takes half a narrow one. Where no section lists the notices,
         // neither may push the count off its edge.
-        let count_first =
-            compact && unlisted && matches!(freshness, Freshness::Stale | Freshness::Old);
+        let count_first = compact
+            && (unlisted || only_here)
+            && matches!(freshness, Freshness::Stale | Freshness::Old);
         match freshness {
             Freshness::Live => {
                 status.push(Span::styled(glyphs().live, style(accent)));
@@ -1205,10 +1215,12 @@ fn header<'a>(
                 ));
             }
             Freshness::EngineOffline => {
-                status.push(Span::styled(
-                    "engine offline — start: agent-usage daemon install",
-                    style(CRITICAL),
-                ));
+                status.push(Span::styled("engine offline", style(CRITICAL)));
+                if only_here {
+                    status.extend(count.clone());
+                }
+                let start = " — start: agent-usage daemon install";
+                status.push(Span::styled(start, style(CRITICAL)));
                 return status;
             }
         }
@@ -2208,6 +2220,12 @@ fn footer<'a>(
     // `u` only where there is a total to switch to.
     let agents = digest.all_agents.is_some();
     let keys = match app.surface {
+        Surface::Dashboard if app.resets_in_footer.is_some() => {
+            app.resets_in_footer.unwrap_or_default()
+        }
+        Surface::Dashboard if app.resets_drawn.is_some() => {
+            "q quit / r refresh / o turn off saved resets / x OK / ? help"
+        }
         Surface::Dashboard if switchable && agents => {
             "q quit / r refresh / a account / u agents / v span / c cost / p pace / 1-3 meters / ? help"
         }
@@ -2238,7 +2256,7 @@ fn footer<'a>(
                 style(WARNING),
             ));
         }
-    } else {
+    } else if app.resets_in_footer.is_none() {
         spans.push(Span::styled(
             format!(
                 "  {}{}v{}{}{}",
@@ -2256,6 +2274,14 @@ fn footer<'a>(
     // minor enough not to have earned a banner row of its own. Right-aligned
     // rather than appended, so it can't be the thing a narrow pane clips.
     place_status_in_footer(&mut spans, status, width);
+    // In a small pane only this line names the risk: in the ordinary text
+    // colour, and only the keys after it as faint as ever.
+    if app.resets_in_footer == Some(keys) {
+        let line = spans.remove(0).content;
+        let (words, rest) = line.split_at(line.find(" / ").unwrap_or(line.len()));
+        spans.insert(0, Span::styled(rest.to_owned(), style(FAINT)));
+        spans.insert(0, Span::raw(words.to_owned()));
+    }
     Paragraph::new(Line::from(spans))
 }
 
@@ -2437,6 +2463,7 @@ fn render_help(frame: &mut Frame, area: Rect) {
         Line::raw("[ ]         page the activity view into the past"),
         Line::raw("n           jump to the notifications"),
         Line::raw("x / X       dismiss the focused notification / all listed"),
+        Line::raw("o / x       notice on saved resets: turn off / OK"),
         Line::raw("←→          scrub the open meter chart"),
         Line::raw("esc         back (cursor → surface → quit)"),
         Line::raw("mouse       hover readouts · wheel pages/scrubs"),

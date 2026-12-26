@@ -49,6 +49,8 @@ extension UsageProvider {
             return .accounts
         case .promotion, .promotionEnding, .resetAvailable, .resetEnding:
             return .usagePage(links)
+        case .savedResetsOn:
+            return nil // its buttons are all there is to do
         case nil:
             return notice.url.flatMap(URL.init(string:)).map { .web($0) }
         }

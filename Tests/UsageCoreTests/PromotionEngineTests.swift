@@ -61,7 +61,9 @@ struct PromotionEngineTests {
                 epochs: [], now: now)
         }
 
-        var pending: [Notice] { engine.services.notices.pending }
+        /// Without the one that saved resets are on, which every sign-in gets.
+        var pending: [Notice] { engine.services.notices.pending.filter { !$0.isAboutSavedResetsOn } }
+        var notices: [Notice] { engine.services.notices.notices.filter { !$0.isAboutSavedResetsOn } }
 
         func teardown() {
             engine?.shutdown()
@@ -143,7 +145,7 @@ struct PromotionEngineTests {
         // Not even the notices file is needed.
         rig.engine.shutdown()
         let ledger = rig.engine.services.notices.ledger.fileURL
-        #expect(rig.engine.services.notices.notices.count == 1)
+        #expect(rig.notices.count == 1)
         try? FileManager.default.removeItem(at: ledger)
         #expect(!FileManager.default.fileExists(atPath: ledger.path))
 
@@ -275,11 +277,11 @@ struct PromotionEngineTests {
 
         rig.start()
         #expect(look(plain))
-        let told = rig.engine.services.notices.notices
+        let told = rig.notices
         #expect(told.count == 1 && rig.pending.isEmpty)
         // Nothing to redraw, nothing to say, and the forecast has its number.
         #expect(!look(numbered) && !look(numbered))
-        #expect(rig.pending.isEmpty && rig.engine.services.notices.notices == told)
+        #expect(rig.pending.isEmpty && rig.notices == told)
         #expect(PromotionDates(directory: rig.support).offers.map(\.multiplier) == [2])
         #expect(rig.engine.promotionDates.offers.map(\.multiplier) == [2])
     }
@@ -352,7 +354,7 @@ struct PromotionEngineTests {
         rig.look([offer], writtenAt: back, at: back.addingTimeInterval(4 * 86400))
         rig.look([offer], writtenAt: back.addingTimeInterval(4 * 86400), at: back.addingTimeInterval(4 * 86400))
         #expect(rig.pending.isEmpty)
-        #expect(rig.engine.services.notices.notices.count == 1)
+        #expect(rig.notices.count == 1)
     }
 
     @Test("an offer pulled early ends at a recent record that misses it, never at an old one")

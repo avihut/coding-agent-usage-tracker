@@ -65,6 +65,9 @@ public struct AccountRef: Codable, Sendable, Equatable {
     public let organizationName: String?
     public let tier: String?
 
+    /// `AccountIdentity.key`
+    public var key: String { "\(accountUuid)|\(organizationUuid ?? "")" }
+
     public init(
         label: String, accountUuid: String, organizationUuid: String?,
         email: String?, displayName: String?, organizationName: String?,

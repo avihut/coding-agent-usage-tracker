@@ -58,9 +58,12 @@ public protocol UsageProvider: Sendable {
     var accountIdentity: (any AccountIdentitySource)? { get }
     /// How to list the limit resets an account has saved, when the vendor
     /// has such a list (spec §10 amendment 2026-12-25). Nil = there is no
-    /// such thing, no switch and no line. With one, nothing is asked until a
-    /// person turns it on for the account.
+    /// such thing, no switch and no line. With one, nothing is asked for a
+    /// sign-in until a person was shown the notice about it, or turned it on.
     var savedResets: (any SavedResetsSource)? { get }
+    /// Variables the agent sets for the commands it runs: with one of them set
+    /// it is no person that reads the terminal (`AgentShell`).
+    var agentShellVariables: [String] { get }
     /// Whether the agent's traces record tokens at all. False for an agent
     /// whose activity is prompt counts only — a cross-agent consumption
     /// total names it ("reports no tokens") instead of counting it as zero.
@@ -175,6 +178,7 @@ extension UsageProvider {
     public var accountIdentity: (any AccountIdentitySource)? { nil }
     /// Opt-in: most vendors have no saved resets to list.
     public var savedResets: (any SavedResetsSource)? { nil }
+    public var agentShellVariables: [String] { [] }
     /// Opt-out: traces carry tokens unless the provider says otherwise.
     public var reportsTokens: Bool { true }
     /// Opt-in: one home, the implicit default profile.

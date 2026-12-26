@@ -16,10 +16,10 @@ pub fn notice_dot(pending: &Pending) -> Option<Span<'static>> {
     })
 }
 
-/// How many the section would list, drawn or not: "2 notices". The outage in
-/// the banner isn't one.
+/// How many there are, drawn or not: "2 notices". The outage in the banner
+/// isn't one.
 pub fn notice_count(pending: &Pending) -> Option<String> {
-    match pending.listed().len() {
+    match pending.count() {
         0 => None,
         count => Some(counted(count, "notice")),
     }

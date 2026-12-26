@@ -192,8 +192,35 @@ alert.
   (additive), and the dot has ONE rule, `NoticeCard.lightsMenuBarDot`. Not
   `ownsMenuBarSurface`: the TUI doesn't list rows that carry that. A click
   opens the provider's own `links.usageSettings`, never a link from the offer.
-- AN ANNOUNCED RESET BESIDE THE ACCOUNT'S OWN LIST (2026-12-25, only where a person
-  turned saved resets on, `NoticeDetector.compare(announcedWith:)`): which reset was
+- SAVED RESETS ARE ON (2026-12-25, `savedResetsOn`, `NoticeDetector.apply(savedResetsOf:)`):
+  one row for each SIGN-IN that wasn't turned off and that nobody was shown it for, however
+  many folders it has. Nothing is asked for that sign-in before (§10). The words are
+  the provider's (`SavedResetsWords.onTitle`, `onText`); the faces show the text whole or
+  not at all, once, with every account it is about (`LiveState.savedResetsNotices`):
+  those of every agent that isn't hidden, whichever is in focus, and in the order the
+  digest lists the accounts. With several accounts each one is NAMED, one without a name
+  of its own by its folder: a nameless one would count as shown and never be mentioned.
+  UNTIL IT WAS SHOWN nobody can mark it as seen or dismiss it: "seen" is what
+  every face says of every row. After that it is quiet, and goes with its own OK, with
+  "off", or when somebody else signs in to the folder. "DISMISS ALL" LEAVES IT, in every
+  face: that button belongs to a list it isn't in, and an agent that typed into a
+  person's terminal can have made it count as shown.
+  WHO COUNTS AS SHOWN (in doubt nobody). The panel: every edge visible for two seconds
+  without a break, and a hand on this Mac in the last minute, a click that opened it or a
+  mouse that moved (`NoticeShowing`, `PanelPresence`), because a panel can stay open on an
+  empty desk. "OK" can be pressed only once that is so, "Turn Off" always. The dashboard:
+  drawn whole, and any key at least two seconds later; `x` is refused before. A
+  command: printed under its own output, on stderr, when all three streams are a
+  terminal in the foreground (`CommandAudience`). Neither terminal face counts in an
+  agent's shell (`UsageProvider.agentShellVariables`, `AgentShell`: known agents, by the
+  variables they set); the digest hands the
+  dashboard those names in `agentVariables`. An alert, a dot, `notices`, a picture or a
+  demo shows nobody anything.
+  IT ALWAYS FITS, or it could never be answered: the panel splits one with more than six
+  accounts into parts with the whole text each, scrolls to the top when it opens with one
+  that is still to be shown, and the dashboard cuts long names.
+- AN ANNOUNCED RESET BESIDE THE ACCOUNT'S OWN LIST (2026-12-25, only where the app asks
+  for saved resets, `NoticeDetector.compare(announcedWith:)`): which reset was
   announced can't be told, so nothing tries to. The list tells every reset it holds,
   once (next point), so a clear answer from after the announcement makes its row
   QUIET, whatever is in the list. Did the list bring something new since a day before
@@ -214,7 +241,7 @@ alert.
   asked yet. What was told loudly isn't taken back for an answer that may never come.
   No clear answer leaves everything as with the switch off. The detector and the
   comparison run in ONE `mutate`, so no face sees the state in between.
-- THE ACCOUNT'S OWN SAVED RESETS (2026-12-25, only with "Show saved resets" on;
+- THE ACCOUNT'S OWN SAVED RESETS (2026-12-25, only for a sign-in the app asks for;
   `NoticeDetector.apply(savedResets:)`): ONE row for each reset, `resetAvailable`
   ("Weekly reset available") and, in its place, `resetEnding` 3 days, 1 day and 3
   hours before the end. Loud, dismissable, and written by the engine, so they are
@@ -276,12 +303,26 @@ alert.
   `dismissAllNotices`, which also takes what this pane had no room for.
   Notices on screen are marked seen once per run over the socket, but only when
   somebody then presses a key or uses the mouse in the pane: one left open for
-  days would call every outage watched that nobody saw.
+  days would call every outage watched that nobody saw. THE ONE ABOUT SAVED
+  RESETS IS NO ROW (`Pending::listed` leaves it out): it has its own place, `o` and
+  `x` (above), so `X` and the ordinary "seen" never reach it. AS LONG AS IT SAYS "x OK",
+  `x` IS OK AND TAKES NO ROW, wherever the pointer or the cursor rests (2026-12-26):
+  whoever read it and pressed `x` would lose a reset that ends soon, unseen.
+  A click on a row's own × still takes that row. After `x` or `o` the rows move up under
+  a pointer that rests, so `x` takes one again only once the pointer or the cursor has
+  moved with the notice gone (`App::x_needs_aim`). Until it was shown it
+  lights the dot, and a dot alone says nothing, so the count has it too
+  (`Pending::count`), beside a chart in an offline engine's header too. A chart never
+  has the notice itself, alone in the pane or beside the dashboard: no key counts there.
+  Until it is answered `n` goes back to it, but once it was shown the rows beside a chart
+  go first. The cursor stays off the rows then; the next `n` goes to them, and the footer
+  says whose `x` is. The pane is drawn twice, and the two seconds start when the second
+  frame is written.
 - CLI: `usage-cli notices` (table kind/when/title/state/id; `--raw` swaps
   the phrase for the ISO instant; fields `count`/`indicator`/`items`;
   `--json` the card; `--check` exits 23 while anything is pending; absent
-  card = silence + 0) and `usage-cli notices dismiss <id>|--all` — the one
-  query verb that writes, through the engine's socket (20 when refused, 13
+  card = silence + 0) and `usage-cli notices dismiss <id>|--all`, which writes
+  through the engine's socket (20 when refused, 13
   with no engine). Registered in `nouns`, `fieldCatalog`, the fields-walk's
   `nounPrefix`.
 - OUTAGE FLOOR (v0.94.0, user-directed): every provider incident within
@@ -334,11 +375,17 @@ alert.
 
 ## macOS alerts (2026-12-25)
 
-- WHAT, two things that are gone for good once their day has passed. An ANNOUNCED
+- WHAT, two things that are gone for good once their day has passed, and what stands
+  before them. An ANNOUNCED
   reset: the panel's notice again, outside the app, with the same title, the
   vendor's sentence in quotes, and the notice's own last line (`note`). And, for an
-  account with "Show saved resets" on, its OWN resets: "available" once, then "ends
-  soon" 3 days, 1 day and 3 hours before the end.
+  account whose saved resets the app asks for, its OWN resets: "available" once, then
+  "ends soon" 3 days, 1 day and 3 hours before the end.
+  And, once for each sign-in, that saved resets are ON AND NOBODY WAS SHOWN THE NOTICE
+  (`UnshownNoticeAlerts`): one alert for all of an agent's accounts at the time, not
+  between 22:00 and 08:00, gone when the last of them was shown or turned off. A click on
+  it opens the panel at the account (`Alert.account`), not the usage page. It counts as
+  nothing.
 - WHO DOES WHAT. For announcements the digest's pending notices are the input
   (`NoticesCard.announcements(to:)`, the one place that knows how they are
   marked) and `ResetAlerts` is the pure rule. For an account's own resets it is
@@ -374,10 +421,13 @@ alert.
   as refused. A call macOS never answers is given up after ten minutes.
 - An account is named by `ProfileFacts.privateName`, never the label, which can
   be an email, and only where the agent has several.
-- A REMINDER NEEDS THREE YESES: the account's "Show saved resets", "Send alerts" and
-  macOS's. No text may promise one with fewer (`AlertsPhrasing`), nor for an account whose
+- A REMINDER NEEDS "Send alerts", macOS's yes, and no "off" for the sign-in. No text may
+  promise one with less (`AlertsPhrasing`), nor while the notice wasn't shown
+  (`ResetWatch.State.unshown`), nor for an account whose
   list can't be read (`ResetWatch.State.unread`), nor say "no reminder" there: what macOS
-  holds already still comes.
+  holds already still comes. A list is good for a day, but the card stops promising once
+  asking has failed for two hours (`failingSince`, `SavedResetsLedger.isStuck`): an idle
+  account whose sign-in ran out would miss a new reset for that day.
 - THREE REMINDERS WAIT AT macOS (`AlertDelivery.schedule`), so they come with the app
   closed. ONLY FOR A RESET THE APP HAS SEEN: one that arrives while the app is closed is
   in the daemon's list and notices, and macOS has nothing of it until the app is opened,
@@ -411,5 +461,5 @@ alert.
 - × IN THE PANEL takes back an announcement's alert, not a saved reset's: its next
   reminder still comes.
 - VERIFY: never by running the app. The rules are tested in core (`ResetAlertTests`,
-  `SavedResetAlertsTests`, `ResetRemindersTests`);
+  `SavedResetAlertsTests`, `UnshownNoticeAlertsTests`, `ResetRemindersTests`);
   what only macOS can show is tried by a person with `mise run alerts-trial`.

@@ -6,13 +6,14 @@ import Foundation
 /// and the answer. One writer, the engine host, like the notices beside it.
 ///
 /// Two files, because they end differently. `resets-request.json` outlives the
-/// switch, so turning it off and on can't beat the hour; `saved-resets.json`
-/// goes with it.
+/// switch (`SavedResetsSwitch`), so turning it off and on can't beat the hour;
+/// `saved-resets.json` goes with it.
 @MainActor
 public final class SavedResetsLedger {
     /// Never two requests for a sign-in closer than this.
     static let spacing: TimeInterval = 3600
-    /// How long a refusal keeps it quiet, at the least.
+    /// How long a refusal keeps it quiet, at the least. No list for the account
+    /// and an answer that can't be read twice in a row, too.
     nonisolated static let pause: TimeInterval = 86400
     /// Failing for this long without a break, asking is stuck.
     static let stuckAfter: TimeInterval = 2 * 3600
@@ -25,6 +26,9 @@ public final class SavedResetsLedger {
         var pausedUntil: Date?
         /// A refused token nobody has explained yet.
         var signInRefusedAt: Date?
+        /// The last answer couldn't be read. One more, and it is asked for only
+        /// once a day until one can: it won't get better within the hour.
+        var wasUnreadable: Bool?
     }
 
     struct Answer: Codable, Equatable, Sendable {
@@ -55,6 +59,12 @@ public final class SavedResetsLedger {
     private var failing: [String: (since: Date, last: Date)] = [:]
     /// Whose request is out right now.
     private(set) var asking: Set<String> = []
+    /// The time to read the notice, by a clock that nobody can set: the Mac's
+    /// own can be put right in the middle of it. Not stored.
+    private var reading: [String: (from: Date, until: TimeInterval)] = [:]
+    /// That clock, in seconds. It runs on while the Mac sleeps.
+    var steady: () -> TimeInterval = { (ContinuousClock.now - SavedResetsLedger.launch) / .seconds(1) }
+    nonisolated private static let launch = ContinuousClock.now
 
     init(directory: URL, now: Date = Date()) {
         timesURL = directory.appending(path: "resets-request.json")
@@ -69,26 +79,43 @@ public final class SavedResetsLedger {
 
     /// A sign-in in these files and in the digest: the same for the same one,
     /// and no way back to the account.
-    static func owner(of identityKey: String) -> String {
+    nonisolated public static func owner(of identityKey: String) -> String {
         SHA256.hash(data: Data("saved-resets\n\(identityKey)".utf8))
             .prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - Asking
 
-    func mayAsk(_ owner: String, at now: Date) -> Bool {
-        followClock(owner, at: now)
-        return soonest(owner, at: now).map { now >= $0 } ?? true
+    /// The switch says that this sign-in's wait ends at `from`. A date that
+    /// moved with the Mac's clock is still the same wait.
+    func noteReading(_ owner: String, until from: Date, at now: Date) {
+        let running = reading[owner].flatMap { $0.until > steady() ? $0.until : nil }
+        reading[owner] = (from, running ?? steady() + from.timeIntervalSince(now))
     }
 
-    /// When the hour, a pause and unreadable times are all over; nil when
-    /// nothing holds the request back. For the digest too, so it changes
-    /// nothing, and reckons with a clock set back as `followClock` does.
-    func soonest(_ owner: String, at now: Date) -> Date? {
+    /// `from`, or later if the Mac's clock was put forward since. Another date
+    /// is a person's own click, and then there is no wait.
+    private func readingEnds(_ owner: String, from: Date?, at now: Date) -> Date? {
+        guard let from, let wait = reading[owner], wait.from == from else { return from }
+        let left = wait.until - steady()
+        return left > 1 && now + left > from + 1 ? now + left : from
+    }
+
+    /// `from` is the switch's own date (`SavedResetsSwitch.Standing`).
+    func mayAsk(_ owner: String, from: Date?, at now: Date) -> Bool {
+        followClock(owner, at: now)
+        return soonest(owner, from: from, at: now).map { now >= $0 } ?? true
+    }
+
+    /// When the time to read the notice, the hour, a pause and unreadable
+    /// times are all over; nil when nothing holds the request back. For the
+    /// digest too, so it changes nothing, and reckons with a clock set back as
+    /// `followClock` does.
+    func soonest(_ owner: String, from: Date?, at now: Date) -> Date? {
         let known = times[owner]
         let ahead = max(0, known?.askedAt.timeIntervalSince(now) ?? 0)
         return [
-            heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
+            readingEnds(owner, from: from, at: now), heldUntil, known.map { $0.askedAt - ahead + Self.spacing },
             known?.pausedUntil.map { $0 - ahead },
         ].compactMap(\.self).max()
     }
@@ -125,7 +152,7 @@ public final class SavedResetsLedger {
     /// can't ask twice. False when it couldn't be, and then nothing is sent.
     func begin(_ owner: String, at now: Date) -> Bool {
         let before = times
-        times[owner] = Times(askedAt: now)
+        times[owner] = Times(askedAt: now, wasUnreadable: before[owner]?.wasUnreadable)
         guard save(times, to: timesURL) else {
             times = before
             fail(.notSaved, for: owner, at: now)
@@ -156,11 +183,21 @@ public final class SavedResetsLedger {
     /// the request was out: a refusal is a refusal.
     func rest(after outcome: SavedResetsOutcome, for owner: String, at now: Date) {
         switch outcome {
-        case .failed(.refused, let retryAfter), .failed(.tooOld, let retryAfter):
-            change(times: owner) { $0.pausedUntil = now + max(Self.pause, retryAfter ?? 0) }
+        case .failed(let failure, let retryAfter) where failure.stopsAsking:
+            change(times: owner) {
+                $0.pausedUntil = now + max(Self.pause, retryAfter ?? 0)
+                $0.wasUnreadable = nil
+            }
+        case .failed(.unreadable, _):
+            change(times: owner) {
+                if $0.wasUnreadable == true { $0.pausedUntil = now + Self.pause }
+                $0.wasUnreadable = true
+            }
+        case .known:
+            change(times: owner) { $0.wasUnreadable = nil }
         case .signInRefused:
             change(times: owner) { $0.signInRefusedAt = now }
-        case .known, .failed:
+        case .failed:
             break
         }
     }
@@ -207,14 +244,18 @@ public final class SavedResetsLedger {
             $0.failingSince = $0.failingSince ?? now
             // What stopped it is why there is no list until the pause is over,
             // whatever becomes of the connection meanwhile.
-            if isPaused, $0.failure?.stopsAsking == true, !failure.stopsAsking { return }
+            if isPaused, let stopped = $0.failure, stopped.stopsAsking || stopped == .unreadable,
+               !failure.stopsAsking { return }
             $0.failure = failure
         }
     }
 
-    /// The answers of every switch that is off are deleted.
-    func keep(only owners: Set<String>) {
-        let kept = answers.filter { owners.contains($0.key) }
+    /// Every other answer is deleted: of a switch that is off, and of a sign-in
+    /// nobody has seen here for long.
+    func keep(where isKept: (_ owner: String, _ lastTried: Date) -> Bool) {
+        let kept = answers.filter { owner, answer in
+            isKept(owner, max(answer.checkedAt ?? .distantPast, answer.failingSince ?? .distantPast))
+        }
         guard kept.count != answers.count else { return }
         answers = kept
         if kept.isEmpty {
@@ -242,7 +283,16 @@ public final class SavedResetsLedger {
         _ = save(times, to: timesURL)
     }
 
-    private static func load<Entry: Codable>(_ url: URL) -> [String: Entry]? {
+    /// For the command, which has no ledger of its own. A file that can't be
+    /// read may hold anything.
+    nonisolated static func wasNeverAsked(_ owner: String, in directory: URL) -> Bool {
+        let url = directory.appending(path: "resets-request.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        let times: [String: Times]? = load(url)
+        return times.map { $0[owner] == nil } ?? false
+    }
+
+    nonisolated private static func load<Entry: Codable>(_ url: URL) -> [String: Entry]? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return (try? Data(contentsOf: url))

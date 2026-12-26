@@ -935,7 +935,8 @@ public enum LiveStateBuilder {
             },
             notices: notices.map {
                 NoticePhrasing.card(
-                    pending: $0, serviceName: provider.serviceName, now: now,
+                    pending: $0, serviceName: provider.serviceName,
+                    savedResets: provider.savedResets?.words, now: now,
                     calendar: calendar, locale: locale)
             },
             outages: outages, activityStatus: activityStatus)

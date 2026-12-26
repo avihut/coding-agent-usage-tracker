@@ -1,6 +1,7 @@
 import Foundation
 
-/// `usage-cli resets [count]` — the limit resets the account has saved
+/// `usage-cli resets [count]` (`resets off` and `resets on` are
+/// `SavedResetsCommand`'s) — the limit resets the account has saved
 /// (2026-12-25). It prints what the engine found out and never asks itself.
 /// "None" and "don't know" are different answers: `count` prints 0 only when
 /// the vendor's list is clear, and nothing at all when it isn't.
@@ -15,8 +16,8 @@ extension DigestQuery {
         let groups = resets?.groups(at: now) ?? []
         if let field = parsed.positionals.first {
             guard field == "count" else { return unknownField(noun: "resets", field: field) }
-            return DigestQueryFormat.intField(
-                resets?.isKnown(at: now) == true ? groups.filter(\.isAvailable).reduce(0) { $0 + $1.count } : nil, json: json)
+            let left = groups.filter(\.isAvailable).reduce(0) { $0 + $1.count }
+            return DigestQueryFormat.intField(resets?.isKnown(at: now) == true ? left : nil, json: json)
         }
         if json { return ok(resets.map { DigestQueryFormat.jsonValue($0) } ?? "null") }
         if raw {
@@ -40,9 +41,15 @@ extension DigestQuery {
             }.joined(separator: "\n"))
         case .cantCheck:
             guard let problem = resets?.problem else { return ok("") }
-            let line = "\(problem.caption.replacingOccurrences(of: "check since", with: "check saved resets since")): \(problem.shortReason)"
+            let since = problem.caption
+                .replacingOccurrences(of: "check since", with: "check saved resets since")
+            let line = problem.isNoList
+                ? "saved resets: \(problem.detail)" : "\(since): \(problem.shortReason)"
             return ok([line, problem.lastKnown].compactMap(\.self).joined(separator: "\n"))
-        case .waiting, .off, nil:
+        case .off:
+            // Nothing where a person turned them off.
+            return ok(resets?.offCaption.map { "saved resets \($0)" } ?? "")
+        case .waiting, nil:
             return ok("")
         }
     }

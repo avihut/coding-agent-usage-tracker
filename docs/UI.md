@@ -274,8 +274,11 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   don't AX-verify it while the user is mousing.
 - ALERTS (General, `AlertsCard`, 2026-12-25): one switch, and the only way to
   macOS's prompt (§10). On or off, the card says what comes for which account, one
-  line for those with "Show saved resets" on, one for those whose list can't be read (it
-  promises nothing) and one for those without, named only when there are several lines
+  line for those whose saved resets are asked for, one for those whose list can't be read
+  (it promises nothing; for the first day, while the last list still stands, it says since
+  when and why, one line for each reason), one for those Anthropic gives no list for, one
+  for those nobody was shown the notice for, and one for those turned off, named only when
+  there are several lines
   (`AlertsPhrasing`, `ResetWatch.State`, tested in core). A line promises reminders
   outright only while alerts are on and allowed; beside the account's own switch a
   line says what a reminder still needs. That switch speaks for whoever is signed in
@@ -673,13 +676,21 @@ and its bars keep the stale grey — the agent refreshes it on its next run.
   orange since when they can't be checked, why, and what a person can do. Before
   there is an answer to go by it is one grey line, "Saved resets · checking…" or
   "next check 20:55" (`SavedResetsStatus.waitLine`), the same words as in Settings.
-  Nothing while the switch is off and for a clear "none", and ONLY then: a blank
+  Until the notice was shown it is "not asked yet: see the notice". Where Anthropic gives
+  the account no list, that is grey too: it is an answer and may stay like that.
+  Nothing when it was turned off and for a clear "none", and ONLY then: a blank
   reads as "none". The
   whole block opens the usage page. The switch is per account, in Settings →
   Accounts (`SavedResetsSetting`): the words about what it does and what it risks
-  stand beside it ALWAYS, not only until it is on.
-  Picture it: `--saved-resets`, `--resets-refused`, `--resets-checking` or
-  `--resets-next` of `demo-digest.py`; the
+  stand beside it ALWAYS, on or off. "Show Notice" opens the panel at the account.
+- `SavedResetsNoticeView` (2026-12-25) is the first thing in the panel, above the
+  accounts: what the app asks in Claude Code's name, the risk, "Turn Off" for each
+  account and "OK". Its text is always there whole. It says it was shown only when
+  `PanelPresence` and `NoticeShowing` agree that somebody can have read it (NOTICES.md),
+  and only then can "OK" be pressed.
+  Picture it: `--saved-resets`, `--resets-refused`, `--resets-checking`,
+  `--resets-next`, `--resets-off` or `--resets-unread` (with `--several` for two
+  accounts) of `demo-digest.py`; the
   rows are in the panel, the switch is in `accounts-cards-{dark,light}.png`, the
   privacy card's row in `privacy-{dark,light}.png`.
 - Picture both: `scripts/demo-digest.py --credit --promotion <file>`; the

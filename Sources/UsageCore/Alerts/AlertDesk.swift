@@ -29,7 +29,8 @@ public protocol AlertDelivery: AnyObject {
 }
 
 /// Switch, memory and delivery around the rules (`ResetAlerts` for what is
-/// announced, `SavedResetAlerts` for an account's own list). It lives in
+/// announced, `SavedResetAlerts` for an account's own list,
+/// `UnshownNoticeAlerts` for the notice that those are on). It lives in
 /// the app's process and nowhere else: the engine only publishes what it
 /// knows, so a change of host can't tell anything twice.
 @MainActor
@@ -75,6 +76,16 @@ public final class AlertDesk {
         /// Nil while that can't be told for every account.
         let announced: Set<String>?
         let saved: SavedResetAlerts.Standing
+        /// Nil as above.
+        let unshown: Set<String>?
+
+        func allows(_ id: String) -> Bool {
+            if SavedResetAlerts.isOurs(id) { return saved.allows(id) }
+            if let owners = UnshownNoticeAlerts.owners(in: id) {
+                return unshown.map { !$0.isDisjoint(with: owners) } ?? true
+            }
+            return announced.map { $0.contains(id) } ?? true
+        }
     }
 
     public init(
@@ -155,6 +166,12 @@ public final class AlertDesk {
         await tell(now: now)
     }
 
+    /// Whose saved resets it still knows of for an account
+    /// (`SavedResetsStatus.owner`), also after somebody else signed in there.
+    public func savedOwners(of account: String) -> [String] {
+        memory.lists.filter { $0.account == account }.map(\.owner)
+    }
+
     /// Longer than macOS ever takes to answer.
     static let givesUpAfter: TimeInterval = 600
 
@@ -174,6 +191,7 @@ public final class AlertDesk {
             await save()
             await tellNews()
             await tellSaved()
+            await tellUnshown()
             await takeBack()
         }
     }
@@ -204,6 +222,23 @@ public final class AlertDesk {
             guard (try? await delivery.post(item.alert)) != nil else { continue }
             memory.tell(item.key, account: item.account, at: foundAt)
             // It may be gone from the panel by now.
+            standing = nil
+            await save()
+        }
+    }
+
+    /// Somebody still has to be shown the notice that saved resets are on.
+    private func tellUnshown() async {
+        guard let delivery, isOn, let accounts else { return }
+        let news = UnshownNoticeAlerts.news(
+            for: accounts, told: memory.toldUnshown ?? [], now: clock, calendar: calendar(), locale: locale)
+        guard !news.isEmpty else { return }
+        let answer = await delivery.permission()
+        if answer != permission { permission = answer }
+        for item in news {
+            guard isOn, answer == .allowed else { return }
+            guard (try? await delivery.post(item.alert)) != nil else { continue }
+            memory.toldUnshown = (memory.toldUnshown ?? []) + item.owners
             standing = nil
             await save()
         }
@@ -330,13 +365,11 @@ public final class AlertDesk {
         let allowed = Standing(
             announced: ResetAlerts.standing(for: accounts),
             saved: SavedResetAlerts.plan(
-                for: accounts, told: memory, now: clock, calendar: calendar(), locale: locale).standing)
+                for: accounts, told: memory, now: clock, calendar: calendar(), locale: locale).standing,
+            unshown: UnshownNoticeAlerts.standing(for: accounts))
         guard allowed != standing else { return }
         standing = allowed
-        let stale = await delivery.delivered().filter { id in
-            SavedResetAlerts.isOurs(id)
-                ? !allowed.saved.allows(id) : allowed.announced.map { !$0.contains(id) } ?? false
-        }
+        let stale = await delivery.delivered().filter { !allowed.allows($0) }
         guard !stale.isEmpty else { return }
         delivery.withdraw(stale)
         memory.takeBack(stale)

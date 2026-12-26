@@ -4,10 +4,11 @@ import Foundation
 ///
 /// Anthropic gives this list to Claude Code alone; under this app's own name
 /// the answer comes without it. So this ONE request carries Claude Code's
-/// `User-Agent`, which Anthropic's usage policy doesn't allow, and only for an
-/// account whose switch a person turned on after reading that (spec §10
-/// amendment 2026-12-25, user-directed). No other request may do this:
-/// SwiftLint and guard.sh hold the name to this file.
+/// `User-Agent`, which Anthropic's usage policy doesn't allow. It is on from
+/// the start, but never sent for a sign-in before a person was shown the
+/// notice that says so, nor once it is off (spec §10, both amendments of
+/// 2026-12-25, user-directed). No other request may do this: SwiftLint and
+/// guard.sh hold the name to this file.
 ///
 /// It reads and never uses a reset. What isn't in `Grant` below is dropped
 /// with the answer, and a grant's id goes no further than `read`.
@@ -178,10 +179,11 @@ struct ClaudeSavedResets: SavedResetsSource {
         case "cli_version": return .failed(.tooOld)
         default: break
         }
+        guard let isEligible = block.eligible else { return .failed(.unreadable) }
+        guard isEligible else { return .failed(.notListed) }
+        guard let grants = block.grants else { return .failed(.unreadable) }
         // Eligible, a reason why not, and an empty list: that isn't "none".
-        guard block.eligible == true, let grants = block.grants,
-              block.ineligibleReason == nil || !grants.isEmpty
-        else { return .failed(.unreadable) }
+        guard block.ineligibleReason == nil || !grants.isEmpty else { return .failed(.notListed) }
         let spent = Set((block.exhausted ?? []).compactMap(\.id))
         let coolingDown = block.cooldownUntil.map {
             FlexibleISO8601.date(from: $0).map { $0 > now } ?? true
@@ -203,6 +205,14 @@ struct ClaudeSavedResets: SavedResetsSource {
         consent: "Once an hour, Agent Usage asks Anthropic for this account's saved resets and"
             + " presents itself as Claude Code. Anthropic's rules don't allow that, and Anthropic"
             + " could limit or close the account for it.",
+        onTitle: "Saved resets: on, against Anthropic's rules",
+        onText: "Anthropic could limit or close the account for this. Once an hour, Agent Usage asks"
+            + " which limit resets are saved for it, and says it is Claude Code, because Anthropic"
+            + " tells only Claude Code. The first request goes out 10 minutes after you first see"
+            + " this, at the earliest. Turned off, nothing reminds you before a saved reset ends.",
+        alertTitle: "Saved resets are on. That has a risk.",
+        alertText: "Anthropic doesn't allow how this works and could limit or close the account. Nothing is"
+            + " asked until you have seen the notice. Click to read it.",
         withoutIt: "Without this, no reminder comes before a reset expires. The app can then only"
             + " pass on what Claude Code announces, not which resets you have, how many, or until"
             + " when.",
@@ -235,6 +245,7 @@ struct ClaudeSavedResets: SavedResetsSource {
             case .signInExpired: ("The sign-in ran out. Open Claude Code to renew it.", "signed out")
             case .unreadable:
                 ("Anthropic's answer has no list this app can read.", "no readable list")
+            case .notListed: ("Anthropic gives no list for this account.", "not given for this account")
             case .notSaved:
                 ("Agent Usage can't write to its own folder, so it doesn't ask.", "can't write its file")
             case .stillReading:

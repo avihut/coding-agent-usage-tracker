@@ -73,6 +73,13 @@ certificate that makes rebuilds quieter.
 
 ## Privacy
 
+**One thing is on from the start and has a risk.** Once an hour, Agent Usage
+asks Anthropic which limit resets are saved for your account, and presents
+itself as Claude Code. Anthropic's rules don't allow that, and it could limit or
+close the account. Nothing is asked before the panel, the dashboard or a command
+has shown you this. To turn it off: `agent-usage resets off`, or Settings →
+Accounts. [The risks](docs/PRIVACY.md#saved-resets-the-one-request-under-another-name)
+
 Unofficial and independent — not affiliated with, endorsed by or supported by
 Anthropic, OpenAI or Google. It reads your usage with your own local Claude
 Code sign-in (access token only; never stored, never logged) from an
@@ -81,9 +88,6 @@ and no others, carries no analytics and no telemetry, and meters Codex,
 Antigravity and Gemini CLI from their local files (Antigravity's plan limits
 come from asking its own CLI, which uses its own sign-in —
 [what that does](docs/PRIVACY.md#antigravity-cli-local-transcripts-and-its-own-cli-for-the-limits)).
-If you turn on saved resets, one request an hour presents itself as Claude Code,
-which Anthropic's rules don't allow
-([the risks](docs/PRIVACY.md#saved-resets-the-one-request-under-another-name)).
 Every destination, every file read
 and the reasoning behind each is in [docs/PRIVACY.md](docs/PRIVACY.md); the
 app lists the same inventory live under Settings → General → About.

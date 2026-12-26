@@ -23,7 +23,8 @@ public struct NoticesCard: Codable, Sendable, Equatable {
 public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     /// `Notice.Kind.rawValue` — "reset" | "outage" | "profileFound" |
-    /// "promotion" | "promotionEnding" | "resetAvailable" | "resetEnding";
+    /// "promotion" | "promotionEnding" | "resetAvailable" | "resetEnding" |
+    /// "savedResetsOn";
     /// unknown kinds render generically by title.
     public let kind: String
     /// Incident impact for outages ("minor" | "major" | "critical"); nil
@@ -68,6 +69,17 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
     /// forgotten only when it is gone. The id won't do: another start changes
     /// it, and another sentence doesn't.
     public let resetKey: String?
+    /// The sign-in a "savedResetsOn" is about (`SavedResetsStatus.owner`), as
+    /// `ControlCommand.savedResetsOff` takes it; absent on every other notice.
+    /// There is one notice for each: a face shows the text once and then every
+    /// `account`, and reports all of them with `noticesShown`.
+    public let owner: String?
+    /// Whose it is, never an email; absent with one account.
+    public let account: String?
+    /// While a "savedResetsOn" still has to be shown: the variables an agent or
+    /// a CI run sets in its shell (`AgentShell`). A face in a terminal that
+    /// finds one has nobody to show it to.
+    public let agentVariables: [String]?
 
     /// THE dot rule: some pending notice is news the menu bar doesn't show
     /// yet.
@@ -78,7 +90,8 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         when: String, occurredAt: Date, endedAt: Date?, ongoing: Bool, dismissable: Bool,
         seen: Bool, ownsMenuBarSurface: Bool, url: String?, components: [String],
         meterLabel: String? = nil, profile: String? = nil, quiet: Bool? = nil,
-        words: VendorWords? = nil, note: String? = nil, resetKey: String? = nil
+        words: VendorWords? = nil, note: String? = nil, resetKey: String? = nil,
+        owner: String? = nil, account: String? = nil, agentVariables: [String]? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -100,7 +113,12 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
         self.words = words
         self.note = note
         self.resetKey = resetKey
+        self.owner = owner
+        self.account = account
+        self.agentVariables = agentVariables
     }
+
+    public var isAboutSavedResetsOn: Bool { kind == Notice.Kind.savedResetsOn.rawValue }
 }
 
 /// Facts → words, once. Copy pinned by NoticePhrasingTests; the faces
@@ -108,15 +126,18 @@ public struct NoticeCard: Codable, Sendable, Equatable, Identifiable {
 public enum NoticePhrasing {
     public static func card(
         pending notices: [Notice], serviceName: String, accountLabels: [String: String] = [:],
-        privateNames: [String: String] = [:], now: Date,
+        privateNames: [String: String] = [:], folderNames: [String: String] = [:],
+        savedResets: SavedResetsWords? = nil, now: Date,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> NoticesCard {
         let items = notices.filter { !$0.hasExpired(at: now) }.map {
-            card(
+            let account = $0.profileIDOrDefault
+            // Named like its alert, which never shows an email.
+            let name = $0.isSavedReset || $0.isAboutSavedResetsOn ? privateNames[account] : accountLabels[account]
+            return card(
                 $0, serviceName: serviceName,
-                // Named like its alert, which never shows an email.
-                accountLabel: ($0.isSavedReset ? privateNames : accountLabels)[$0.profileIDOrDefault],
-                now: now, calendar: calendar, locale: locale)
+                accountLabel: name ?? ($0.isAboutSavedResetsOn ? folderNames[account] : nil),
+                savedResets: savedResets, now: now, calendar: calendar, locale: locale)
         }
         return NoticesCard(
             indicator: items.contains(where: \.lightsMenuBarDot),
@@ -125,12 +146,13 @@ public enum NoticePhrasing {
     }
 
     public static func card(
-        _ notice: Notice, serviceName: String, accountLabel: String? = nil, now: Date,
+        _ notice: Notice, serviceName: String, accountLabel: String? = nil,
+        savedResets: SavedResetsWords? = nil, now: Date,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> NoticeCard {
         let words = phrase(
-            notice, serviceName: serviceName, accountLabel: accountLabel, now: now,
-            calendar: calendar, locale: locale)
+            notice, serviceName: serviceName, accountLabel: accountLabel, savedResets: savedResets,
+            now: now, calendar: calendar, locale: locale)
         return NoticeCard(
             id: notice.id, kind: notice.kind,
             severity: notice.kindValue == .outage ? notice.impact : nil,
@@ -143,10 +165,14 @@ public enum NoticePhrasing {
             url: notice.url, components: notice.components,
             meterLabel: notice.meterLabel, profile: notice.profileID,
             // A reset can be gone before anybody looks: that one is news.
-            quiet: notice.isPromotion && !notice.tellsReset ? true : nil,
+            // The notice about saved resets has done its work once it was shown.
+            quiet: notice.isPromotion && !notice.tellsReset
+                || notice.isAboutSavedResetsOn && notice.seenAt != nil ? true : nil,
             words: notice.words,
             note: notice.announcesReset ? resetNote(notice, serviceName: serviceName) : nil,
-            resetKey: notice.announcesReset ? notice.resetKey : nil)
+            resetKey: notice.announcesReset ? notice.resetKey : nil,
+            owner: notice.owner, account: notice.isAboutSavedResetsOn ? accountLabel : nil,
+            agentVariables: notice.isAboutSavedResetsOn && notice.seenAt == nil ? AgentShell.variables() : nil)
     }
 
     static func resetNote(_ notice: Notice, serviceName: String) -> String {
@@ -173,8 +199,8 @@ public enum NoticePhrasing {
     }
 
     static func phrase(
-        _ notice: Notice, serviceName: String, accountLabel: String? = nil, now: Date,
-        calendar: Calendar, locale: Locale
+        _ notice: Notice, serviceName: String, accountLabel: String? = nil,
+        savedResets: SavedResetsWords? = nil, now: Date, calendar: Calendar, locale: Locale
     ) -> Words {
         switch notice.kindValue {
         case .reset:
@@ -269,6 +295,13 @@ public enum NoticePhrasing {
                 title: "\(title) · \(serviceName)",
                 detail: [accountLabel, text].compactMap(\.self).joined(separator: " · "),
                 when: dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale))
+
+        case .savedResetsOn:
+            // An older face has no line for the account, and cuts the text.
+            return Words(
+                title: savedResets?.onTitle ?? "Saved resets: on", detail: savedResets?.onText,
+                when: [accountLabel, dayClock(notice.occurredAt, now: now, calendar: calendar, locale: locale)]
+                    .compactMap(\.self).joined(separator: " · "))
 
         case nil:
             return Words(

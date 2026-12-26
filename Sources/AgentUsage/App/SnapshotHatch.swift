@@ -113,7 +113,7 @@ extension AppDelegate {
         }
         // The Notifications section on its own: ImageRenderer leaves a
         // ScrollView's content blank, so the panel can't be rendered whole.
-        if let notices = registry.pendingNotices, !notices.items.isEmpty {
+        if let notices = registry.pendingNotices, !notices.otherItems.isEmpty {
             let section = NoticesSection(
                 card: notices, style: store.style, onDismiss: { _ in }, onDismissAll: {},
                 canOpen: { store.provider.noticeDestination(for: $0) != nil }, onOpen: { _ in })
