@@ -98,12 +98,20 @@ struct SavedResetsEngineTests {
             await beforeScan(engine)
             // The engine asks by itself too, as soon as it has started. While
             // that request is out `follow` returns at once, before its answer.
-            let deadline = Date().addingTimeInterval(20)
-            while Date() < deadline,
-                  !(engine.sessionsIndexed && engine.state.snapshot != nil && engine.savedResetsTurn == nil) {
-                try await Task.sleep(for: .milliseconds(25))
+            // Going on without it, a test would get that answer in the middle.
+            try await wait(orFail: "the engine never finished its start") {
+                engine.sessionsIndexed && engine.state.snapshot != nil && engine.savedResetsTurn == nil
             }
-            #expect(engine.sessionsIndexed)
+        }
+
+        /// Until `isDone`, however slow the machine is. The limit is only for
+        /// what never comes, and then the test ends here and says what it was.
+        func wait(orFail never: Comment, _ isDone: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(180)
+            while !isDone() {
+                try #require(ContinuousClock.now < limit, never)
+                try await Task.sleep(for: .milliseconds(20))
+            }
         }
 
         /// What follows an ordinary request that went as `state` says.

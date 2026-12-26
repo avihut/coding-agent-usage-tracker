@@ -27,10 +27,8 @@ struct SavedResetsStuckTests {
             rig.ordinary.value = status
             let before = rig.ordinaryAsked
             rig.engine.refresh(.activity, now: now)
-            let deadline = Date().addingTimeInterval(20)
-            while Date() < deadline, rig.ordinaryAsked == before || rig.engine.savedResetsTurn != nil {
-                try await Task.sleep(for: .milliseconds(20))
-            }
+            try #require(rig.engine.savedResetsTurn != nil, "the refresh was not begun")
+            try await rig.wait(orFail: "the refresh never finished") { rig.engine.savedResetsTurn == nil }
             #expect(rig.ordinaryAsked > before)
             let file = try LiveState.encoder().encode(#require(rig.published.value))
             let list = try LiveState.decoder().decode(LiveState.self, from: file).engine.savedResets
