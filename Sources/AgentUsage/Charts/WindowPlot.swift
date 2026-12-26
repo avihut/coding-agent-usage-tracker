@@ -272,11 +272,10 @@ enum WindowPlot {
                     position: .top, spacing: 1,
                     overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))
                 ) {
-                    Text(style.glyph)
-                        .font(.system(size: 9, weight: .semibold))
-                        // The mark keeps its everyday tint — only the line
-                        // takes the highlight (user-directed).
-                        .foregroundStyle(style.accentColor.opacity(hovered == reset ? 1 : 0.85))
+                    // The mark keeps its everyday tint — only the line
+                    // takes the highlight (user-directed).
+                    HarnessInlineMark(
+                        style: style, points: 9, logoSide: 11, opacity: hovered == reset ? 1 : 0.85)
                 }
         }
     }

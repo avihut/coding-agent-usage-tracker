@@ -47,9 +47,7 @@ struct ModelSearchPicker: View {
         } label: {
             HStack(spacing: 5) {
                 if let chosen {
-                    Text(chosen.style.glyph)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(chosen.style.accentColor)
+                    HarnessInlineMark(style: chosen.style, points: 10, logoSide: 12)
                 }
                 Text(chosen?.display ?? "Choose a model")
                     .lineLimit(1)
@@ -134,9 +132,7 @@ struct ModelSearchPicker: View {
             let mine = models.filter { $0.harnessID == harness }
             if let first = mine.first {
                 HStack(spacing: 6) {
-                    Text(first.style.glyph)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(first.style.accentColor)
+                    HarnessInlineMark(style: first.style, points: 10, logoSide: 12)
                     Text(first.harnessName)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -172,9 +168,7 @@ struct ModelSearchPicker: View {
         let isHighlighted = highlighted == model.id
         return Button { commit(model.id) } label: {
             HStack(spacing: 6) {
-                Text(model.style.glyph)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(model.style.accentColor)
+                HarnessInlineMark(style: model.style, points: 10, logoSide: 12)
                     .frame(width: 12)
                 highlightedName(model.display, matched: matched)
                     .lineLimit(1)
@@ -196,6 +190,9 @@ struct ModelSearchPicker: View {
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
+        // In a ranked list only the mark says whose model it is, and
+        // VoiceOver can't read a logo.
+        .accessibilityValue(model.harnessName)
         .id(model.id)
         .onHover { inside in if inside { highlighted = model.id } }
     }

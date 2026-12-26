@@ -23,20 +23,33 @@ import UsageCore
 /// `ink` points, centres it on that ink, and strokes it in its own colour
 /// (an outline glyph's hair stays a hair however large). The menu bar's
 /// marks follow the same rule through `StatusItemRenderer.glyphFont`.
+///
+/// A vendor's own logo, where the app carries one (`HarnessLogos`), takes the
+/// mark's place: in the mark's square, so nothing beside it moves, and in the
+/// vendor's colours, never the accent.
 struct HarnessMark: View {
     let style: HarnessStyle
     let ink: CGFloat
+    /// The logo's side where it isn't the mark's square: inside a tile.
+    var logoSide: CGFloat?
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Image(nsImage: Self.image(glyph: style.glyph, color: style.nsAccent, ink: ink))
+        Image(nsImage: Self.image(style, ink: ink, logoSide: logoSide, onDark: colorScheme == .dark))
             .accessibilityHidden(true)
+    }
+
+    static func image(_ style: HarnessStyle, ink: CGFloat, logoSide: CGFloat? = nil, onDark: Bool) -> NSImage {
+        HarnessLogos.image(of: style.providerID, side: logoSide ?? side(ink: ink), onDark: onDark)
+            ?? image(glyph: style.glyph, color: style.nsAccent, ink: ink)
     }
 
     /// The mark's square, the same for every glyph: layouts that line text
     /// up after a mark (the consumption outline) read it from here.
     static func side(ink: CGFloat) -> CGFloat { (ink * 1.25).rounded(.up) }
 
-    static func image(glyph: String, color: NSColor, ink: CGFloat) -> NSImage {
+    private static func image(glyph: String, color: NSColor, ink: CGFloat) -> NSImage {
         func bounds(_ font: NSFont) -> NSRect {
             NSAttributedString(string: glyph, attributes: [.font: font])
                 .boundingRect(with: .zero, options: [.usesDeviceMetrics])
@@ -56,13 +69,37 @@ struct HarnessMark: View {
     }
 }
 
+/// The mark in a line of text: the vendor's character as text of its own size,
+/// or its logo with its middle where that text's would be.
+struct HarnessInlineMark: View {
+    let style: HarnessStyle
+    let points: CGFloat
+    let logoSide: CGFloat
+    /// The character's; a logo is never faded.
+    var opacity: Double = 1
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if let logo = HarnessLogos.image(of: style.providerID, side: logoSide, onDark: colorScheme == .dark) {
+            Image(nsImage: logo)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + points * 0.35 }
+                .accessibilityHidden(true)
+        } else {
+            Text(style.glyph)
+                .font(.system(size: points, weight: .semibold))
+                .foregroundStyle(style.accentColor.opacity(opacity))
+        }
+    }
+}
+
 struct HarnessTile: View {
     let style: HarnessStyle
     var focused: Bool = false
     var size: CGFloat = 18
 
     var body: some View {
-        HarnessMark(style: style, ink: size * 0.64)
+        HarnessMark(style: style, ink: size * 0.64, logoSide: (size * 0.72).rounded())
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)

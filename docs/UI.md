@@ -508,7 +508,7 @@ per-harness geometry of the bar is in [HARNESSES.md](HARNESSES.md).
   chevron slot reserved even where nothing folds, so marks stand in
   columns (a prompt-only agent's glyph under the others'); a child's mark
   sits under its parent's NAME — leading = parent's leading + parent's mark
-  + 4. `HarnessMark.side(ink:)` is the same square for every glyph, so all
+  + 4. `HarnessMark.side(ink:)` is the same square for every glyph or logo, so all
   agents' names share one x. Name room: an agent 86pt, a model under an
   agent 75pt, under an account ~59pt, inside an opened family under an
   account ~48pt — there a model truncates in the MIDDLE ("Son…4.5"), since

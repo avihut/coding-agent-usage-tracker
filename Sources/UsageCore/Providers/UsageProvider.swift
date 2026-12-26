@@ -30,6 +30,11 @@ public protocol UsageProvider: Sendable {
     /// The one-character mark drawn ahead of the menu bar digits — vendor
     /// identity ("✳︎" for Claude), not app branding.
     var menuBarGlyph: String { get }
+    /// The vendor's own logo, where the app may carry it: it stands in the
+    /// app's windows instead of `menuBarGlyph`. The digest, the command line
+    /// and the terminal view keep the character. Nil = the character
+    /// everywhere.
+    var logo: ProviderLogo? { get }
     /// The vendor's brand accent — tints the glyph, the heatmap ramp, and
     /// the model palette's first hue. Vendor identity like the glyph; the
     /// app's own branding (icon, name) stays out of the seam.
@@ -166,6 +171,8 @@ extension UsageProvider {
     public var preferences: [ProviderPreference] { [] }
     public var deprecationNote: String? { nil }
     public var announcer: String? { nil }
+    /// Opt-in: a provider without a logo keeps its character.
+    public var logo: ProviderLogo? { nil }
     public var quotaCommand: AgentQuotaCommand? { nil }
     public func fetchRawUsage(accessToken: String, quota: AgentQuotaReading?) async throws -> Data {
         try await fetchRawUsage(accessToken: accessToken)

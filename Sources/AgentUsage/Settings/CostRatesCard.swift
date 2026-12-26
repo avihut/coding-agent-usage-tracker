@@ -67,9 +67,7 @@ struct CostRatesCard: View {
 
     private func header(_ group: HarnessRates) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(group.style.glyph)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(group.style.accentColor)
+            HarnessInlineMark(style: group.style, points: 12, logoSide: 14)
                 .frame(width: 16)
             Text(group.agentName)
                 .font(.caption.weight(.semibold))

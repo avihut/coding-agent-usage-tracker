@@ -30,9 +30,7 @@ struct HarnessesCard: View {
     private func row(_ harness: HarnessState) -> some View {
         HStack(spacing: 16) {
             HStack(spacing: 10) {
-                Text(harness.glyph)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(HarnessStyle(harness).accentColor)
+                HarnessInlineMark(style: HarnessStyle(harness), points: 14, logoSide: 18)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(harness.agentName)

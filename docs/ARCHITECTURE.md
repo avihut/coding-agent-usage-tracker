@@ -96,7 +96,7 @@ seam.
 
 - PROVIDER SEAM (2026-08-15 v0.25.0, user-directed decoupling): everything
   vendor-specific sits behind `UsageProvider` (Providers/UsageProvider.swift) —
-  identity (serviceName/agentName/menuBarGlyph/links/networkDestinations),
+  identity (serviceName/agentName/menuBarGlyph/logo/links/networkDestinations),
   `credentials: CredentialChain`, `fetchRawUsage`, `snapshot(fromRawUsage:)`
   (bytes → normalized `Snapshot`; the cache stores raw bytes and replays
   them through the provider), `makeLocalActivity(cacheDirectory:)` (protocol
@@ -248,7 +248,7 @@ button turns orange/red as manual clicks approach it.
   lists — `PercentSeries.midWindow`, `AuditWindowModel.midWindowResets` —
   and draw through `WindowPlot.midWindowResets`: a fine dotted primary
   rule stopping at 100 IN THE PROVIDER ACCENT, capped by the VENDOR'S MARK
-  in the headroom (`HarnessStyle.glyph` = the provider's menuBarGlyph,
+  in the headroom (`HarnessInlineMark`: its logo, or the provider's menuBarGlyph,
   Claude's ✳︎, OpenAI's for Codex — v0.92.1, user-directed: "the vendor did
   this", so the vendor's colour and logo, never a generic ↺ or primary), NO
   curtain (no window closed), readout "Limit reset · ~Thu

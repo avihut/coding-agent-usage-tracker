@@ -667,3 +667,6 @@ newer version is tagged, and the way to get it is another `mise run dist`.
   `.build/icon/AppIcon.icns`, regenerating only when the renderer changes;
   `bundle.sh`/`dist.sh` copy it into `Contents/Resources` and
   `CFBundleIconFile` points at it. Changing the mark = editing the renderer.
+- The agents' logos (`Support/Logos`, [HARNESSES.md](HARNESSES.md#logos)) go
+  the same way, into `Contents/Resources/Logos`, before signing. Only the app
+  carries them: the command line package holds none.

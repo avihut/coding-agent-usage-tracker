@@ -370,6 +370,38 @@ succeeds it for Google's plans, and it stays metered for API-key use.
   critical red, severity ramp, cached badge) deliberately stay fixed —
   only brand accents follow the harness.
 
+## Logos
+
+- A VENDOR'S OWN LOGO IS OPTIONAL PROVIDER DATA (2026-12-25, user-directed:
+  the app draws the agents' actual logos, the TUI and the command line keep
+  the characters). `UsageProvider.logo: ProviderLogo?` holds file names and
+  nothing drawn; the files belong in `Support/Logos/<provider id>/`, and
+  `bundle.sh` and `dist.sh` copy the SVGs there into the app, nothing else
+  that lies beside them and nothing a link leads to. The digest carries
+  no logo: `HarnessLogos` (app) looks one up by provider id in its own bundle,
+  so a client-mode app has them too. Nothing is ever fetched.
+- OFFICIAL FILES, UNCHANGED: scaled as a whole, never redrawn, recoloured,
+  faded or cut. `HarnessStyle.accent` still colours charts, models and the
+  heatmap; a logo never seeds a colour.
+- WHOLE OR NOT AT ALL: with no logo declared, no folder, or either of its
+  two files (light window, dark window) missing or unusable, that agent
+  draws its character everywhere, through the code that always drew it. A file
+  macOS would draw wrongly counts as unusable (`ProviderLogo.isUsable`): it
+  leaves out filters, alpha masks, blend modes and more without an error, and
+  cuts a file without a `viewBox` to its ink. That list can't be complete (a
+  hole in a clip path gets filled, too), so COMPARE A NEW FILE WITH A
+  BROWSER'S DRAWING before it comes in.
+- ONE QUESTION, TWO VIEWS: `HarnessMark` (the mark in a square of its own, and
+  in tiles) and `HarnessInlineMark` (the mark in a line of text) ask
+  `HarnessLogos`; no other view does, except the account chips, which can hold
+  only text and show the agent's name alone where it has a logo. A logo fills
+  the square the character has, so nothing beside it moves; only in the model
+  picker and in About, where the character has no square, the name starts a
+  few points further right. The menu bar item still draws the character.
+- TAKING ONE OUT is one small commit, because a company may ask for it: delete
+  its folder and its provider's `logo` line. `ProviderLogoTests` fails on half
+  of it: a declared file that isn't there, or a file nobody declares.
+
 ## Codex (v0.27.0)
 
 - CODEX PROVIDER (2026-08-15 v0.27.0, first non-Claude harness):
